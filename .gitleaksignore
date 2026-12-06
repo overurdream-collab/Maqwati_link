@@ -1,0 +1,10 @@
+# Reviewed 2026-12-06: historical test fixtures, placeholder or variable references only.
+# Do not add real credentials here; rotate them. No file-wide exclusions.
+35467744b6e27a00f9da576cb432f178282bf1af:.github/workflows/p0-auth-ci.yml:generic-api-key:189
+52216b2ca49160a2f24c955a42c53f4b4ef5384f:server/src/identity_server.mjs:generic-api-key:23
+2605f6732a7ed2ba44da9a2893e74e85bbfedae5:server/test/fin15_amendments.integration.test.mjs:generic-api-key:12
+b15450c6d504bc3635c18ba1e6b66017ae24c7d3:server/src/identity_logic.mjs:generic-api-key:42
+6bd3d6a4d04510bc9fec68a64137f02c92353f5b:server/test/fin13_financial_ledger.integration.test.mjs:generic-api-key:17
+2605f6732a7ed2ba44da9a2893e74e85bbfedae5:test/services/fin15_amendment_gateway_test.dart:generic-api-key:48
+f883f8af07be54e63252dda33ffc0dfb98765f55:server/test/http.test.mjs:generic-api-key:38
+8650ef8132484c6102683cffb5842e91e335dbd4:deploy/fin25/README.md:generic-api-key:16

@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/app_models.dart';
+import 'identity_session_client.dart';
 import '../models/storefront_models.dart';
 
 /// An authenticated transport; the token MUST be issued by a trusted identity
@@ -593,6 +594,7 @@ class Fin08HttpClaimsGateway
       {required this.baseUri,
       required this.client,
       required this.accessToken,
+      this.onUnauthorized,
       this.timeout = const Duration(seconds: 20)}) {
     final secure = baseUri.scheme == 'https';
     final loopback = baseUri.scheme == 'http' &&
@@ -612,6 +614,7 @@ class Fin08HttpClaimsGateway
   final http.Client client;
   final Future<String> Function() accessToken;
   final Duration timeout;
+  final Future<String> Function(String rejectedToken)? onUnauthorized;
 
   Future<Map<String, dynamic>> _request(String method, String path,
       {Map<String, String>? query,
@@ -629,10 +632,18 @@ class Fin08HttpClaimsGateway
     if (body != null) headers['content-type'] = 'application/json';
     if (idempotencyKey != null) headers['Idempotency-Key'] = idempotencyKey;
     try {
-      final response = await (method == 'GET'
+      Future<http.Response> send() => (method == 'GET'
               ? client.get(uri, headers: headers)
               : client.post(uri, headers: headers, body: jsonEncode(body)))
           .timeout(timeout);
+      var response = await send();
+      // Retry only an explicit authentication rejection, at most once. Keep
+      // the same payload and idempotency key; never retry network ambiguity.
+      if (response.statusCode == 401 && onUnauthorized != null) {
+        final renewed = await onUnauthorized!(token);
+        headers['authorization'] = 'Bearer $renewed';
+        response = await send();
+      }
       Map<String, dynamic> decoded;
       try {
         final value = jsonDecode(response.body);
@@ -663,6 +674,9 @@ class Fin08HttpClaimsGateway
       return decoded;
     } on Fin08ApiError {
       rethrow;
+    } on IdentitySessionException {
+      throw const Fin08ApiError('انتهت جلسة الدخول. أعد تسجيل الدخول.',
+          statusCode: 401, code: 'session_expired');
     } on TimeoutException {
       throw const Fin08ApiError(
           'انتهت مهلة الاتصال. تحقق من حالة الطلب قبل إعادة الإرسال.',

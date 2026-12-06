@@ -1,7 +1,8 @@
 // Standalone OTP transport API for Maqwati Link and Android Gateway.
 // Run behind HTTPS reverse proxy. JWT identity issuance is intentionally separate.
 import http from 'node:http';
-import { randomInt, randomUUID, createHmac, timingSafeEqual, createDecipheriv, createCipheriv, createVerify } from 'node:crypto';
+import { encryptOtp, decryptOtp } from './otp_cipher.mjs';
+import { randomInt, randomUUID, createHmac, timingSafeEqual, createVerify } from 'node:crypto';
 import { Pool } from 'pg';
 import { verifyRsa, canonicalRequest, validateSignedMetadata } from './gateway_device_crypto.mjs';
 import { createHash } from 'node:crypto';
@@ -18,16 +19,8 @@ const identityVerifier = createVerifier({
  issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE,
 });
 const digest=(id,code)=>createHmac('sha256',env.OTP_HMAC_SECRET).update(id+':'+code).digest('hex');
-function encrypt(s) {
- const iv=cryptoRandom(12),c=createCipheriv('aes-256-gcm',key,iv);
- const payload=Buffer.concat([c.update(s,'utf8'),c.final()]);
- return Buffer.concat([iv,c.getAuthTag(),payload]).toString('base64');
-}
-function decrypt(s) {
- const b=Buffer.from(s,'base64'),d=createDecipheriv('aes-256-gcm',key,b.subarray(0,12));
- d.setAuthTag(b.subarray(12,28));
- return Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8');
-}
+const encrypt = text => encryptOtp(text, key);
+const decrypt = text => decryptOtp(text, key);
 import { randomBytes as cryptoRandom } from 'node:crypto';
 function reply(res,status,obj) {res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(obj));}
 function assert(ok,status,message){if(!ok)throw Object.assign(new Error(message),{status});}

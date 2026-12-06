@@ -3,6 +3,7 @@ name: P0 auth integration safety checks
 on:
   push:
     branches:
+      - main
       - feat/p0-auth-identity-integration-20261118
       - integration/fin25-identity-consolidation-20261121
   pull_request:
@@ -31,6 +32,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
       - name: Resolve dependencies
@@ -79,6 +81,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
       - name: Resolve Flutter packages

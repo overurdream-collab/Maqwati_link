@@ -1,6 +1,12 @@
 :443 {
  tls /etc/caddy/certs/server.crt /etc/caddy/certs/server.key
- @enroll path /v1/gateway/enrollment/request /v1/gateway/enroll /v1/gateway/challenge /v1/gateway/prove /v1/gateway/approve /v1/gateway/revoke /v1/gateway/heartbeat
+ # Administrative mutations are available only on the private enrollment
+ # service, with its admin key. Never expose them through the public ingress.
+ @gatewayAdmin path /v1/gateway/approve /v1/gateway/revoke
+ handle @gatewayAdmin {
+   respond 404
+ }
+ @enroll path /v1/gateway/enrollment/request /v1/gateway/enroll /v1/gateway/challenge /v1/gateway/prove /v1/gateway/heartbeat
  handle @enroll {
    reverse_proxy enrollment:8082
  }

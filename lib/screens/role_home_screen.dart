@@ -8,6 +8,7 @@ import '../services/fin14_batch_gateway.dart';
 import '../services/fin15_amendment_gateway.dart';
 import '../services/fin16_credit_gateway.dart';
 import '../services/identity_session_client.dart';
+import '../services/identity_session_coordinator.dart';
 import '../services/maqwati_api_config.dart';
 import '../services/session_store.dart';
 import 'customer_app_shell.dart';
@@ -59,6 +60,7 @@ class RoleHomeScreen extends StatefulWidget {
 
 class _RoleHomeScreenState extends State<RoleHomeScreen> {
   http.Client? _http;
+  IdentitySessionCoordinator? _sessions;
   Fin08ClaimsGateway? _gateway;
   Fin14BatchGateway? _batchGateway;
   Fin15AmendmentGateway? _amendmentGateway;
@@ -82,10 +84,17 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
         _configError = 'عنوان الخادم غير مهيأ. لا يمكن عرض أي بيانات.';
       } else {
         _http = http.Client();
+        _sessions = IdentitySessionCoordinator(
+          session: widget.session,
+          client: IdentitySessionClient(baseUri: origin, httpClient: _http!),
+          store: widget.store ?? SessionStore.instance,
+          deviceId: IdentitySessionCoordinator.storedDeviceId,
+        );
         final transport = Fin08HttpClaimsGateway(
           baseUri: origin,
           client: _http!,
-          accessToken: () async => widget.session.accessToken,
+          accessToken: _sessions!.accessToken,
+          onUnauthorized: _sessions!.refreshAfterUnauthorized,
         );
         _gateway = transport;
         _batchGateway ??= Fin14HttpBatchGateway(transport);
@@ -111,6 +120,8 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
   }
 
   Future<void> _logout() async {
+    await _sessions?.stop();
+    final session = _sessions?.session ?? widget.session;
     if (widget.onLoggedOut == null) {
       final origin = MaqwatiApiConfig.origin;
       if (origin != null) {
@@ -122,8 +133,8 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
         );
         try {
           await client.logout(
-            accessToken: widget.session.accessToken,
-            refreshToken: widget.session.refreshToken,
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken,
           );
         } on Exception {
           // Revocation is best effort; local clear still signs the user out.
