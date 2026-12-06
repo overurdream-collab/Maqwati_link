@@ -67,7 +67,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the quick action menu has exactly three configured options',
+  testWidgets('the quick action menu has exactly four configured options',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light,
@@ -83,9 +83,31 @@ void main() {
     await tester.tap(find.text('فتح الإضافة'));
     await tester.pumpAndSettle();
     expect(find.text('الإضافة السريعة'), findsOneWidget);
-    expect(find.text('إضافة عميل'), findsOneWidget);
-    expect(find.text('إضافة دين'), findsOneWidget);
-    expect(find.text('إضافة مبلغ'), findsOneWidget);
+    expect(find.text('تسجيل عميل جديد'), findsOneWidget);
+    expect(find.text('مسح الكود لإضافة عميل'), findsOneWidget);
+    expect(find.text('تسجيل دين جديد'), findsOneWidget);
+    expect(find.text('استلام مبلغ'), findsOneWidget);
+  });
+
+  testWidgets('four cards keep RTL two-row order and scroll on a small large-text screen', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.dark,
+      home: MediaQuery(data: const MediaQueryData(size: Size(320, 568), textScaler: TextScaler.linear(1.6)),
+        child: const Scaffold(body: Align(alignment: Alignment.bottomCenter, child: QuickActionsSheet())))));
+    await tester.pumpAndSettle();
+    final debt = find.byKey(const Key('quick_action_addDebt'));
+    final payment = find.byKey(const Key('quick_action_addAmount'));
+    final customer = find.byKey(const Key('quick_action_addCustomer'));
+    final qr = find.byKey(const Key('quick_action_scanCustomerCode'));
+    expect(tester.getCenter(debt).dx, greaterThan(tester.getCenter(payment).dx));
+    expect(tester.getCenter(debt).dy, tester.getCenter(payment).dy);
+    expect(tester.getCenter(customer).dy, greaterThan(tester.getCenter(debt).dy));
+    expect(tester.getCenter(customer).dx, greaterThan(tester.getCenter(qr).dx));
+    await tester.ensureVisible(qr);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('new debt requires selecting approved customer from the list',

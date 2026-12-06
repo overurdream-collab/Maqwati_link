@@ -118,3 +118,13 @@ test('write proxy rejects missing auth or body and hides upstream failures', asy
     url: '/v1/merchant/contacts', authorization: session, account: merchant, body: '{}',
   }), e => e.status === 503 && !e.message.includes('db_secret'));
 });
+
+test('subscription submission uses explicit role/session routes and permits bounded receipt bodies only',async()=>{
+ const calls=[];const proxy=proxyWith(async(url,options)=>{calls.push({url:String(url),options});return new Response('{"id":"ok"}',{status:201,headers:{'content-type':'application/json'}});});
+ for(const account of [merchant,customer])await proxy({url:'/v1/subscriptions/requests',authorization:session,account,body:'{}',idempotencyKey:'subscription-unique'});
+ await proxy({url:`/v1/subscriptions/requests/${relationship}/proof`,authorization:session,account:customer,body:JSON.stringify({receipt_base64:'A'.repeat(70000)})});
+ await assert.rejects(()=>proxy({url:'/v1/subscriptions/requests',authorization:session,account:{role:'identity_service'},body:'{}'}),{status:403});
+ await assert.rejects(()=>proxy({url:`/v1/subscriptions/requests/${relationship}/approve`,authorization:session,account:merchant,body:'{}'}),{status:404});
+ await assert.rejects(()=>proxy({url:`/v1/subscriptions/requests/${relationship}/proof`,authorization:session,account:merchant,body:JSON.stringify({receipt_base64:'A'.repeat(6800001)})}),{status:413});
+ assert.equal(calls.length,3);assert.equal(calls[2].options.headers.authorization,session);
+});

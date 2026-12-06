@@ -1,7 +1,7 @@
 name: FIN25 PostgreSQL isolated integration
 on:
   push:
-    branches: ['integration/fin25-samsung-otp-secure-20261117']
+    branches: ['main', 'integration/fin25-samsung-otp-secure-20261117']
     paths:
       - 'server/sql/009_fin25_gateway_isolated.sql'
       - 'server/sql/010_fin25_otp_isolated.sql'

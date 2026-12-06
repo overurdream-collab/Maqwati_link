@@ -1,3 +1,5 @@
+import { operationReadScope } from './actor_context.mjs';
+import { reserveUsage } from './subscription_limits.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { ApiError, assertText, currency, decodeCursor, encodeCursor, idempotencyKey, money, page, uuid } from './validation.mjs';
 import { fromTenThousandths, ledgerSigned, toTenThousandths } from './decimal.mjs';
@@ -113,6 +115,7 @@ export class FinancialLedgerService {
         return {operation_id:prior.rows[0].id,status:prior.rows[0].status,replayed:true,ledger_posted:prior.rows[0].movement_id!=null};
       }
       if(rel.status!=='approved') throw conflict('An approved relationship is required');
+      await reserveUsage(c,actor,'operations');
       const creditWarning=type==='debt'
         ?await this.store.credit.evaluateNewDebt(c,id,unit,amount):null;
       const policy=await c.query('SELECT enabled,version FROM relationship_auto_approval_policies WHERE relationship_id=$1',
@@ -370,7 +373,8 @@ export class FinancialLedgerService {
     const id=uuid(relationshipId,'relationship_id');
     const count=page(limit);
     const decoded=decodeCursor(cursor,this.store.cursorSecret);
-    const scope='relationship_operations:'+id;
+    const view=operationReadScope(),executor=view.actor;
+    const scope='relationship_operations:'+id+(executor?':executor:'+executor+':own:'+view.own+':pending:'+view.pending:'');
     if(decoded && (decoded.scope!==scope || decoded.actor!==actor.id)) {
       throw new ApiError(422,'invalid_input','Cursor belongs to another account or relationship');
     }
@@ -378,15 +382,15 @@ export class FinancialLedgerService {
       await this.relationship(c,actor,id);
       const snap=decoded?.snapshot??(await c.query('SELECT clock_timestamp()::text AS t')).rows[0].t;
       const q=await c.query([
-        'SELECT id,operation_type,amount::text,currency,description,occurred_at,created_at,',
+        'SELECT id,executed_by,decision_executed_by,(SELECT m.name FROM staff_memberships m WHERE m.employee_id=relationship_operations.executed_by AND m.merchant_id=relationship_operations.merchant_id AND m.accepted_at<=relationship_operations.created_at ORDER BY m.accepted_at DESC,m.id DESC LIMIT 1) AS executor_name,operation_type,amount::text,currency,description,occurred_at,created_at,',
         'created_at::text AS cursor_created_at,created_by,created_by_role,status,decided_at,',
         'decided_by,approval_method,auto_policy_version,reversal_of_movement_id,replaces_operation_id,',
         '(SELECT EXISTS(SELECT 1 FROM financial_amendment_requests a',
         'WHERE a.original_operation_id=relationship_operations.id AND a.status=\'pending\')) AS amendment_pending',
-        'FROM relationship_operations WHERE relationship_id=$1 AND created_at<=$2::timestamptz',
+        'FROM relationship_operations WHERE relationship_id=$1 AND created_at<=$2::timestamptz AND ($6::text IS NULL OR ($7::boolean AND executed_by=$6) OR ($8::boolean AND status=\'pending\'))',
         'AND ($3::timestamptz IS NULL OR (created_at,id)<($3::timestamptz,$4::uuid))',
         'ORDER BY created_at DESC,id DESC LIMIT $5'
-      ].join(' '),[id,snap,decoded?.createdAt??null,decoded?.id??null,count+1]);
+      ].join(' '),[id,snap,decoded?.createdAt??null,decoded?.id??null,count+1,executor,view.own,view.pending]);
       const more=q.rows.length>count;
       const items=q.rows.slice(0,count).map(({cursor_created_at,...rest})=>rest);
       const tail=q.rows[count-1];

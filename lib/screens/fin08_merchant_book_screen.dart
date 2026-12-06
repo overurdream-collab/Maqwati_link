@@ -17,7 +17,9 @@ import '../widgets/finance_display.dart';
 /// approved financial ledger; never labels claim sums as total debt balance.
 class Fin08MerchantBookScreen extends StatefulWidget {
   const Fin08MerchantBookScreen({super.key,required this.gateway,this.amendmentGateway,
-    this.onOpenLedger});
+    this.onOpenLedger, this.initialAddContact=false, this.initialMovementType});
+  final bool initialAddContact;
+  final MovementType? initialMovementType;
   final Fin08ClaimsGateway gateway;
   final Fin15AmendmentGateway? amendmentGateway;
   final void Function(String relationshipId)? onOpenLedger;
@@ -43,9 +45,11 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
   String? _error;
   bool _loading=false;
   bool _statementLoading=false;
+  bool _initialContactOpened=false;
+  MovementType? _pendingMovementType;
 
   @override
-  void initState(){super.initState();_loadContacts();}
+  void initState(){super.initState();_pendingMovementType=widget.initialMovementType;_loadContacts();}
 
   @override
   void dispose(){
@@ -134,6 +138,10 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
       });
     } catch(e){if(mounted)setState(()=>_error=_message(e));}
     finally{if(mounted)setState(()=>_loading=false);}
+    if (mounted && _error==null && widget.initialAddContact && !_initialContactOpened) {
+      _initialContactOpened=true;
+      WidgetsBinding.instance.addPostFrameCallback((_) { if(mounted) _addContact(); });
+    }
   }
 
   Future<void> _select(Fin08MerchantContact? contact,{bool more=false}) async {
@@ -366,7 +374,7 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
   Widget build(BuildContext context){
     final c=Theme.of(context).colorScheme;
     return Scaffold(
-      appBar:AppBar(title:Text(_selected==null?'سجل مطالبات التاجر':_selected!.name),
+      appBar:AppBar(title:Text(_selected==null ? (_pendingMovementType==null ? 'سجل مطالبات التاجر' : _pendingMovementType==MovementType.debt ? 'اختر العميل لتسجيل دين جديد' : 'اختر العميل لاستلام مبلغ') : _selected!.name),
         leading:_selected==null?null:IconButton(
           tooltip:'العودة للعملاء',icon:const Icon(Icons.arrow_back),
           onPressed:_loading?null:()=>_select(null))),
@@ -454,14 +462,20 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
               key:Key('fin08_contact_${contact.id}'),
               title:Text(contact.name),subtitle:Text(contact.phone),
               trailing:const Icon(Icons.chevron_left),
-              onTap:(){
+              onTap:() async {
+                if (_loading) return;
                 _claimSearch.clear();
                 _claimDebounce?.cancel();
                 _claimType=null;
                 _claimCurrency=null;
                 _claimRange=null;
                 _claimSort='newest';
-                _select(contact);
+                await _select(contact);
+                final type = _pendingMovementType;
+                if (mounted && _error==null && type!=null) {
+                  setState(()=>_pendingMovementType=null);
+                  await _addClaim(type:type);
+                }
               },
             )),
             if(_contactsCursor!=null && !_loading)

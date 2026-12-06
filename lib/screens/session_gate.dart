@@ -63,7 +63,14 @@ class _SessionGateState extends State<SessionGate> {
     }
     _client = client;
     try {
-      final session = await client.confirm(accessToken: stored.accessToken);
+      final confirmed = await client.confirm(accessToken: stored.accessToken);
+      final session = IdentitySession(
+        accessToken: confirmed.accessToken,
+        id: confirmed.id,
+        role: confirmed.role,
+        displayName: confirmed.displayName,
+        refreshToken: stored.refreshToken,
+      );
       _activate(session);
     } on IdentitySessionException {
       final refreshToken = stored.refreshToken;
@@ -72,8 +79,9 @@ class _SessionGateState extends State<SessionGate> {
         return;
       }
       try {
-        final deviceId = await (widget.deviceStore ?? DeviceIdentityStore.instance)
-            .readOrCreate();
+        final deviceId =
+            await (widget.deviceStore ?? DeviceIdentityStore.instance)
+                .readOrCreate();
         final session = await client.refresh(
           refreshToken: refreshToken,
           deviceId: deviceId,
@@ -94,7 +102,7 @@ class _SessionGateState extends State<SessionGate> {
   }
 
   Future<void> _logout() async {
-    final session = _session;
+    final session = await _store.read() ?? _session;
     final client = _client;
     if (session != null && client != null) {
       try {

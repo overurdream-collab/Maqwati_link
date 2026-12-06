@@ -1,3 +1,4 @@
+import { actorContext } from './actor_context.mjs';
 import { createServer } from 'node:http';
 import { ApiError, page } from './validation.mjs';
 import { requireRole } from './auth.mjs';
@@ -33,13 +34,62 @@ export function createApi({store,verify}) {
       if(!req.url || req.url.length>2048) throw new ApiError(400,'bad_url','Invalid URL');
       const url=new URL(req.url,'http://localhost');
       const path=url.pathname;
-      const actor=verify(req.headers.authorization);
+      let actor=verify(req.headers.authorization);
+      Object.assign(actorContext.getStore()??{},{principalId:actor?.id});
       const method=req.method;
       if(method==='POST' && req.headers['content-type']?.split(';')[0].trim()!=='application/json')
         throw new ApiError(415,'unsupported_media','Expected application/json');
       const body=method==='POST'
-        ? await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : 16384)
+        ? await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : path.startsWith('/v1/engagement/')?6_800_000 : /^\/v1\/subscriptions\/requests\/[\w-]+\/proof$/.test(path) ? 6_800_000 : 16384)
         : {};
+      if(req.headers['x-merchant-workspace'])actor=await store.staff.resolve(actor,req.headers['x-merchant-workspace'],method,path,body);
+      if(path.startsWith('/v1/engagement/')){
+        requireParticipant(actor);
+        const base='/v1/engagement/';
+        if(method==='GET'&&path===base+'settings'){const settings=await store.engagement.settings();return json(res,200,{enabled:settings.enabled&&!!store.privacySecret,attachments_enabled:settings.attachments_enabled});}
+        if(method==='GET'&&path===base+'surveys')return json(res,200,await store.engagement.available(actor,url.searchParams));
+        if(method==='GET'&&path===base+'tickets')return json(res,200,await store.engagement.tickets(actor,url.searchParams));
+        if(method==='GET'&&path===base+'notifications')return json(res,200,await store.engagement.notifications(actor));
+        const notice=path.match(/^\/v1\/engagement\/notifications\/([a-f0-9-]{36})\/read$/i);
+        if(method==='POST'&&notice)return json(res,200,await store.engagement.acknowledge(actor,notice[1]));
+        const survey=path.match(/^\/v1\/engagement\/surveys\/([a-f0-9-]{36})(?:\/(draft|grant|respond|response-access))?$/i);
+        if(method==='GET'&&survey&&!survey[2])return json(res,200,await store.engagement.detail(actor,survey[1]));
+        if(method==='POST'&&survey&&survey[2])return json(res,200,await store.engagement[{draft:'draft',grant:'grant',respond:'respond','response-access':'responseAccess'}[survey[2]]](actor,survey[1],body));
+        if(method==='POST'&&path===base+'tickets')return json(res,201,await store.engagement.createTicket(actor,body));
+        const ticket=path.match(/^\/v1\/engagement\/tickets\/([a-f0-9-]{36})(?:\/(reply))?$/i);
+        if(method==='GET'&&ticket&&!ticket[2])return json(res,200,await store.engagement.ticket(actor,ticket[1]));
+        if(method==='POST'&&ticket&&ticket[2])return json(res,200,await store.engagement.ticketReply(actor,ticket[1],body));
+        const attachment=path.match(/^\/v1\/engagement\/attachments\/([a-f0-9-]{36})$/i);
+        if(method==='GET'&&attachment){const image=await store.engagement.attachment(attachment[1],actor);return json(res,200,{mime:image.mime,data_base64:image.data.toString('base64')});}
+      }
+      if(path==='/v1/staff/mine'&&method==='GET'){requireParticipant(actor);return json(res,200,await store.staff.mine(actor));}
+      const staffAccept=path.match(/^\/v1\/staff\/([a-f0-9-]{36})\/accept$/i);
+      if(staffAccept&&method==='POST'){requireParticipant(actor);return json(res,200,await store.staff.accept(actor,staffAccept[1]));}
+      if(method==='GET'&&/^\/v1\/merchant\/reports\/(ledger|staff-self)$/.test(path)){requireRole(actor,'merchant');return json(res,200,await store.staff.reports(actor,path.endsWith('staff-self'),url.searchParams));}
+      if(path.startsWith('/v1/merchant/staff')){
+        requireRole(actor,'merchant');
+        if(path==='/v1/merchant/staff'&&method==='GET')return json(res,200,await store.staff.list(actor));
+        if(path==='/v1/merchant/staff'&&method==='POST')return json(res,201,await store.staff.invite(actor,body));
+        if(path==='/v1/merchant/staff/activity'&&method==='GET')return json(res,200,await store.staff.activity(actor));
+        const role=path.match(/^\/v1\/merchant\/staff\/roles(?:\/([a-f0-9-]{36}))?$/i);
+        if(role&&method==='POST')return json(res,200,await store.staff.role(actor,body,role[1]));
+        const member=path.match(/^\/v1\/merchant\/staff\/([a-f0-9-]{36})$/i);
+        if(member&&method==='POST')return json(res,200,await store.staff.update(actor,member[1],body));
+      }
+      const contactEdit=path.match(/^\/v1\/merchant\/contacts\/([a-f0-9-]{36})$/i);
+      if(contactEdit&&method==='POST'){requireRole(actor,'merchant');return json(res,200,await store.editContact(actor,contactEdit[1],body));}
+      if (path.startsWith('/v1/subscriptions/')) {
+        requireParticipant(actor);
+        if (method==='GET' && path==='/v1/subscriptions/catalog') return json(res,200,await store.subscriptions.catalog(actor));
+        if (method==='GET'&&path==='/v1/subscriptions/notifications')return json(res,200,await store.subscriptions.notifications(actor));
+        const notification=path.match(/^\/v1\/subscriptions\/notifications\/([a-f0-9-]{36})\/read$/i);
+        if(method==='POST'&&notification)return json(res,200,await store.subscriptions.acknowledge(actor,notification[1]));
+        if (method==='GET' && path==='/v1/subscriptions/mine') return json(res,200,await store.subscriptions.mine(actor));
+        if (method==='POST' && path==='/v1/subscriptions/requests') return json(res,201,await store.subscriptions.create(actor,body,req.headers['idempotency-key']));
+        if (method==='POST'&&path==='/v1/subscriptions/trial') return json(res,200,await store.subscriptions.startTrial(actor));
+        const subscription=path.match(/^\/v1\/subscriptions\/requests\/([\w-]+)\/(proof|cancel)$/);
+        if (method==='POST' && subscription) return json(res,200,await store.subscriptions[subscription[2]==='proof'?'submit':'cancel'](actor,subscription[1],body));
+      }
       if(method==='POST' && path==='/v1/internal/merchant-profiles'){
         requireRole(actor,'identity_service');return json(res,200,await store.onboardMerchant(actor,body));
       }
@@ -288,5 +338,5 @@ export function createApi({store,verify}) {
       return json(res,500,{error:'internal_error',message:'Request could not be completed'});
     }
   };
-  return createServer(handler);
+  return createServer((req,res)=>actorContext.run({},()=>handler(req,res)));
 }

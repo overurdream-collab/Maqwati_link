@@ -28,7 +28,8 @@ const _storedRefresh = IdentitySession(
 
 IdentitySessionClient _client(int status,
     {String role = 'merchant', bool refreshOk = false}) {
-  const refreshed = 'nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn';
+  const refreshed =
+      'nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn';
   final mock = MockClient((request) async {
     if (request.url.path.endsWith('/v1/identity/logout')) {
       return http.Response('{"revoked":true}', 200);
@@ -46,7 +47,8 @@ IdentitySessionClient _client(int status,
       );
     }
     if (request.url.path.endsWith('/v1/identity/me')) {
-      final authorized = request.headers['authorization'] == 'Bearer $refreshed';
+      final authorized =
+          request.headers['authorization'] == 'Bearer $refreshed';
       if (status != 200 && !(refreshOk && authorized)) {
         return http.Response('{"error":"expired"}', status);
       }
@@ -98,6 +100,16 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.byType(RoleHomeScreen), findsNothing);
     expect(await store.read(), isNull);
+  });
+
+  testWidgets('valid access preserves refresh credentials across restore',
+      (tester) async {
+    final store = MemorySessionStore(_storedRefresh);
+    await tester.pumpWidget(
+        QatLinkApp(sessionStore: store, sessionClient: _client(200)));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoleHomeScreen), findsOneWidget);
+    expect((await store.read())?.refreshToken, _storedRefresh.refreshToken);
   });
 
   testWidgets('rejected stored session is cleared and login is shown',

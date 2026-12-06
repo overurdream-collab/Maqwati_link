@@ -92,3 +92,10 @@ test('FIN08 read proxy: rejects missing authorization and prevents upstream leak
     authorization:session,account:customer}),
     e=>e.status===503 && !e.message.includes('db_secret'));
 });
+
+test('subscriptions are readable through the verified identity edge without exposing admin or receipt routes',async()=>{
+ const proxy=createIdentityFinanceReadProxy({financeBaseUrl:'http://fin08-private:8080/',fetchImpl:async()=>new Response('{"items":[]}',{headers:{'content-type':'application/json'}})});
+ for(const account of [merchant,customer])for(const suffix of ['catalog','mine'])assert.deepEqual(await proxy({method:'GET',url:'/v1/subscriptions/'+suffix,authorization:session,account}),{items:[]});
+ await assert.rejects(()=>proxy({method:'GET',url:'/admin/api/billing/requests',authorization:session,account:merchant}),{status:404});
+ await assert.rejects(()=>proxy({method:'GET',url:'/v1/subscriptions/requests/11111111-1111-4111-8111-111111111111/proof',authorization:session,account:customer}),{status:404});
+});

@@ -14,6 +14,10 @@ class AccountSettingsSheet extends StatelessWidget {
     this.phone,
     this.onChangeTheme,
     this.onOpenFin08,
+    this.onOpenSubscriptions,
+    this.onOpenEngagement,
+    this.onOpenStaff,
+    this.onOpenWorkspaces,
     this.onLogout,
   });
 
@@ -23,6 +27,8 @@ class AccountSettingsSheet extends StatelessWidget {
   final String? phone;
   final VoidCallback? onChangeTheme;
   final VoidCallback? onOpenFin08;
+  final VoidCallback? onOpenSubscriptions, onOpenEngagement;
+  final VoidCallback? onOpenStaff, onOpenWorkspaces;
   final VoidCallback? onLogout;
 
   static Future<void> open(
@@ -33,6 +39,10 @@ class AccountSettingsSheet extends StatelessWidget {
     String? phone,
     VoidCallback? onChangeTheme,
     VoidCallback? onOpenFin08,
+    VoidCallback? onOpenSubscriptions,
+    VoidCallback? onOpenEngagement,
+    VoidCallback? onOpenStaff,
+    VoidCallback? onOpenWorkspaces,
     VoidCallback? onLogout,
   }) =>
       showModalBottomSheet<void>(
@@ -46,6 +56,10 @@ class AccountSettingsSheet extends StatelessWidget {
           phone: phone,
           onChangeTheme: onChangeTheme,
           onOpenFin08: onOpenFin08,
+          onOpenSubscriptions: onOpenSubscriptions,
+          onOpenEngagement: onOpenEngagement,
+          onOpenStaff: onOpenStaff,
+          onOpenWorkspaces: onOpenWorkspaces,
           onLogout: onLogout,
         ),
       );
@@ -104,11 +118,47 @@ class AccountSettingsSheet extends StatelessWidget {
               key: const Key('settings_packages'),
               leading: Icon(Icons.workspace_premium_outlined, color: c.petrol),
               title: const Text('الباقات'),
-              subtitle:
-                  const Text('تُعرض تفاصيل الاشتراك بعد ربط خدمة الباقات'),
-              enabled: false,
+              subtitle: Text(onOpenSubscriptions == null
+                  ? 'تتطلب جلسة موثقة واتصالًا بالخادم'
+                  : 'باقتي وطلباتي وإثبات الدفع'),
+              enabled: onOpenSubscriptions != null,
+              onTap: onOpenSubscriptions == null
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      onOpenSubscriptions!();
+                    },
             ),
             const Divider(),
+            if (onOpenEngagement != null)
+              ListTile(
+                  leading: const Icon(Icons.forum_outlined),
+                  title: const Text('شاركنا رأيك'),
+                  subtitle: const Text('الاستبيانات والاقتراحات والشكاوى'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    onOpenEngagement!();
+                  }),
+            if (onOpenStaff != null)
+              ListTile(
+                  key: const Key('settings_staff'),
+                  leading: const Icon(Icons.groups_outlined),
+                  title: const Text('موظفو المتجر'),
+                  subtitle: const Text('دعوات مستقلة وصلاحيات ونشاط'),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onOpenStaff!();
+                  }),
+            if (onOpenWorkspaces != null)
+              ListTile(
+                  key: const Key('settings_workspaces'),
+                  leading: const Icon(Icons.workspaces_outline),
+                  title: const Text('حسابات العمل'),
+                  subtitle: const Text('دعواتي ومساحات المتاجر المصرح بها'),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onOpenWorkspaces!();
+                  }),
             _heading('الثقة والمعلومات', c),
             ListTile(
               key: const Key('settings_privacy'),
@@ -147,8 +197,7 @@ class AccountSettingsSheet extends StatelessWidget {
               ListTile(
                 key: const Key('settings_logout'),
                 leading: Icon(Icons.logout_rounded, color: c.danger),
-                title: Text('تسجيل الخروج',
-                    style: TextStyle(color: c.danger)),
+                title: Text('تسجيل الخروج', style: TextStyle(color: c.danger)),
                 onTap: () {
                   Navigator.of(context).pop();
                   onLogout!();

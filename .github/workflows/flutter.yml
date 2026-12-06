@@ -21,6 +21,7 @@ jobs:
         run: python3 .github/scripts/check_feature_docs.py
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.50.2'
           channel: stable
           cache: true
       - name: Dependencies

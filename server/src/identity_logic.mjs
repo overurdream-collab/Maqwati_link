@@ -5,7 +5,7 @@ const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 const UUID = /^[a-f0-9-]{36}$/i;
 
 export class IdentityError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, publicCode) { super(message); this.status = status; this.publicCode=publicCode; }
 }
 export function signIdentityJwt({ privateKey, issuer, audience, subject, role, sessionId, lifetimeSeconds = 900, clock = () => Date.now() }) {
   if (!privateKey || !issuer || !audience || !subject || !['identity_service','merchant','customer'].includes(role) ||
@@ -81,7 +81,7 @@ export function createIdentityLogic({ pool, fetchImpl, settings, clock, financeP
     try {
       await client.query('BEGIN');
       const existing = await client.query(
-        'SELECT subject,role,display_name,finance_proof_reference,finance_provisioned_at FROM identity_accounts WHERE phone=$1 FOR UPDATE',
+        'SELECT subject,role,display_name,finance_proof_reference,finance_provisioned_at,created_at,commercial_profile_provisioned_at FROM identity_accounts WHERE phone=$1 FOR UPDATE',
         [proof.phone]);
       if(existing.rowCount) {
         account = existing.rows[0];
@@ -92,7 +92,7 @@ export function createIdentityLogic({ pool, fetchImpl, settings, clock, financeP
         if(requestedRole==='merchant' && !displayName?.trim())
           throw new IdentityError(400,'Merchant display name required');
         const inserted=await client.query(
-          'INSERT INTO identity_accounts(subject,phone,role,display_name,finance_proof_reference) VALUES($1,$2,$3,$4,$5) ON CONFLICT (phone) DO NOTHING RETURNING subject,role,display_name,finance_proof_reference,finance_provisioned_at',
+          'INSERT INTO identity_accounts(subject,phone,role,display_name,finance_proof_reference) VALUES($1,$2,$3,$4,$5) ON CONFLICT (phone) DO NOTHING RETURNING subject,role,display_name,finance_proof_reference,finance_provisioned_at,created_at,commercial_profile_provisioned_at',
           [randomUUID(),proof.phone,requestedRole,displayName?.trim() || null,randomUUID()]);
         if(!inserted.rowCount) throw new IdentityError(409,'Concurrent registration; request new OTP');
         account=inserted.rows[0];
@@ -103,12 +103,12 @@ export function createIdentityLogic({ pool, fetchImpl, settings, clock, financeP
       throw e;
     } finally { client.release(); }
 
-    if(!account.finance_provisioned_at) {
+    if(!account.finance_provisioned_at || !account.commercial_profile_provisioned_at) {
       // Idempotent remote update; a lost ACK can be retried with the stable
       // finance_proof_reference after a new, valid OTP. No JWT before success.
       await financeProvision({account,phone:proof.phone});
       const mark=await pool.query(
-        'UPDATE identity_accounts SET finance_provisioned_at=now() WHERE subject=$1 RETURNING subject',
+        'UPDATE identity_accounts SET finance_provisioned_at=COALESCE(finance_provisioned_at,now()),commercial_profile_provisioned_at=now() WHERE subject=$1 RETURNING subject',
         [account.subject]);
       if(mark.rowCount!==1) throw new IdentityError(503,'Account provisioning state unavailable');
     }

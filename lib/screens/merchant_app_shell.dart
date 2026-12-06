@@ -1,3 +1,7 @@
+import 'engagement_screens.dart';
+import 'staff_screens.dart';
+import '../widgets/notifications/subscription_notifications_host.dart';
+import 'subscriptions_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_models.dart';
@@ -16,6 +20,7 @@ import '../widgets/notifications/maqwati_notifications_sheet.dart';
 import '../widgets/quick_actions/quick_actions_sheet.dart';
 import 'customer_details_screen.dart';
 import 'fin15_amendments_screen.dart';
+import 'fin08_merchant_book_screen.dart';
 import 'home_screen.dart';
 import 'merchant_tabs.dart';
 
@@ -187,17 +192,37 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   }
 
   Future<void> _showQuickAddSheet() async {
-    if (widget.readOnly) {
-      widget.onOpenFin08?.call();
-      return;
-    }
-    final action = await showModalBottomSheet<QuickActionKind>(
+    var action = await showModalBottomSheet<QuickActionKind>(
       context: context,
       backgroundColor: context.colors.card,
       showDragHandle: true,
       builder: (_) => const QuickActionsSheet(),
     );
     if (!mounted || action == null) return;
+    if (action == QuickActionKind.scanCustomerCode) {
+      action = await showCustomerCodeComingSoon(context);
+      if (!mounted || action == null) return;
+    }
+    final gateway = widget.gateway;
+    if (gateway != null) {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => Fin08MerchantBookScreen(
+                gateway: gateway,
+                amendmentGateway: widget.amendmentGateway,
+                initialAddContact: action == QuickActionKind.addCustomer,
+                initialMovementType: action == QuickActionKind.addCustomer
+                    ? null
+                    : action == QuickActionKind.addDebt
+                        ? MovementType.debt
+                        : MovementType.payment,
+              )));
+      if (mounted) await _loadProjection();
+      return;
+    }
+    if (widget.readOnly) {
+      widget.onOpenFin08?.call();
+      return;
+    }
     if (action == QuickActionKind.addCustomer) {
       await showCustomerInvitationSheet(
         context,
@@ -235,13 +260,39 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
         context,
         accountName: widget.accountName,
         roleLabel: 'تاجر',
+        onOpenWorkspaces: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => StaffHubScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
+        onOpenStaff: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => MerchantStaffScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
+        onOpenEngagement: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => EngagementHubScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
+        onOpenSubscriptions: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => SubscriptionsScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
         onChangeTheme: widget.onToggleTheme,
         onOpenFin08: widget.onOpenFin08,
         onLogout: widget.onLogout,
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SubscriptionNotificationsHost(
+      gateway: widget.gateway is Fin08HttpClaimsGateway
+          ? widget.gateway as Fin08HttpClaimsGateway
+          : null,
+      child: _buildWorkspace(context));
+
+  Widget _buildWorkspace(BuildContext context) {
     final c = context.colors;
     final projection = _projection;
     final verifiedCustomerMatches =

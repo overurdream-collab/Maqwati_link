@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated dependencies and build outputs, never application source or env files"
+paths = ['''(^|/)node_modules/''', '''(^|/)\.dart_tool/''', '''(^|/)build/''']

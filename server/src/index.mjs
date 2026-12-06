@@ -11,7 +11,7 @@ const verify=createVerifier({
   issuer:process.env.AUTH_ISSUER,
   audience:process.env.AUTH_AUDIENCE
 });
-const api=createApi({store:new Fin08Store(pool,{cursorSecret:process.env.CURSOR_SECRET}),verify});
+const api=createApi({store:new Fin08Store(pool,{cursorSecret:process.env.CURSOR_SECRET,privacySecret:process.env.ENGAGEMENT_PRIVACY_KEY}),verify});
 const port=Number(process.env.PORT??8080);
 if(!Number.isInteger(port)||port<1||port>65535) throw new Error('PORT must be valid');
 api.listen(port,()=>console.info(`FIN08 backend listening on :${port} (authenticated requests only)`));

@@ -1,3 +1,4 @@
+import { commercialAvailability } from './commercial_policy.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   ApiError,
@@ -183,7 +184,9 @@ export class BookingService {
        FROM merchant_booking_settings WHERE merchant_id=$1`,
       [merchantId],
     );
-    return settingsJson(rows[0], merchantId);
+    const result = settingsJson(rows[0], merchantId);
+    result.enabled = result.enabled && await commercialAvailability(c, merchantId, 'bookings');
+    return result;
   }
 
   async _assertIntake(c, merchantId, bookingDay, now) {
