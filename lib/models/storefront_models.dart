@@ -164,6 +164,44 @@ class StorefrontRecord {
   }
 }
 
+class StorefrontSummary {
+  const StorefrontSummary({
+    required this.merchantId,
+    required this.storeName,
+    required this.governorate,
+    required this.market,
+    required this.isOpen,
+    required this.acceptsBookings,
+    this.updatedAt,
+  });
+  final String merchantId;
+  final String storeName;
+  final String governorate;
+  final String market;
+  final bool isOpen;
+  final bool acceptsBookings;
+  final DateTime? updatedAt;
+
+  factory StorefrontSummary.fromJson(Map<String, dynamic> json) {
+    final merchantId = json['merchant_id'];
+    if (merchantId is! String || merchantId.isEmpty) {
+      throw const FormatException('Invalid storefront summary merchant');
+    }
+    final updated = json['updated_at'];
+    return StorefrontSummary(
+      merchantId: merchantId,
+      storeName:
+          json['store_name'] is String ? json['store_name'] as String : '',
+      governorate:
+          json['governorate'] is String ? json['governorate'] as String : '',
+      market: json['market'] is String ? json['market'] as String : '',
+      isOpen: json['is_open'] == true,
+      acceptsBookings: json['accepts_bookings'] == true,
+      updatedAt: updated is String ? DateTime.tryParse(updated) : null,
+    );
+  }
+}
+
 class StorefrontDraft {
   const StorefrontDraft({
     this.storeName = '',

@@ -214,6 +214,16 @@ export function createApi({store,verify}) {
         requireRole(actor,'merchant');
         return json(res,200,await store.storefront.save(actor,body));
       }
+      if(method==='GET' && path==='/v1/customer/stores'){
+        requireRole(actor,'customer');
+        return json(res,200,await store.storefront.listPublic(actor,{
+          limit:page(url.searchParams.get('limit')??undefined)}));
+      }
+      const publicStore=path.match(/^\/v1\/customer\/stores\/([\w-]+)$/);
+      if(method==='GET' && publicStore){
+        requireRole(actor,'customer');
+        return json(res,200,await store.storefront.publicDetail(actor,publicStore[1]));
+      }
       const customerStorefront=path.match(/^\/v1\/customer\/merchants\/([\w-]+)\/storefront$/);
       if(method==='GET' && customerStorefront){
         requireRole(actor,'customer');

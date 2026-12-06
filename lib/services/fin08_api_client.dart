@@ -545,6 +545,8 @@ abstract class BookingGateway {
   Future<StorefrontRecord> merchantStorefront();
   Future<StorefrontRecord> saveMerchantStorefront(StorefrontDraft draft);
   Future<StorefrontRecord> customerMerchantStorefront(String merchantId);
+  Future<List<StorefrontSummary>> customerPublicStores({int limit = 50});
+  Future<StorefrontRecord> customerPublicStorefront(String merchantId);
 }
 
 abstract class Fin08ClaimsGateway {
@@ -949,6 +951,34 @@ class Fin08HttpClaimsGateway
           String merchantId) async =>
       _parseStorefront(await _request('GET',
           'v1/customer/merchants/${Uri.encodeComponent(merchantId)}/storefront'));
+
+  @override
+  Future<List<StorefrontSummary>> customerPublicStores({int limit = 50}) async {
+    final data =
+        await _request('GET', 'v1/customer/stores', query: {'limit': '$limit'});
+    final raw = data['items'];
+    if (raw is! List) {
+      throw const Fin08ApiError('قائمة متاجر غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+    try {
+      return raw
+          .map((item) => StorefrontSummary.fromJson(
+              Map<String, dynamic>.from(item as Map)))
+          .toList(growable: false);
+    } on FormatException {
+      throw const Fin08ApiError('قائمة متاجر غير صالحة من الخادم.',
+          code: 'invalid_response');
+    } on TypeError {
+      throw const Fin08ApiError('قائمة متاجر غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  @override
+  Future<StorefrontRecord> customerPublicStorefront(String merchantId) async =>
+      _parseStorefront(await _request(
+          'GET', 'v1/customer/stores/${Uri.encodeComponent(merchantId)}'));
 
   @override
   Future<BookingSettingsRecord> merchantBookingSettings() async {

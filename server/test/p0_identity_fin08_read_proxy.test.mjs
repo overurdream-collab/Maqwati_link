@@ -34,11 +34,15 @@ test('FIN08 read proxy: allows only role-owned GET routes, passes JWT unchanged'
     authorization:session,account:merchant});
   await proxy({method:'GET',url:'/v1/customer/merchants/11111111-1111-1111-1111-111111111111/booking-settings',
     authorization:session,account:customer});
+  await proxy({method:'GET',url:'/v1/customer/stores',
+    authorization:session,account:customer});
+  await proxy({method:'GET',url:'/v1/customer/stores/11111111-1111-1111-1111-111111111111',
+    authorization:session,account:customer});
   await proxy({method:'GET',url:'/v1/merchant/storefront',
     authorization:session,account:merchant});
   await proxy({method:'GET',url:'/v1/customer/merchants/11111111-1111-1111-1111-111111111111/storefront',
     authorization:session,account:customer});
-  assert.equal(calls.length,9);
+  assert.equal(calls.length,11);
 });
 
 test('FIN08 read proxy: deny mutations, other roles, internal routes and query spoofing',async()=>{
@@ -56,6 +60,9 @@ test('FIN08 read proxy: deny mutations, other roles, internal routes and query s
     {method:'GET',url:'/v1/customer/merchants/11111111-1111-1111-1111-111111111111/booking-settings',
       account:merchant},
     {method:'GET',url:'/v1/customer/merchants/11111111-1111-1111-1111-111111111111/storefront',
+      account:merchant},
+    {method:'GET',url:'/v1/customer/stores',account:merchant},
+    {method:'GET',url:'/v1/customer/stores/11111111-1111-1111-1111-111111111111',
       account:merchant},
     {method:'GET',url:'/v1/merchant/storefront',account:customer},
     {method:'GET',url:'/v1/relationships/11111111-1111-1111-1111-111111111111/balances',

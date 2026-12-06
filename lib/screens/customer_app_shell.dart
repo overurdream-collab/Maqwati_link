@@ -86,10 +86,14 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
   Map<String, String> _merchantNames = const {};
   late List<CustomerBooking> _bookings =
       List<CustomerBooking>.from(widget.bookings);
+  late List<CustomerPublicStore> _publicStores =
+      List<CustomerPublicStore>.from(widget.publicStores);
   Object? _loadError;
   bool _loading = false;
   bool _bookingsLoading = false;
+  bool _publicStoresLoading = false;
   String? _bookingsError;
+  String? _publicStoresError;
 
   @override
   void initState() {
@@ -100,6 +104,9 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
     }
     if (_ownsState && _canViewPrivateData && widget.bookingGateway != null) {
       _loadBookings();
+    }
+    if (_canViewPrivateData && widget.bookingGateway != null) {
+      _loadPublicStores();
     }
   }
 
@@ -206,6 +213,33 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       }
     } finally {
       if (mounted) setState(() => _bookingsLoading = false);
+    }
+  }
+
+  Future<void> _loadPublicStores() async {
+    final gateway = widget.bookingGateway;
+    if (gateway == null || !_canViewPrivateData || _publicStoresLoading) return;
+    setState(() {
+      _publicStoresLoading = true;
+      _publicStoresError = null;
+    });
+    try {
+      final stores = await gateway.customerPublicStores();
+      if (!mounted) return;
+      setState(() {
+        _publicStores =
+            stores.map(CustomerPublicStore.fromSummary).toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _publicStoresError = error is Fin08ApiError
+              ? error.message
+              : 'تعذر تحميل دليل المتاجر من الخادم.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _publicStoresLoading = false);
     }
   }
 
@@ -369,7 +403,10 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
                   onRefresh: _loadProjection,
                 ),
                 CustomerDiscoverScreen(
-                  stores: widget.publicStores,
+                  stores: _publicStores,
+                  loading: _publicStoresLoading,
+                  error: _publicStoresError,
+                  onRefresh: _loadPublicStores,
                   state: _state,
                   customerId: _canViewPrivateData ? widget.customerId : null,
                   onOpenStore: (store) => Navigator.of(context).push<void>(
@@ -433,7 +470,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
     if (relation.isEmpty) return;
     final relationId = relation.first.id;
     CustomerPublicStore? store;
-    for (final candidate in widget.publicStores) {
+    for (final candidate in _publicStores) {
       if (candidate.merchantId == merchantId) {
         store = candidate;
         break;
@@ -1879,7 +1916,11 @@ class _CustomerMerchantStoreScreenState
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
       children: [
-        _storeBanner(c, store),
+        _CustomerStoreBanner(
+            key: const Key('customer_store_banner'),
+            store: store,
+            merchantName: widget.merchantName,
+            settings: _settings),
         const SizedBox(height: 12),
         AppSurface(
           child: Column(
@@ -2006,97 +2047,6 @@ class _CustomerMerchantStoreScreenState
     );
   }
 
-  Widget _storeBanner(AppThemeColors c, CustomerPublicStore? store) {
-    final image = store?.displayBanner;
-    final data = store?.bannerBase64;
-    final hasData = data != null && data.trim().isNotEmpty;
-    final hasImage = image != null && image.trim().isNotEmpty;
-    final premium = context.premium;
-    return Container(
-      key: const Key('customer_store_banner'),
-      height: 196,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        gradient: premium.forWhiteText(premium.action),
-        borderRadius: BorderRadius.circular(23),
-        boxShadow: AppColors.cardShadow,
-      ),
-      child: Stack(fit: StackFit.expand, children: [
-        if (hasData)
-          Image.memory(base64Decode(data),
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink())
-        else if (hasImage)
-          Image.network(image,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-        if (hasData || hasImage)
-          Container(color: Colors.black.withValues(alpha: .38)),
-        Positioned(
-          left: -38,
-          top: -52,
-          child: Icon(Icons.storefront_outlined,
-              size: 210, color: Colors.white.withValues(alpha: .10)),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .18),
-                      border: Border.all(
-                          color: Colors.white.withValues(alpha: .27)),
-                      borderRadius: BorderRadius.circular(20)),
-                  child: const Text('بانر المتجر',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800)),
-                ),
-                const Spacer(),
-                _BannerStatus(
-                    open: _store?.isOpen,
-                    bookingOpen: _settings?.enabled == true),
-              ]),
-              const Spacer(),
-              Text(store?.name ?? widget.merchantName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 25)),
-              const SizedBox(height: 3),
-              Text(
-                  store == null
-                      ? 'متجر التاجر المعتمد'
-                      : '${store.governorate} • ${store.market}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: .93),
-                      fontSize: 12)),
-              if (store != null && store.description.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(store.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: .88),
-                        fontSize: 11)),
-              ],
-            ],
-          ),
-        ),
-      ]),
-    );
-  }
-
   Widget _autoDebtCard(AppThemeColors c) {
     if (_policyLoading) {
       return AppSurface(
@@ -2195,6 +2145,110 @@ class _CustomerMerchantStoreScreenState
                     label: const Text('فتح الموقع على الخريطة'),
                   ),
                 ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _CustomerStoreBanner extends StatelessWidget {
+  const _CustomerStoreBanner({
+    super.key,
+    required this.store,
+    required this.merchantName,
+    required this.settings,
+  });
+  final CustomerPublicStore? store;
+  final String merchantName;
+  final BookingIntakeSettings? settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = store;
+    final image = value?.displayBanner;
+    final data = value?.bannerBase64;
+    final hasData = data != null && data.trim().isNotEmpty;
+    final hasImage = image != null && image.trim().isNotEmpty;
+    final premium = context.premium;
+    return Container(
+      height: 196,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        gradient: premium.forWhiteText(premium.action),
+        borderRadius: BorderRadius.circular(23),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: Stack(fit: StackFit.expand, children: [
+        if (hasData)
+          Image.memory(base64Decode(data),
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink())
+        else if (hasImage)
+          Image.network(image,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        if (hasData || hasImage)
+          Container(color: Colors.black.withValues(alpha: .38)),
+        Positioned(
+          left: -38,
+          top: -52,
+          child: Icon(Icons.storefront_outlined,
+              size: 210, color: Colors.white.withValues(alpha: .10)),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .18),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: .27)),
+                      borderRadius: BorderRadius.circular(20)),
+                  child: const Text('بانر المتجر',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800)),
+                ),
+                const Spacer(),
+                _BannerStatus(
+                    open: value?.isOpen,
+                    bookingOpen: settings?.enabled == true),
+              ]),
+              const Spacer(),
+              Text(value?.name ?? merchantName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 25)),
+              const SizedBox(height: 3),
+              Text(
+                  value == null
+                      ? 'متجر التاجر المعتمد'
+                      : '${value.governorate} • ${value.market}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: Colors.white.withValues(alpha: .93),
+                      fontSize: 12)),
+              if (value != null && value.description.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(value.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: .88),
+                        fontSize: 11)),
+              ],
             ],
           ),
         ),
@@ -2523,6 +2577,16 @@ class CustomerPublicStore {
         bookingSettings: bookingSettings,
       );
 
+  factory CustomerPublicStore.fromSummary(StorefrontSummary summary) =>
+      CustomerPublicStore(
+        merchantId: summary.merchantId,
+        name: summary.storeName,
+        governorate: summary.governorate,
+        market: summary.market,
+        isOpen: summary.isOpen,
+        acceptsBookings: summary.acceptsBookings,
+      );
+
   CustomerPublicStore copyWith({
     String? name,
     bool? isOpen,
@@ -2554,11 +2618,17 @@ class CustomerDiscoverScreen extends StatefulWidget {
       required this.stores,
       required this.state,
       required this.customerId,
-      required this.onOpenStore});
+      required this.onOpenStore,
+      this.loading = false,
+      this.error,
+      this.onRefresh});
   final List<CustomerPublicStore> stores;
   final AppState state;
   final String? customerId;
   final ValueChanged<CustomerPublicStore> onOpenStore;
+  final bool loading;
+  final String? error;
+  final Future<void> Function()? onRefresh;
   @override
   State<CustomerDiscoverScreen> createState() => _CustomerDiscoverScreenState();
 }
@@ -2602,7 +2672,8 @@ class _CustomerDiscoverScreenState extends State<CustomerDiscoverScreen> {
                 .toLowerCase()
                 .contains(_search.toLowerCase())))
         .toList();
-    return ListView(
+    final content = ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
         children: [
           const AppSectionTitle(title: 'استكشف المتاجر العاملة الآن'),
@@ -2667,20 +2738,50 @@ class _CustomerDiscoverScreenState extends State<CustomerDiscoverScreen> {
                     () => _bookingOnly = _bookingOnly == true ? null : true)),
           ]),
           const SizedBox(height: 12),
-          if (stores.isEmpty)
+          if (widget.loading && widget.stores.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (widget.loading && widget.stores.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (widget.error != null && widget.stores.isEmpty) ...[
             _CustomerEmptyCard(
-                icon: Icons.explore_outlined,
-                title: 'لا توجد متاجر للعرض الآن',
-                body: widget.stores.isEmpty
-                    ? 'قائمة المتاجر العامة ستظهر عند ربط دليل المتاجر بالخادم.'
-                    : 'جرّب تغيير المحافظة أو السوق أو الفلاتر.'),
-          for (final store in stores)
-            _PublicStoreCard(
-                store: store, onTap: () => widget.onOpenStore(store)),
+                icon: Icons.cloud_off_outlined,
+                title: 'تعذر تحميل دليل المتاجر',
+                body: widget.error!),
+            if (widget.onRefresh != null)
+              Center(
+                child: TextButton.icon(
+                  key: const Key('customer_discover_retry'),
+                  onPressed: () => widget.onRefresh!(),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('إعادة المحاولة'),
+                ),
+              ),
+          ] else ...[
+            if (stores.isEmpty)
+              _CustomerEmptyCard(
+                  icon: Icons.explore_outlined,
+                  title: 'لا توجد متاجر للعرض الآن',
+                  body: widget.stores.isEmpty
+                      ? 'لا توجد متاجر منشورة في الدليل بعد.'
+                      : 'جرّب تغيير المحافظة أو السوق أو الفلاتر.'),
+            for (final store in stores)
+              _PublicStoreCard(
+                  store: store, onTap: () => widget.onOpenStore(store)),
+          ],
           const SizedBox(height: 8),
           Text('المتجر المغلق قد يستقبل حجوزات إذا كان هذا الخيار مفعلاً لديه.',
               style: TextStyle(color: c.muted, fontSize: 10)),
         ]);
+    final refresh = widget.onRefresh;
+    return refresh == null
+        ? content
+        : RefreshIndicator(onRefresh: refresh, child: content);
   }
 }
 
@@ -2740,7 +2841,7 @@ class _PublicStoreCard extends StatelessWidget {
   }
 }
 
-class CustomerPublicStoreDetailsScreen extends StatelessWidget {
+class CustomerPublicStoreDetailsScreen extends StatefulWidget {
   const CustomerPublicStoreDetailsScreen(
       {super.key,
       required this.store,
@@ -2754,32 +2855,133 @@ class CustomerPublicStoreDetailsScreen extends StatelessWidget {
   final BookingGateway? bookingGateway;
   final VoidCallback? onBookingCreated;
 
+  @override
+  State<CustomerPublicStoreDetailsScreen> createState() =>
+      _CustomerPublicStoreDetailsScreenState();
+}
+
+class _CustomerPublicStoreDetailsScreenState
+    extends State<CustomerPublicStoreDetailsScreen> {
+  CustomerPublicStore? _store;
+  BookingIntakeSettings? _settings;
+  bool _storeLoading = false;
+  bool _settingsLoading = false;
+  String? _storeError;
+  String? _settingsError;
+
+  CustomerPublicStore get _displayStore => _store ?? widget.store;
+  BookingIntakeSettings? get _effectiveSettings =>
+      _settings ?? _store?.bookingSettings ?? widget.store.bookingSettings;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = widget.store;
+    _settings = widget.store.bookingSettings;
+    if (widget.bookingGateway != null && widget.customerId != null) {
+      _loadStorefront();
+      _loadSettings();
+    }
+  }
+
+  Future<void> _loadStorefront() async {
+    final gateway = widget.bookingGateway;
+    if (gateway == null) return;
+    setState(() {
+      _storeLoading = true;
+      _storeError = null;
+    });
+    try {
+      final record =
+          await gateway.customerPublicStorefront(widget.store.merchantId);
+      if (!mounted) return;
+      setState(() {
+        _store = CustomerPublicStore.fromRecord(
+          record,
+          fallbackName: widget.store.name,
+          bookingSettings: _settings,
+          acceptsBookings: _settings?.enabled ?? widget.store.acceptsBookings,
+        );
+        _storeLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _storeLoading = false;
+        _storeError = error is Fin08ApiError
+            ? error.message
+            : 'تعذر تحميل بيانات واجهة المتجر.';
+      });
+    }
+  }
+
+  Future<void> _loadSettings() async {
+    final gateway = widget.bookingGateway;
+    if (gateway == null) return;
+    setState(() {
+      _settingsLoading = true;
+      _settingsError = null;
+    });
+    try {
+      final record = await gateway
+          .customerMerchantBookingSettings(widget.store.merchantId);
+      if (!mounted) return;
+      final settings = BookingIntakeSettings(
+        enabled: record.enabled,
+        allDay: record.allDay,
+        opensAtMinute: record.opensAtMinute,
+        closesAtMinute: record.closesAtMinute,
+      );
+      setState(() {
+        _settings = settings;
+        _store = (_store ?? widget.store).copyWith(
+          acceptsBookings: record.enabled,
+          bookingSettings: settings,
+        );
+        _settingsLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final apiError = error is Fin08ApiError ? error : null;
+      setState(() {
+        _settingsLoading = false;
+        _settingsError = apiError?.code == 'not_found'
+            ? 'الحجز متاح للعملاء المرتبطين بالتاجر فقط.'
+            : apiError?.message ?? 'تعذر تحميل إعدادات الحجز من الخادم.';
+      });
+    }
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_loadStorefront(), _loadSettings()]);
+  }
+
   Future<void> _book(BuildContext context) async {
-    final id = customerId;
+    final id = widget.customerId;
     if (id == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('للحجز، سجّل الدخول بحساب عميل موثق.'),
       ));
       return;
     }
-    final settings = store.bookingSettings;
-    if (!store.acceptsBookings || settings == null) return;
+    final settings = _effectiveSettings;
+    if (!_displayStore.acceptsBookings || settings == null) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: context.colors.card,
       builder: (_) => ClientStoreBookingSheet(
-        merchantId: store.merchantId,
+        merchantId: _displayStore.merchantId,
         customerId: id,
         intakeSettings: settings,
-        customers: state.customers.value,
-        relationships: state.relationships.value,
-        onAuthenticatedSubmit: bookingGateway == null
+        customers: widget.state.customers.value,
+        relationships: widget.state.relationships.value,
+        onAuthenticatedSubmit: widget.bookingGateway == null
             ? null
             : (request) async {
                 try {
-                  await bookingGateway!.createCustomerBooking(
+                  await widget.bookingGateway!.createCustomerBooking(
                     merchantId: request.merchantId,
                     item: request.item,
                     bundles: request.bundles,
@@ -2788,7 +2990,7 @@ class CustomerPublicStoreDetailsScreen extends StatelessWidget {
                     idempotencyKey:
                         'booking-${DateTime.now().microsecondsSinceEpoch}',
                   );
-                  onBookingCreated?.call();
+                  widget.onBookingCreated?.call();
                   return null;
                 } catch (error) {
                   return error is Fin08ApiError
@@ -2806,7 +3008,7 @@ class CustomerPublicStoreDetailsScreen extends StatelessWidget {
       '${value.day.toString().padLeft(2, '0')}';
 
   Future<void> _rate(BuildContext context) async {
-    final id = customerId;
+    final id = widget.customerId;
     if (id == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('التقييم متاح بعد تسجيل الدخول بحساب موثق.'),
@@ -2819,26 +3021,104 @@ class CustomerPublicStoreDetailsScreen extends StatelessWidget {
       showDragHandle: true,
       backgroundColor: context.colors.card,
       builder: (_) => CustomerStoreRatingSheet(
-        merchantId: store.merchantId,
+        merchantId: _displayStore.merchantId,
         customerId: id,
-        customers: state.customers.value,
-        relationships: state.relationships.value,
-        movements: state.movements.value,
+        customers: widget.state.customers.value,
+        relationships: widget.state.relationships.value,
+        movements: widget.state.movements.value,
       ),
+    );
+  }
+
+  List<_StoreMediaView> get _mediaViews => _displayStore.media
+      .map((item) => _StoreMediaView(
+            id: item.id,
+            caption: item.caption,
+            isVideo: item.isVideo,
+            dataBase64: item.dataBase64,
+            mime: item.mime,
+          ))
+      .toList(growable: false);
+
+  String get _bookingLabel {
+    if (_settingsLoading) return 'جارٍ تحميل إعدادات الحجز...';
+    if (_settingsError != null) return 'الحجز غير متاح حالياً';
+    final settings = _effectiveSettings;
+    if (settings == null) return 'الحجز غير متاح الآن';
+    if (!settings.enabled) return 'باب الحجوزات مغلق حالياً';
+    return 'طلب حجز';
+  }
+
+  Widget _locationCard(AppThemeColors c, CustomerPublicStore store) {
+    final hasPlace =
+        store.governorate.trim().isNotEmpty || store.market.trim().isNotEmpty;
+    final locationUrl = store.locationUrl;
+    return AppSurface(
+      child: Row(children: [
+        Container(
+            height: 44,
+            width: 44,
+            decoration: BoxDecoration(
+                color: c.pale, borderRadius: BorderRadius.circular(13)),
+            child: Icon(Icons.location_on_outlined, color: c.petrol)),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('عنوان المتجر',
+                  style: TextStyle(
+                      color: c.text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text(
+                  hasPlace
+                      ? '${store.governorate} • ${store.market}'
+                      : 'لم تُنشر بيانات الموقع بعد.',
+                  style: TextStyle(color: c.muted, fontSize: 11)),
+              if (locationUrl != null && locationUrl.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: TextButton.icon(
+                    key: const Key('customer_public_store_open_map'),
+                    onPressed: () => launchUrl(Uri.parse(locationUrl),
+                        mode: LaunchMode.externalApplication),
+                    icon: const Icon(Icons.map_outlined, size: 17),
+                    label: const Text('فتح الموقع على الخريطة'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ]),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Scaffold(
-      appBar: AppBar(title: Text(store.name)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Container(
-            height: 170,
-            decoration: BoxDecoration(
-                color: c.pale, borderRadius: BorderRadius.circular(18)),
-            child: Icon(Icons.storefront_outlined, color: c.petrol, size: 52)),
+    final store = _displayStore;
+    final settings = _effectiveSettings;
+    final media = _mediaViews;
+    final list = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      children: [
+        _CustomerStoreBanner(
+            key: const Key('customer_public_store_banner'),
+            store: store,
+            merchantName: store.name,
+            settings: settings),
+        if (_storeLoading || _settingsLoading) ...[
+          const SizedBox(height: 8),
+          const LinearProgressIndicator(minHeight: 2),
+        ],
+        if (_storeError != null || _settingsError != null) ...[
+          const SizedBox(height: 7),
+          Text(_storeError ?? _settingsError!,
+              style: TextStyle(color: c.danger, fontSize: 10)),
+        ],
         const SizedBox(height: 13),
         Text(store.name,
             style: TextStyle(
@@ -2861,26 +3141,53 @@ class CustomerPublicStoreDetailsScreen extends StatelessWidget {
               active: store.acceptsBookings),
         ]),
         const SizedBox(height: 16),
-        if (store.acceptsBookings)
-          FilledButton.icon(
-              key: const Key('customer_store_book'),
-              onPressed:
-                  store.bookingSettings == null ? null : () => _book(context),
-              icon: const Icon(Icons.event_available_outlined),
-              label: Text(store.bookingSettings == null
-                  ? 'بيانات الحجز غير متاحة الآن'
-                  : 'طلب حجز')),
+        FilledButton.icon(
+            key: const Key('customer_store_book'),
+            onPressed: settings == null || !settings.enabled
+                ? null
+                : () => _book(context),
+            icon: const Icon(Icons.event_available_outlined),
+            label: Text(_bookingLabel)),
         OutlinedButton.icon(
             key: const Key('customer_store_rate'),
             onPressed: () => _rate(context),
             icon: const Icon(Icons.star_outline_rounded),
             label: const Text('تقييم المتجر')),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
+        if (media.isNotEmpty) ...[
+          const AppSectionTitle(title: 'صور وفيديوهات المتجر'),
+          const SizedBox(height: 5),
+          LayoutBuilder(builder: (context, constraints) {
+            final width = (constraints.maxWidth - 9) / 2;
+            return Wrap(spacing: 9, runSpacing: 9, children: [
+              for (final item in media)
+                SizedBox(width: width, child: _StoreMediaCard(item: item)),
+            ]);
+          }),
+          const SizedBox(height: 13),
+        ],
+        if (store.ads.isNotEmpty) ...[
+          const AppSectionTitle(title: 'إعلانات المتجر'),
+          const SizedBox(height: 5),
+          for (final ad in store.ads) _StoreAdCard(ad: ad),
+          const SizedBox(height: 13),
+        ],
+        const AppSectionTitle(title: 'موقع المتجر'),
+        const SizedBox(height: 5),
+        _locationCard(c, store),
+        const SizedBox(height: 10),
         Text(
             'حالة فتح المتجر واستقباله للحجوزات إعدادان مستقلان. زيارة المتجر أو الحجز لا تنشئ ديناً أو علاقة مالية.',
             textAlign: TextAlign.center,
             style: TextStyle(color: c.muted, fontSize: 10, height: 1.4)),
-      ]),
+      ],
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(store.name)),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: list,
+      ),
     );
   }
 }

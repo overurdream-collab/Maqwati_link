@@ -37,7 +37,7 @@
  # Only explicit GET paths are exposed here; mutations use the allowlist below.
  @financeRead {
    method GET
-   path /v1/merchant/contacts /v1/merchant/contacts/*/claims /v1/merchant/claims/summary /v1/merchant/relationships /v1/merchant/amendments /v1/merchant/booking-settings /v1/merchant/storefront /v1/merchant/bookings /v1/customer/relationships /v1/customer/merchants/*/booking-settings /v1/customer/merchants/*/storefront /v1/customer/previous-claims /v1/customer/amendments /v1/customer/bookings /v1/relationships/*/balances /v1/relationships/*/operations /v1/relationships/*/statement /v1/relationships/*/auto-approval /v1/relationships/*/credit-limits
+   path /v1/merchant/contacts /v1/merchant/contacts/*/claims /v1/merchant/claims/summary /v1/merchant/relationships /v1/merchant/amendments /v1/merchant/booking-settings /v1/merchant/storefront /v1/merchant/bookings /v1/customer/relationships /v1/customer/stores /v1/customer/stores/* /v1/customer/merchants/*/booking-settings /v1/customer/merchants/*/storefront /v1/customer/previous-claims /v1/customer/amendments /v1/customer/bookings /v1/relationships/*/balances /v1/relationships/*/operations /v1/relationships/*/statement /v1/relationships/*/auto-approval /v1/relationships/*/credit-limits
  }
  handle @financeRead {
    reverse_proxy identity:8090
