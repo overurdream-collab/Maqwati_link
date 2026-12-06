@@ -11,98 +11,169 @@ import '../finance_display.dart';
 import 'approved_customer_picker_model.dart';
 import '../movement/movement_view_model.dart';
 
-enum QuickActionKind { addCustomer, addDebt, addAmount }
+enum QuickActionKind { addCustomer, addDebt, addAmount, scanCustomerCode }
 
-/// The same three-action menu is used by the shared (+) bottom button.
+/// Shared (+) menu: two rows, ordered right-to-left like the approved reference.
 class QuickActionsSheet extends StatelessWidget {
   const QuickActionsSheet({super.key});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final entries = <(QuickActionKind, String, IconData, Color)>[
-      (QuickActionKind.addCustomer, 'إضافة عميل',
-          Icons.person_add_alt_1_rounded, c.petrol),
-      (QuickActionKind.addDebt, 'إضافة دين',
-          Icons.receipt_long_rounded, c.mint),
-      (QuickActionKind.addAmount, 'إضافة مبلغ',
-          Icons.account_balance_wallet_rounded, c.petrol),
+    final entries = <(QuickActionKind, String, IconData)>[
+      (QuickActionKind.addDebt, 'تسجيل دين جديد', Icons.assignment_add),
+      (QuickActionKind.addAmount, 'استلام مبلغ', Icons.payments_rounded),
+      (
+        QuickActionKind.addCustomer,
+        'تسجيل عميل جديد',
+        Icons.person_add_alt_1_rounded
+      ),
+      (
+        QuickActionKind.scanCustomerCode,
+        'مسح الكود لإضافة عميل',
+        Icons.qr_code_scanner_rounded
+      ),
     ];
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 27),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
                 Expanded(
-                  child: Text(
-                    'الإضافة السريعة',
-                    style: TextStyle(
-                      fontSize: 19, fontWeight: FontWeight.w900,
-                      color: c.petrol,
-                    ),
-                  ),
-                ),
+                    child: Text('الإضافة السريعة',
+                        style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
+                            color: c.text))),
                 IconButton(
-                  tooltip: 'إغلاق',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(Icons.close_rounded, color: c.muted),
-                ),
+                    tooltip: 'إغلاق',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: c.muted)),
+              ]),
+              const SizedBox(height: 12),
+              for (var row = 0; row < 2; row++) ...[
+                if (row > 0) const SizedBox(height: 12),
+                IntrinsicHeight(
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                      for (var col = 0; col < 2; col++) ...[
+                        if (col > 0) const SizedBox(width: 12),
+                        Expanded(
+                            child: _QuickActionCard(
+                          action: entries[row * 2 + col].$1,
+                          label: entries[row * 2 + col].$2,
+                          icon: entries[row * 2 + col].$3,
+                        )),
+                      ],
+                    ])),
               ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                for (var i = 0; i < entries.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: InkWell(
-                      key: Key('quick_action_${entries[i].$1.name}'),
-                      onTap: () => Navigator.of(context).pop(entries[i].$1),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 62, height: 62,
-                              decoration: BoxDecoration(
-                                color: entries[i].$4.withValues(alpha: .13),
-                                borderRadius: BorderRadius.circular(17),
-                                border: Border.all(
-                                  color: entries[i].$4.withValues(alpha: .26),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(entries[i].$3,
-                                  color: entries[i].$4, size: 28),
-                            ),
-                            const SizedBox(height: 9),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(entries[i].$2,
-                                style: TextStyle(
-                                  color: c.petrol, fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
+            ]),
+          ),
         ),
       ),
     );
   }
 }
+
+class _QuickActionCard extends StatelessWidget {
+  const _QuickActionCard(
+      {required this.action, required this.label, required this.icon});
+  final QuickActionKind action;
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: () => Navigator.of(context).pop(action),
+      child: Container(
+        decoration: BoxDecoration(
+          color: c.card,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: c.cardBorder),
+          boxShadow: [
+            BoxShadow(
+                color: c.text.withValues(alpha: .06),
+                blurRadius: 12,
+                offset: const Offset(0, 4))
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            key: Key('quick_action_${action.name}'),
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => Navigator.of(context).pop(action),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 116),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(children: [
+                  Container(
+                      width: 44,
+                      height: 54,
+                      decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [c.petrol, c.mint]),
+                          borderRadius: BorderRadius.circular(14)),
+                      child: Icon(icon, color: Colors.white, size: 28)),
+                  const SizedBox(width: 9),
+                  Expanded(
+                      child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                        Text(label,
+                            style: TextStyle(
+                                color: c.text,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                height: 1.5)),
+                        const SizedBox(height: 9),
+                        Container(
+                            height: 3,
+                            decoration: BoxDecoration(
+                                color: c.petrol,
+                                borderRadius: BorderRadius.circular(4))),
+                      ])),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder only: no camera access or relationship creation is performed.
+Future<QuickActionKind?> showCustomerCodeComingSoon(BuildContext context) =>
+    showDialog<QuickActionKind>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              icon: Icon(Icons.qr_code_scanner_rounded,
+                  color: context.colors.petrol, size: 40),
+              title: const Text('مسح الكود لإضافة عميل'),
+              content: const Text(
+                  'سيُتاح مسح كود العميل بالكاميرا في تحديث لاحق. يمكنك تسجيل العميل يدويًا الآن.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('إغلاق')),
+                FilledButton(
+                    onPressed: () =>
+                        Navigator.of(ctx).pop(QuickActionKind.addCustomer),
+                    child: const Text('تسجيل العميل يدويًا')),
+              ],
+            ));
 
 /// Payments require an approved customer. For debts, a separate merchant-only
 /// pending contact can be selected before account registration; it creates

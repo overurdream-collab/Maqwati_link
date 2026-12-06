@@ -16,6 +16,7 @@ import '../widgets/notifications/maqwati_notifications_sheet.dart';
 import '../widgets/quick_actions/quick_actions_sheet.dart';
 import 'customer_details_screen.dart';
 import 'fin15_amendments_screen.dart';
+import 'fin08_merchant_book_screen.dart';
 import 'home_screen.dart';
 import 'merchant_tabs.dart';
 
@@ -187,17 +188,37 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   }
 
   Future<void> _showQuickAddSheet() async {
-    if (widget.readOnly) {
-      widget.onOpenFin08?.call();
-      return;
-    }
-    final action = await showModalBottomSheet<QuickActionKind>(
+    var action = await showModalBottomSheet<QuickActionKind>(
       context: context,
       backgroundColor: context.colors.card,
       showDragHandle: true,
       builder: (_) => const QuickActionsSheet(),
     );
     if (!mounted || action == null) return;
+    if (action == QuickActionKind.scanCustomerCode) {
+      action = await showCustomerCodeComingSoon(context);
+      if (!mounted || action == null) return;
+    }
+    final gateway = widget.gateway;
+    if (gateway != null) {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => Fin08MerchantBookScreen(
+                gateway: gateway,
+                amendmentGateway: widget.amendmentGateway,
+                initialAddContact: action == QuickActionKind.addCustomer,
+                initialMovementType: action == QuickActionKind.addCustomer
+                    ? null
+                    : action == QuickActionKind.addDebt
+                        ? MovementType.debt
+                        : MovementType.payment,
+              )));
+      if (mounted) await _loadProjection();
+      return;
+    }
+    if (widget.readOnly) {
+      widget.onOpenFin08?.call();
+      return;
+    }
     if (action == QuickActionKind.addCustomer) {
       await showCustomerInvitationSheet(
         context,

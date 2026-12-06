@@ -56,13 +56,14 @@ void main() {
     expect(find.text('الرئيسية'), findsOneWidget);
   });
 
-  testWidgets('quick add offers three actions but no automatic financial write',
+  testWidgets('quick add offers four actions but no automatic financial write',
       (tester) async {
     await tester.pumpWidget(const MerchantShellTestApp());
     await tester.tap(find.byTooltip('إضافة سريعة'));
     await tester.pumpAndSettle();
-    expect(find.text('إضافة عميل'), findsOneWidget);
-    expect(find.text('إضافة دين'), findsOneWidget);
-    expect(find.text('إضافة مبلغ'), findsOneWidget);
+    expect(find.text('تسجيل عميل جديد'), findsOneWidget);
+    expect(find.text('مسح الكود لإضافة عميل'), findsOneWidget);
+    expect(find.text('تسجيل دين جديد'), findsOneWidget);
+    expect(find.text('استلام مبلغ'), findsOneWidget);
   });
 }
