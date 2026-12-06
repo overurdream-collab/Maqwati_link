@@ -18,7 +18,7 @@ enum RelationshipStatus {
 
 enum MovementType { debt, payment }
 
-enum MovementStatus { pending, approved, rejected }
+enum MovementStatus { pending, approved, rejected, cancelled }
 
 /// One immutable, attributable event in the approval history.
 class ApprovalRecord {
@@ -55,11 +55,10 @@ abstract final class ApprovalPolicy {
         ? ParticipantRole.customer
         : ParticipantRole.merchant;
     final otherApproved = records.any(
-      (r) =>
-          r.role == otherRole &&
-          r.decision == ApprovalDecision.approved,
+      (r) => r.role == otherRole && r.decision == ApprovalDecision.approved,
     );
-    final rejected = records.any((r) => r.decision == ApprovalDecision.rejected);
+    final rejected =
+        records.any((r) => r.decision == ApprovalDecision.rejected);
     return creatorDeclared && otherApproved && !rejected;
   }
 
@@ -148,7 +147,8 @@ class RelationshipModel {
 
   RelationshipStatus get status {
     if (statusOverride != null) return statusOverride!;
-    if (ApprovalPolicy.isRejected(approvals)) return RelationshipStatus.rejected;
+    if (ApprovalPolicy.isRejected(approvals))
+      return RelationshipStatus.rejected;
     if (ApprovalPolicy.isApproved(
       approvals,
       creatorId: createdBy,
@@ -196,6 +196,7 @@ class MovementModel {
     this.rejectedReason,
     this.referenceMovementId,
     this.updatedAt,
+    this.statusOverride,
   }) : approvals = List.unmodifiable(approvals) {
     if (amount <= Decimal.zero) {
       throw ArgumentError.value(amount, 'amount', 'Amount must be positive.');
@@ -218,7 +219,13 @@ class MovementModel {
   final String? referenceMovementId;
   final DateTime? updatedAt;
 
+  /// Server-authoritative status for read-only projections. Local approval
+  /// records remain the source of truth for mutations.
+  final MovementStatus? statusOverride;
+
   MovementStatus get status {
+    final override = statusOverride;
+    if (override != null) return override;
     if (ApprovalPolicy.isRejected(approvals)) return MovementStatus.rejected;
     if (ApprovalPolicy.isApproved(
       approvals,
@@ -235,6 +242,7 @@ class MovementModel {
     String? rejectedReason,
     String? referenceMovementId,
     DateTime? updatedAt,
+    MovementStatus? statusOverride,
   }) =>
       MovementModel(
         id: id,
@@ -252,5 +260,6 @@ class MovementModel {
         rejectedReason: rejectedReason ?? this.rejectedReason,
         referenceMovementId: referenceMovementId ?? this.referenceMovementId,
         updatedAt: updatedAt ?? this.updatedAt,
+        statusOverride: statusOverride ?? this.statusOverride,
       );
 }

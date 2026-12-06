@@ -104,7 +104,7 @@ class MovementPeriodTotals {
     var count = 0;
     for (final movement in movements) {
       switch (movement.status) {
-        case MovementStatus.rejected:
+        case MovementStatus.rejected || MovementStatus.cancelled:
           break;
         case MovementStatus.pending:
           gross += movement.amount;

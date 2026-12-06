@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/models/app_models.dart';
+import 'package:qat_link/screens/merchant_app_shell.dart';
 import 'package:qat_link/screens/role_home_screen.dart';
 import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:qat_link/services/fin13_ledger_gateway.dart';
@@ -28,7 +29,14 @@ class _FakeGateway
 
   @override
   Future<Fin08Page<Fin08MerchantContact>> merchantContacts(
-          {String? cursor, int limit = 50, String? search, MovementType? type, CurrencyCode? currency, String? from, String? to, String sort = 'newest'}) async =>
+          {String? cursor,
+          int limit = 50,
+          String? search,
+          MovementType? type,
+          CurrencyCode? currency,
+          String? from,
+          String? to,
+          String sort = 'newest'}) async =>
       Fin08Page([
         Fin08MerchantContact(
           id: 'contact-one',
@@ -53,7 +61,14 @@ class _FakeGateway
 
   @override
   Future<Fin08Page<Fin08MerchantClaim>> merchantClaims(String contactId,
-          {String? cursor, int limit = 50, String? search, MovementType? type, CurrencyCode? currency, String? from, String? to, String sort = 'newest'}) async =>
+          {String? cursor,
+          int limit = 50,
+          String? search,
+          MovementType? type,
+          CurrencyCode? currency,
+          String? from,
+          String? to,
+          String sort = 'newest'}) async =>
       Fin08Page([
         Fin08MerchantClaim(
           id: 'claim-one',
@@ -192,7 +207,8 @@ void main() {
 
     expect(find.byKey(const Key('fin13_open_ledger_relationship-one')),
         findsOneWidget);
-    expect(find.byKey(const Key('fin10_accept_relationship-one')), findsNothing);
+    expect(
+        find.byKey(const Key('fin10_accept_relationship-one')), findsNothing);
   });
 
   testWidgets('approved merchant claim exposes the ledger entry',
@@ -207,7 +223,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('fin08_contact_contact-one')));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last,const Offset(0,-400));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -400));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('fin13_open_ledger_claim_claim-one')),
@@ -227,8 +243,7 @@ void main() {
     await tester.tap(find.text('العلاقات'));
     await tester.pumpAndSettle();
 
-    expect(
-        find.byKey(const Key('fin13_open_ledger_merchant-relationship-one')),
+    expect(find.byKey(const Key('fin13_open_ledger_merchant-relationship-one')),
         findsOneWidget);
   });
 
@@ -263,5 +278,64 @@ void main() {
     await tester.tap(find.byKey(const Key('role_home_logout')));
     await tester.pumpAndSettle();
     expect(await store.read(), isNull);
+  });
+
+  testWidgets('premium authenticated session opens the new merchant shell',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: RoleHomeScreen(
+        session: _session('merchant'),
+        gateway: _FakeGateway(),
+        usePremiumUi: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MerchantAppShell), findsOneWidget);
+    expect(find.byKey(const Key('role_home_logout')), findsNothing);
+    expect(find.text('متجر الأصالة'), findsOneWidget);
+    expect(
+        find.byKey(const Key('merchant_fin08_source_banner')), findsOneWidget);
+  });
+
+  testWidgets('premium shell projects server contacts and private claims',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: RoleHomeScreen(
+        session: _session('merchant'),
+        gateway: _FakeGateway(),
+        usePremiumUi: true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('في انتظار الموافقات'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('دين خاص — بانتظار العميل'), findsOneWidget);
+    expect(find.text('طلب ارتباط — بانتظار العميل'), findsOneWidget);
+    expect(find.text('عالقة'), findsNWidgets(2));
+
+    await tester.tap(find.text('العملاء'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('merchant_pending_contact_contact-one')),
+      250,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('merchant_pending_contact_contact-one')),
+      findsOneWidget,
+    );
+    expect(find.text('أحمد'), findsWidgets);
   });
 }

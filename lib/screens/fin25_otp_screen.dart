@@ -11,7 +11,8 @@ import '../services/device_identity.dart';
 class Fin25OtpScreen extends StatefulWidget {
   const Fin25OtpScreen({super.key, required this.phone, required this.baseUri,
     this.httpClient, this.identityClient, this.requestedRole, this.displayName,
-    this.manualRequestIdOnly = false, this.pilotAccessKey, this.identityBaseUri});
+    this.manualRequestIdOnly = false, this.pilotAccessKey, this.identityBaseUri,
+    this.isDark = false, this.onToggleTheme});
   final String phone;
   final Uri baseUri;
   /// Caller retains ownership when injecting a client (for widget tests).
@@ -24,6 +25,8 @@ class Fin25OtpScreen extends StatefulWidget {
   final String? pilotAccessKey;
   /// Production: same configured public origin for OTP and Identity.
   final Uri? identityBaseUri;
+  final bool isDark;
+  final VoidCallback? onToggleTheme;
   @override
   State<Fin25OtpScreen> createState() => _Fin25OtpScreenState();
 }
@@ -109,7 +112,12 @@ class _Fin25OtpScreenState extends State<Fin25OtpScreen> {
           setState(() { _verified = true; _message = 'تم توثيق الحساب.'; });
           Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute<void>(
-              builder: (_) => RoleHomeScreen(session: session)),
+              builder: (_) => RoleHomeScreen(
+                session: session,
+                usePremiumUi: true,
+                isDark: widget.isDark,
+                onToggleTheme: widget.onToggleTheme,
+              )),
             (route) => route.isFirst,
           );
         } on IdentitySessionException catch (error) {

@@ -7,6 +7,12 @@ const routeRole = [
   { pattern: /^\/v1\/merchant\/contacts$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/claims$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/relationship-requests$/, roles: ['merchant'] },
+  { pattern: /^\/v1\/merchant\/booking-settings$/, roles: ['merchant'] },
+  { pattern: /^\/v1\/merchant\/storefront$/, roles: ['merchant'] },
+  { pattern: /^\/v1\/merchant\/bookings$/, roles: ['merchant'] },
+  { pattern: new RegExp(`^/v1/merchant/bookings/${ID}/status$`, 'i'), roles: ['merchant'] },
+  { pattern: /^\/v1\/customer\/bookings$/, roles: ['customer'] },
+  { pattern: new RegExp(`^/v1/customer/bookings/${ID}/cancel$`, 'i'), roles: ['customer'] },
   { pattern: new RegExp(`^/v1/customer/relationships/${ID}/decision$`, 'i'), roles: ['customer'] },
   { pattern: new RegExp(`^/v1/customer/relationships/${ID}/auto-approval$`, 'i'), roles: ['customer'] },
   { pattern: new RegExp(`^/v1/customer/previous-claims/${ID}/decision$`, 'i'), roles: ['customer'] },
@@ -41,7 +47,9 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
       throw new IdentityError(401, 'Authentication required');
     }
     if (typeof body !== 'string' || body.length === 0) throw new IdentityError(400, 'Invalid JSON');
-    if (Buffer.byteLength(body, 'utf8') > MAX_REQUEST_BYTES) throw new IdentityError(413, 'Request too large');
+    const requestLimit = path.pathname === '/v1/merchant/storefront'
+      ? 28_000_000 : MAX_REQUEST_BYTES;
+    if (Buffer.byteLength(body, 'utf8') > requestLimit) throw new IdentityError(413, 'Request too large');
     let parsed;
     try { parsed = JSON.parse(body); } catch { throw new IdentityError(400, 'Invalid JSON'); }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -69,8 +77,10 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
       if (!type.toLowerCase().includes('application/json')) {
         throw new IdentityError(502, 'Invalid financial response');
       }
+      const responseLimit = path.pathname === '/v1/merchant/storefront'
+        ? 28_000_000 : MAX_RESPONSE_BYTES;
       const length = Number(result.headers.get('content-length'));
-      if (Number.isFinite(length) && length > MAX_RESPONSE_BYTES) {
+      if (Number.isFinite(length) && length > responseLimit) {
         throw new IdentityError(502, 'Response too large');
       }
       const reader = result.body?.getReader();
@@ -80,7 +90,7 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
         const { done, value } = await reader.read();
         if (done) break;
         size += value.length;
-        if (size > MAX_RESPONSE_BYTES) {
+        if (size > responseLimit) {
           await reader.cancel();
           throw new IdentityError(502, 'Response too large');
         }

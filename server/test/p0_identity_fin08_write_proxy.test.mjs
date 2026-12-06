@@ -36,6 +36,26 @@ test('write proxy allows merchant contact creation and forwards safe headers', a
   assert.equal(calls[0].options.body, body);
 });
 
+test('write proxy allows merchant storefront publishing only', async () => {
+  const calls = [];
+  const proxy = proxyWith(async (url) => {
+    calls.push(url.pathname);
+    return new Response(JSON.stringify({ merchant_id: 'merchant-1' }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  });
+  const body = JSON.stringify({ store_name: 'متجر', is_open: true });
+  await proxy({
+    url: '/v1/merchant/storefront', authorization: session, account: merchant,
+    body,
+  });
+  assert.deepEqual(calls, ['/v1/merchant/storefront']);
+  await assert.rejects(proxy({
+    url: '/v1/merchant/storefront', authorization: session, account: customer,
+    body,
+  }));
+});
+
 test('write proxy permits relationship mutations for both participant roles and preserves conflicts', async () => {
   const seen = [];
   const proxy = proxyWith(async (url) => {

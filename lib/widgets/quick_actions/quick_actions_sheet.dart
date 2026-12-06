@@ -22,11 +22,11 @@ class QuickActionsSheet extends StatelessWidget {
     final c = context.colors;
     final entries = <(QuickActionKind, String, IconData, Color)>[
       (QuickActionKind.addCustomer, 'إضافة عميل',
-          Icons.person_add_alt_1_rounded, AppColors.success),
+          Icons.person_add_alt_1_rounded, c.petrol),
       (QuickActionKind.addDebt, 'إضافة دين',
-          Icons.receipt_long_rounded, const Color(0xFFD99113)),
+          Icons.receipt_long_rounded, c.mint),
       (QuickActionKind.addAmount, 'إضافة مبلغ',
-          Icons.account_balance_wallet_rounded, AppColors.sea),
+          Icons.account_balance_wallet_rounded, c.petrol),
     ];
     return SafeArea(
       child: Padding(
@@ -649,7 +649,7 @@ class _MerchantPendingContactSearchState
         child: SizedBox(
           height: MediaQuery.sizeOf(context).height * .53,
           child: Column(children: [
-            Text('العملاء في سجل التاجر — غير معتمدين',
+            Text('عملاء غير منضمين إلى التطبيق',
               style: TextStyle(color: c.petrol,
                 fontWeight: FontWeight.w900, fontSize: 16)),
             const SizedBox(height: 9),
@@ -676,7 +676,7 @@ class _MerchantPendingContactSearchState
                         title: Text(item.name),
                         subtitle: Text(item.phone,
                           textDirection: TextDirection.ltr),
-                        trailing: const Text('غير معتمد'),
+                        trailing: const Text('بانتظار الانضمام'),
                         onTap: () => Navigator.of(ctx).pop(item),
                       );
                     },

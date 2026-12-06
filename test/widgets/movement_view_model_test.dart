@@ -7,14 +7,15 @@ CustomerModel customer(
   String id,
   String name,
   String phone,
-) => CustomerModel(
-  id: id,
-  name: name,
-  phone: phone,
-  primaryCurrency: CurrencyCode.yer,
-  createdAt: DateTime(2026, 1, 1),
-  updatedAt: DateTime(2026, 1, 1),
-);
+) =>
+    CustomerModel(
+      id: id,
+      name: name,
+      phone: phone,
+      primaryCurrency: CurrencyCode.yer,
+      createdAt: DateTime(2026, 1, 1),
+      updatedAt: DateTime(2026, 1, 1),
+    );
 
 MovementModel movement(
   String id,
@@ -65,24 +66,30 @@ void main() {
   };
 
   final data = [
-    movement('debt-1', 'c1', '15000', CurrencyCode.yer,
-        MovementType.debt, MovementStatus.approved,
-        DateTime(2026, 11, 11, 10, 30)),
-    movement('payment-pending', 'c2', '5000', CurrencyCode.yer,
-        MovementType.payment, MovementStatus.pending,
+    movement('debt-1', 'c1', '15000', CurrencyCode.yer, MovementType.debt,
+        MovementStatus.approved, DateTime(2026, 11, 11, 10, 30)),
+    movement(
+        'payment-pending',
+        'c2',
+        '5000',
+        CurrencyCode.yer,
+        MovementType.payment,
+        MovementStatus.pending,
         DateTime(2026, 11, 11, 9, 15)),
-    movement('rejected-1', 'c1', '8000', CurrencyCode.yer,
-        MovementType.debt, MovementStatus.rejected,
-        DateTime(2026, 11, 11, 8, 20)),
-    movement('payment-approved', 'c1', '4500', CurrencyCode.yer,
-        MovementType.payment, MovementStatus.approved,
+    movement('rejected-1', 'c1', '8000', CurrencyCode.yer, MovementType.debt,
+        MovementStatus.rejected, DateTime(2026, 11, 11, 8, 20)),
+    movement(
+        'payment-approved',
+        'c1',
+        '4500',
+        CurrencyCode.yer,
+        MovementType.payment,
+        MovementStatus.approved,
         DateTime(2026, 11, 8, 14)),
-    movement('sar-debt', 'c1', '200', CurrencyCode.sar,
-        MovementType.debt, MovementStatus.approved,
-        DateTime(2026, 11, 11, 7)),
-    movement('old', 'c1', '9000', CurrencyCode.yer,
-        MovementType.debt, MovementStatus.approved,
-        DateTime(2026, 10, 30)),
+    movement('sar-debt', 'c1', '200', CurrencyCode.sar, MovementType.debt,
+        MovementStatus.approved, DateTime(2026, 11, 11, 7)),
+    movement('old', 'c1', '9000', CurrencyCode.yer, MovementType.debt,
+        MovementStatus.approved, DateTime(2026, 10, 30)),
   ];
 
   group('Movement HTML financial summary rules', () {
@@ -101,6 +108,35 @@ void main() {
       expect(yer.approvedPayments, Decimal.parse('4500'));
       expect(yer.pending, Decimal.parse('5000'));
       expect(rows.length, 4); // rejected visible in list but not totals
+    });
+
+    test('cancelled movements stay visible but contribute zero to totals', () {
+      final cancelled = MovementModel(
+        id: 'cancelled-1',
+        relationshipId: 'relationship-c1',
+        customerId: 'c1',
+        merchantId: 'merchant',
+        amount: Decimal.parse('12000'),
+        currency: CurrencyCode.yer,
+        type: MovementType.debt,
+        createdBy: 'merchant',
+        createdByRole: ParticipantRole.merchant,
+        createdAt: DateTime(2026, 11, 10),
+        approvals: const [],
+        statusOverride: MovementStatus.cancelled,
+      );
+      final rows = MovementQuery.filter(
+        [cancelled],
+        customers: people,
+        from: DateTime(2026, 11, 1),
+        to: DateTime(2026, 11, 11),
+        currency: CurrencyCode.yer,
+      );
+      final totals = MovementQuery.totalsByCurrency(rows);
+      expect(rows.single.status, MovementStatus.cancelled);
+      expect(totals[CurrencyCode.yer]!.grossNonRejected, Decimal.zero);
+      expect(totals[CurrencyCode.yer]!.pending, Decimal.zero);
+      expect(totals[CurrencyCode.yer]!.includedCount, 0);
     });
 
     test('filtered status changes list but not the approved totals', () {
@@ -150,12 +186,10 @@ void main() {
         to: DateTime(2026, 11, 11),
       );
       final totals = MovementQuery.totalsByCurrency(rows);
-      expect(totals[CurrencyCode.yer]!.grossNonRejected,
-          Decimal.parse('24500'));
-      expect(totals[CurrencyCode.sar]!.grossNonRejected,
-          Decimal.parse('200'));
-      expect(totals[CurrencyCode.usd]!.grossNonRejected,
-          Decimal.zero);
+      expect(
+          totals[CurrencyCode.yer]!.grossNonRejected, Decimal.parse('24500'));
+      expect(totals[CurrencyCode.sar]!.grossNonRejected, Decimal.parse('200'));
+      expect(totals[CurrencyCode.usd]!.grossNonRejected, Decimal.zero);
     });
 
     test('day grouping preserves newest-first list order', () {
@@ -173,16 +207,14 @@ void main() {
 
     test('negative credit balances are not masked by the UI totals', () {
       final rows = [
-        movement('credit', 'c1', '6500', CurrencyCode.yer,
-            MovementType.payment, MovementStatus.approved,
-            DateTime(2026, 11, 10)),
-        movement('debt', 'c1', '2000', CurrencyCode.yer,
-            MovementType.debt, MovementStatus.approved,
-            DateTime(2026, 11, 10)),
+        movement('credit', 'c1', '6500', CurrencyCode.yer, MovementType.payment,
+            MovementStatus.approved, DateTime(2026, 11, 10)),
+        movement('debt', 'c1', '2000', CurrencyCode.yer, MovementType.debt,
+            MovementStatus.approved, DateTime(2026, 11, 10)),
       ];
       final total = MovementQuery.totalsByCurrency(rows)[CurrencyCode.yer]!;
-      expect(total.approvedDebts - total.approvedPayments,
-          Decimal.parse('-4500'));
+      expect(
+          total.approvedDebts - total.approvedPayments, Decimal.parse('-4500'));
     });
   });
 }

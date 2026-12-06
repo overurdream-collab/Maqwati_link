@@ -129,6 +129,9 @@ class _SessionGateState extends State<SessionGate> {
         session: session,
         store: _store,
         onLoggedOut: _logout,
+        usePremiumUi: true,
+        isDark: widget.isDark,
+        onToggleTheme: widget.onToggleTheme,
       );
     }
     return LoginScreen(

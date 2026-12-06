@@ -1,27 +1,33 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'premium_tokens.dart';
 
 /// Single theme source for all RTL pages. Shared chrome is deliberately
 /// outside individual pages, so the Movement page can be replaced safely.
 abstract final class AppTheme {
-  static ThemeData get light => _build(false);
-  static ThemeData get dark => _build(true);
+  static ThemeData get light => build(dark: false);
+  static ThemeData get dark => build(dark: true);
 
-  static ThemeData _build(bool isDark) {
-    final c = isDark ? AppThemeColors.dark : AppThemeColors.light;
+  static ThemeData build({required bool dark, bool pink = false}) =>
+      _build(dark, pink: pink);
+
+  static ThemeData _build(bool isDark, {bool pink = false}) {
+    final c = pink
+        ? (isDark ? AppThemeColors.pinkDark : AppThemeColors.pink)
+        : (isDark ? AppThemeColors.dark : AppThemeColors.light);
     final scheme = ColorScheme(
       brightness: isDark ? Brightness.dark : Brightness.light,
-      primary: isDark ? AppColors.darkPetrol : AppColors.petrol,
-      onPrimary: isDark ? AppColors.darkBackground : Colors.white,
+      primary: c.petrol,
+      onPrimary: isDark ? c.background : (pink ? Colors.white : c.text),
       primaryContainer: c.pale,
       onPrimaryContainer: c.text,
-      secondary: isDark ? AppColors.darkMint : AppColors.mint,
-      onSecondary: AppColors.ink,
+      secondary: c.mint,
+      onSecondary: c.text,
       secondaryContainer: c.pale,
       onSecondaryContainer: c.text,
-      tertiary: isDark ? AppColors.darkCyan : AppColors.cyan,
-      onTertiary: AppColors.ink,
+      tertiary: c.cyan,
+      onTertiary: c.text,
       tertiaryContainer: c.pale,
       onTertiaryContainer: c.text,
       error: c.danger,
@@ -38,16 +44,31 @@ abstract final class AppTheme {
       scrim: Colors.black,
       inverseSurface: c.text,
       onInverseSurface: c.card,
-      inversePrimary: isDark ? AppColors.mint : AppColors.petrol,
+      inversePrimary: isDark ? c.mint : c.petrol,
     );
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: 'Cairo',
+      fontFamilyFallback: const ['NotoSansArabic', 'NotoSans'],
       colorScheme: scheme,
       brightness: scheme.brightness,
       scaffoldBackgroundColor: c.background,
       visualDensity: VisualDensity.standard,
+      extensions: [c, PremiumVisualPalette.select(pink: pink, dark: isDark)],
     );
     return base.copyWith(
+      // Unified Cairo typography; finance statuses retain semantic colors.
+      textTheme: base.textTheme.apply(
+        fontFamily: 'Cairo',
+        bodyColor: c.text,
+        displayColor: c.text,
+      ),
+      primaryTextTheme: base.primaryTextTheme.apply(
+        fontFamily: 'Cairo',
+        bodyColor: c.text,
+        displayColor: c.text,
+      ),
+      iconTheme: IconThemeData(color: c.text),
       appBarTheme: AppBarTheme(
         backgroundColor: c.background,
         foregroundColor: c.text,
@@ -60,7 +81,7 @@ abstract final class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(30),
           side: BorderSide(color: c.cardBorder),
         ),
       ),
@@ -73,7 +94,7 @@ abstract final class AppTheme {
           vertical: 13,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(28),
           borderSide: BorderSide(color: c.cardBorder),
         ),
         enabledBorder: OutlineInputBorder(
@@ -87,12 +108,62 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          // Premium blue-violet / orchid buttons with legible light foreground.
           foregroundColor: scheme.onPrimary,
-          backgroundColor: scheme.primary,
-          minimumSize: const Size(48, 46),
+          textStyle: const TextStyle(fontFamily: 'Cairo'),
+          backgroundColor: c.petrol,
+          minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(28),
           ),
+        ),
+      ),
+      // Shared component styling prevents per-page brand drift.
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: c.link,
+          textStyle:
+              const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c.link,
+          minimumSize: const Size(48, 46),
+          side: BorderSide(color: c.cardBorder, width: 1.3),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle:
+              const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+            textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Cairo'))),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        backgroundColor: c.card,
+        selectedColor: c.pale,
+        side: BorderSide(color: c.cardBorder),
+        labelStyle: TextStyle(color: c.text, fontFamily: 'Cairo'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.card,
+        modalBackgroundColor: c.card,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: c.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
       snackBarTheme: SnackBarThemeData(

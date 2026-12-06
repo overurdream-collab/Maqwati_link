@@ -7,7 +7,8 @@ import '../services/fin25_otp_client.dart';
 import '../services/maqwati_api_config.dart';
 import 'fin25_otp_screen.dart';
 import '../theme/app_colors.dart';
-import '../widgets/auth/auth_brand_hero.dart';
+import '../theme/premium_tokens.dart';
+import '../widgets/auth/premium_auth_brand_hero.dart';
 
 /// Registration form with three account types: customer / merchant / supplier.
 /// This collects a draft only. No account or role is created until a trusted
@@ -66,7 +67,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     final origin = MaqwatiApiConfig.origin;
     if (origin == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('خادم مقوتي الآمن غير مهيأ لإنشاء الحساب.')));
+          content: Text('خادم مقوتي الآمن غير مهيأ لإنشاء الحساب.')));
       return;
     }
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -74,6 +75,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         phone: phone,
         baseUri: origin,
         identityBaseUri: origin,
+        isDark: widget.isDark,
+        onToggleTheme: widget.onToggleTheme,
         requestedRole: _selectedRole.name,
         displayName: _name.text.trim(),
       ),
@@ -99,204 +102,219 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 9, 16, 26),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const AuthBrandHero(compact: true),
-                  const SizedBox(height: 13),
-                  Container(
-                    padding: const EdgeInsets.all(17),
-                    decoration: BoxDecoration(
-                      color: c.card,
-                      borderRadius: BorderRadius.circular(23),
-                      border: Border.all(color: c.cardBorder),
-                      boxShadow: AppColors.cardShadow,
-                    ),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'اختر فئة حسابك',
-                            style: TextStyle(
-                              color: c.petrol,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'كل فئة لها خدمات وصلاحيات مختلفة',
-                            style: TextStyle(color: c.muted, fontSize: 11),
-                          ),
-                          const SizedBox(height: 13),
-                          Row(
-                            children: [
-                              for (final role in RegistrationRole.values) ...[
-                                if (role != RegistrationRole.values.first)
-                                  const SizedBox(width: 8),
-                                Expanded(child: _roleCard(role, c)),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 9),
-                          Container(
-                            key: const Key('role_description'),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.pale,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.info_outline_rounded,
-                                    color: c.petrol, size: 17),
-                                const SizedBox(width: 7),
-                                Expanded(
-                                  child: Text(
-                                    _selectedRole.subtitle,
-                                    style: TextStyle(
-                                      color: c.petrol, fontSize: 11,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 19),
-                          TextFormField(
-                            key: const Key('register_name'),
-                            controller: _name,
-                            textCapitalization: TextCapitalization.words,
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'الاسم الكامل',
-                              prefixIcon: Icon(Icons.person_outline_rounded),
-                            ),
-                            validator: AuthInputValidation.fullName,
-                          ),
-                          const SizedBox(height: 11),
-                          TextFormField(
-                            key: const Key('register_phone'),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                              LengthLimitingTextInputFormatter(9),
-                            ],
-                            controller: _phone,
-                            keyboardType: TextInputType.phone,
-                            textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.right,
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'رقم الجوال اليمني',
-                              prefixText: '+967  ',
-                              helperText: '9 أرقام إنجليزية فقط',
-                              hintText: '771234567',
-                              prefixIcon: Icon(Icons.phone_android_rounded),
-                            ),
-                            validator: AuthInputValidation.phone,
-                          ),
-                          const SizedBox(height: 11),
-                          TextFormField(
-                            key: const Key('register_pin'),
-                            controller: _pin,
-                            keyboardType: TextInputType.number,
-                            maxLength: 4,
-                            obscureText: !_showPin,
-                            textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.right,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'[0-9]'),
-                              ),
-                              LengthLimitingTextInputFormatter(4),
-                            ],
-                            decoration: InputDecoration(
-                              labelText: 'رمز الدخول (4 أرقام)',
-                              counterText: '',
-                              prefixIcon:
-                                  const Icon(Icons.lock_outline_rounded),
-                              suffixIcon: IconButton(
-                                tooltip: _showPin
-                                    ? 'إخفاء الرمز'
-                                    : 'إظهار الرمز',
-                                onPressed: () =>
-                                    setState(() => _showPin = !_showPin),
-                                icon: Icon(_showPin
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined),
-                              ),
-                            ),
-                            validator: AuthInputValidation.pin,
-                          ),
-                          const SizedBox(height: 11),
-                          TextFormField(
-                            key: const Key('register_confirm_pin'),
-                            controller: _confirmPin,
-                            keyboardType: TextInputType.number,
-                            maxLength: 4,
-                            obscureText: !_showPin,
-                            textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.right,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'[0-9]'),
-                              ),
-                              LengthLimitingTextInputFormatter(4),
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'تأكيد رمز الدخول',
-                              counterText: '',
-                              prefixIcon: Icon(Icons.verified_user_outlined),
-                            ),
-                            validator: (value) =>
-                                AuthInputValidation.confirmPin(
-                                    value, _pin.text),
-                          ),
-                          const SizedBox(height: 15),
-                          Text(
-                            'إنشاء الحساب لا ينشئ علاقة مالية تلقائياً؛ '
-                            'الارتباط والعمليات تحتاج موافقة الطرفين.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: c.muted, fontSize: 10, height: 1.6,
-                            ),
-                          ),
-                          const SizedBox(height: 13),
-                          FilledButton.icon(
-                            key: const Key('register_submit'),
-                            onPressed: _submit,
-                            icon: const Icon(Icons.person_add_alt_rounded),
-                            label: const Text('متابعة للتحقق من الجوال',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15)),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(17),
-                              ),
-                            ),
+      body: Container(
+        decoration: BoxDecoration(gradient: context.premium.canvas),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 9, 16, 26),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const PremiumAuthBrandHero(compact: true),
+                    const SizedBox(height: 13),
+                    Container(
+                      padding: const EdgeInsets.all(17),
+                      decoration: BoxDecoration(
+                        color: context.premium.surface,
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(
+                          color: context.premium.outline,
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: context.premium.shadow,
+                            blurRadius: 26,
+                            offset: const Offset(0, 12),
                           ),
                         ],
                       ),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'اختر فئة حسابك',
+                              style: TextStyle(
+                                color: c.petrol,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'كل فئة لها خدمات وصلاحيات مختلفة',
+                              style: TextStyle(color: c.muted, fontSize: 11),
+                            ),
+                            const SizedBox(height: 13),
+                            Row(
+                              children: [
+                                for (final role in RegistrationRole.values) ...[
+                                  if (role != RegistrationRole.values.first)
+                                    const SizedBox(width: 8),
+                                  Expanded(child: _roleCard(role, c)),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 9),
+                            Container(
+                              key: const Key('role_description'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.pale,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.info_outline_rounded,
+                                      color: c.petrol, size: 17),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      _selectedRole.subtitle,
+                                      style: TextStyle(
+                                        color: c.petrol,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 19),
+                            TextFormField(
+                              key: const Key('register_name'),
+                              controller: _name,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'الاسم الكامل',
+                                prefixIcon: Icon(Icons.person_outline_rounded),
+                              ),
+                              validator: AuthInputValidation.fullName,
+                            ),
+                            const SizedBox(height: 11),
+                            TextFormField(
+                              key: const Key('register_phone'),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(9),
+                              ],
+                              controller: _phone,
+                              keyboardType: TextInputType.phone,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'رقم الجوال اليمني',
+                                prefixText: '+967  ',
+                                helperText: '9 أرقام إنجليزية فقط',
+                                hintText: '771234567',
+                                prefixIcon: Icon(Icons.phone_android_rounded),
+                              ),
+                              validator: AuthInputValidation.phone,
+                            ),
+                            const SizedBox(height: 11),
+                            TextFormField(
+                              key: const Key('register_pin'),
+                              controller: _pin,
+                              keyboardType: TextInputType.number,
+                              maxLength: 4,
+                              obscureText: !_showPin,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9]'),
+                                ),
+                                LengthLimitingTextInputFormatter(4),
+                              ],
+                              decoration: InputDecoration(
+                                labelText: 'رمز الدخول (4 أرقام)',
+                                counterText: '',
+                                prefixIcon:
+                                    const Icon(Icons.lock_outline_rounded),
+                                suffixIcon: IconButton(
+                                  tooltip:
+                                      _showPin ? 'إخفاء الرمز' : 'إظهار الرمز',
+                                  onPressed: () =>
+                                      setState(() => _showPin = !_showPin),
+                                  icon: Icon(_showPin
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined),
+                                ),
+                              ),
+                              validator: AuthInputValidation.pin,
+                            ),
+                            const SizedBox(height: 11),
+                            TextFormField(
+                              key: const Key('register_confirm_pin'),
+                              controller: _confirmPin,
+                              keyboardType: TextInputType.number,
+                              maxLength: 4,
+                              obscureText: !_showPin,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'[0-9]'),
+                                ),
+                                LengthLimitingTextInputFormatter(4),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'تأكيد رمز الدخول',
+                                counterText: '',
+                                prefixIcon: Icon(Icons.verified_user_outlined),
+                              ),
+                              validator: (value) =>
+                                  AuthInputValidation.confirmPin(
+                                      value, _pin.text),
+                            ),
+                            const SizedBox(height: 15),
+                            Text(
+                              'إنشاء الحساب لا ينشئ علاقة مالية تلقائياً؛ '
+                              'الارتباط والعمليات تحتاج موافقة الطرفين.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.muted,
+                                fontSize: 10,
+                                height: 1.6,
+                              ),
+                            ),
+                            const SizedBox(height: 13),
+                            FilledButton.icon(
+                              key: const Key('register_submit'),
+                              onPressed: _submit,
+                              icon: const Icon(Icons.person_add_alt_rounded),
+                              label: const Text('متابعة للتحقق من الجوال',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15)),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(50),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(17),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('لدي حساب بالفعل — تسجيل الدخول'),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('لدي حساب بالفعل — تسجيل الدخول'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -326,16 +344,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(role.icon, size: 25,
-                  color: selected ? c.petrol : c.muted),
+              Icon(role.icon, size: 25, color: selected ? c.petrol : c.muted),
               const SizedBox(height: 5),
               Text(
                 role.title,
                 style: TextStyle(
                   fontSize: 12,
                   color: selected ? c.petrol : c.text,
-                  fontWeight: selected
-                      ? FontWeight.w900 : FontWeight.w600,
+                  fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
                 ),
               ),
             ],

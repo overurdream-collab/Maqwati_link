@@ -1,28 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:decimal/decimal.dart';
 
 import '../models/app_models.dart';
+import 'merchant_financial_assistant_screen.dart';
 import '../services/app_state.dart';
+import '../services/fin15_amendment_gateway.dart';
 import '../services/movement_calculator.dart';
 import '../theme/app_colors.dart';
+import '../theme/premium_tokens.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/home/hero_carousel.dart';
 import '../widgets/home/new_currency_card.dart';
+import 'merchant_approval_center_screen.dart';
 
 /// Merchant home screen body only.
 /// Top icons, theme switch and bottom navigation belong to MerchantAppShell
 /// and must NOT be copied into subsequent screens (including Movement).
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.state});
+  const HomeScreen({
+    super.key,
+    required this.state,
+    this.onOpenMovements,
+    this.onOpenCustomers,
+    this.pendingAmendments = const [],
+    this.amendmentsLoadFailed = false,
+    this.onOpenAmendments,
+  });
 
   final AppState state;
+  final VoidCallback? onOpenMovements;
+  final VoidCallback? onOpenCustomers;
+  final List<Fin15Amendment> pendingAmendments;
+  final bool amendmentsLoadFailed;
+  final VoidCallback? onOpenAmendments;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final PageController _currencyController = PageController(viewportFraction: .95);
+  final PageController _currencyController =
+      PageController(viewportFraction: .73, initialPage: 150);
   int _currencyPage = 0;
 
   @override
@@ -31,23 +50,20 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _showReadOnlyNotice(String title) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$title — الميزة غير متصلة ببيانات الحساب الفعلية بعد.')),
-    );
-  }
-
   List<CurrencyCardData> _currencyData(List<MovementModel> movements) {
     final cards = <CurrencyCardData>[];
     for (final currency in CurrencyCode.values) {
       final debts = MovementCalculator.approvedDebts(
-        movements, currency: currency,
+        movements,
+        currency: currency,
       );
       final payments = MovementCalculator.approvedPayments(
-        movements, currency: currency,
+        movements,
+        currency: currency,
       );
       final pending = MovementCalculator.pendingTotal(
-        movements, currency: currency,
+        movements,
+        currency: currency,
       );
       final debtDouble = double.tryParse(debts.toString()) ?? 0;
       final paidDouble = double.tryParse(payments.toString()) ?? 0;
@@ -58,6 +74,8 @@ class _HomeScreenState extends State<HomeScreen> {
         CurrencyCardData(
           currency: currency,
           debts: FinanceDisplay.amount(debts),
+          balance: FinanceDisplay.amount(debts - payments),
+          isCredit: (debts - payments) < Decimal.zero,
           payments: FinanceDisplay.amount(payments),
           pending: FinanceDisplay.amount(pending),
           collectionRate: ratio,
@@ -74,15 +92,16 @@ class _HomeScreenState extends State<HomeScreen> {
         widget.state.movements,
         widget.state.customers,
         widget.state.relationships,
+        widget.state.merchantContacts,
+        widget.state.merchantPendingDebts,
+        widget.state.merchantPendingPayments,
       ]),
       builder: (context, _) {
         final movements = widget.state.movements.value;
         final currencies = _currencyData(movements);
-        // The merchant shell has no authenticated session yet; these are
-        // visual request buckets, not permission to approve or reject.
-        final pending = movements
-            .where((m) => m.status == MovementStatus.pending)
-            .toList()
+        // These are request buckets only. A pending item stays yellow until
+        // the party that owns the next decision resolves it on the server.
+        final pending = [...widget.state.pendingMovements]
           ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
         final needsReview = pending
             .where((m) => m.createdByRole == ParticipantRole.customer)
@@ -90,59 +109,121 @@ class _HomeScreenState extends State<HomeScreen> {
         final waitingForClient = pending
             .where((m) => m.createdByRole == ParticipantRole.merchant)
             .toList();
+        final pendingRelationships = widget.state.pendingRelationships;
+        final incomingRelationships = pendingRelationships
+            .where((r) => r.createdByRole == ParticipantRole.customer)
+            .toList();
+        final outgoingRelationships = pendingRelationships
+            .where((r) => r.createdByRole == ParticipantRole.merchant)
+            .toList();
+        final privateClaims = <_HomePendingClaim>[
+          for (final debt in widget.state.merchantPendingDebts.value)
+            _HomePendingClaim(
+              contactId: debt.contactId,
+              amount: debt.amount,
+              currency: debt.currency,
+              createdAt: debt.createdAt,
+              type: MovementType.debt,
+            ),
+          for (final payment in widget.state.merchantPendingPayments.value)
+            _HomePendingClaim(
+              contactId: payment.contactId,
+              amount: payment.amount,
+              currency: payment.currency,
+              createdAt: payment.createdAt,
+              type: MovementType.payment,
+            ),
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        final actionItems = <_HomeActionItem>[
+          for (final movement in needsReview)
+            _HomeActionItem.forMovement(movement),
+          for (final relationship in incomingRelationships)
+            _HomeActionItem.forRelationship(relationship),
+          for (final amendment in widget.pendingAmendments)
+            if (amendment.pending) _HomeActionItem.forAmendment(amendment),
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        final waitingItems = <_HomeWaitingItem>[
+          for (final claim in privateClaims)
+            _HomeWaitingItem.forPrivateClaim(claim),
+          for (final movement in waitingForClient)
+            _HomeWaitingItem.forMovement(movement),
+          for (final relationship in outgoingRelationships)
+            _HomeWaitingItem.forRelationship(relationship),
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        final visibleActionItems = actionItems.take(3).toList(growable: false);
+        final visibleWaitingItems =
+            waitingItems.take(3).toList(growable: false);
         final c = context.colors;
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
           children: [
             const HeroCarousel(),
-            const SizedBox(height: 16),
-            const AppSectionTitle(title: 'ملخص المديونية'),
+            const SizedBox(height: 21),
+            const AppSectionTitle(title: 'أرصدة المتجر'),
             const SizedBox(height: 10),
             SizedBox(
-              height: 220,
+              height: 230 * MediaQuery.textScalerOf(context).scale(1),
               child: PageView.builder(
                 controller: _currencyController,
-                itemCount: currencies.length,
-                onPageChanged: (index) => setState(() => _currencyPage = index),
-                itemBuilder: (context, index) =>
-                    NewCurrencyCard(data: currencies[index]),
+                itemCount: currencies.length * 101,
+                onPageChanged: (index) =>
+                    setState(() => _currencyPage = index % currencies.length),
+                itemBuilder: (context, index) => AnimatedScale(
+                  scale: _currencyPage == index % currencies.length ? 1 : .89,
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  child: NewCurrencyCard(
+                      data: currencies[index % currencies.length]),
+                ),
               ),
             ),
             const SizedBox(height: 11),
             _buildDots(c, currencies.length),
             const SizedBox(height: 24),
-            const AppSectionTitle(title: 'تحتاج إلى إجراء'),
+            AppSectionTitle(
+              title: 'تحتاج إلى إجراء',
+              trailing: actionItems.isEmpty
+                  ? null
+                  : TextButton(
+                      key: const Key('home_show_all_actions'),
+                      onPressed: () => _openApprovalCenter(0),
+                      child: const Text('إظهار الكل'),
+                    ),
+            ),
             const SizedBox(height: 10),
-            if (needsReview.isEmpty)
+            if (widget.amendmentsLoadFailed) ...[
+              _amendmentsWarning(c),
+              const SizedBox(height: 8),
+            ],
+            if (actionItems.isEmpty)
               _emptyState('لا توجد إجراءات معلقة حالياً', c)
             else
-              for (final m in needsReview.take(3)) ...[
-                _actionCard(m, c),
+              for (final item in visibleActionItems) ...[
+                _actionCard(item, c),
                 const SizedBox(height: 8),
               ],
             const SizedBox(height: 24),
             AppSectionTitle(
-              title: 'بانتظار موافقة العملاء',
-              trailing: Text(
-                'عرض الكل (${waitingForClient.length})',
-                style: TextStyle(
-                  color: c.cyan,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              title: 'في انتظار الموافقات',
+              trailing: waitingItems.isEmpty
+                  ? null
+                  : TextButton(
+                      key: const Key('home_show_all_waiting'),
+                      onPressed: () => _openApprovalCenter(1),
+                      child: const Text('إظهار الكل'),
+                    ),
             ),
             const SizedBox(height: 10),
-            if (waitingForClient.isEmpty)
+            if (waitingItems.isEmpty)
               _emptyState('لا توجد طلبات معلقة', c)
             else
               AppSurface(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Column(
                   children: [
-                    for (var i = 0; i < waitingForClient.take(3).length; i++) ...[
+                    for (var i = 0; i < visibleWaitingItems.length; i++) ...[
                       if (i > 0) Divider(color: c.cardBorder, height: 1),
-                      _waitingRow(waitingForClient[i], c),
+                      _waitingItemRow(visibleWaitingItems[i], c),
                     ],
                   ],
                 ),
@@ -186,22 +267,37 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final customer in widget.state.customers.value) {
       if (customer.id == id) return customer.name;
     }
+    for (final contact in widget.state.merchantContacts.value) {
+      if (contact.id == id) return contact.name;
+    }
     return 'عميل';
   }
 
-  Widget _actionCard(MovementModel m, AppThemeColors c) => AppSurface(
+  void _openApprovalCenter([int initialView = 0]) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => MerchantApprovalCenterScreen(
+          state: widget.state,
+          initialView: initialView,
+        ),
+      ),
+    );
+  }
+
+  Widget _actionCard(_HomeActionItem item, AppThemeColors c) =>
+      switch (item.kind) {
+        _HomeActionKind.movement => _movementActionCard(item.movement!, c),
+        _HomeActionKind.relationship =>
+          _relationshipActionCard(item.relationship!, c),
+        _HomeActionKind.amendment => _amendmentActionCard(item.amendment!, c),
+      };
+
+  Widget _movementActionCard(MovementModel m, AppThemeColors c) => AppSurface(
         padding: const EdgeInsets.all(14),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: c.pale,
-              child: Text(
-                _customerName(m.customerId).substring(0, 1),
-                style: TextStyle(color: c.petrol, fontWeight: FontWeight.bold),
-              ),
-            ),
+            _avatar(_customerName(m.customerId), c),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -221,16 +317,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextStyle(color: c.muted, fontSize: 10),
                   ),
                   Text(
-                    'نوع العملية: ${m.type == MovementType.debt ? 'إضافة دين' : 'تسديد'}',
+                    'طلب من العميل: ${m.type == MovementType.debt ? 'إضافة دين' : 'تسديد'}',
                     style: TextStyle(color: c.muted, fontSize: 10),
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      _smallActionButton('موافقة', c.success),
-                      _smallActionButton('رفض', c.danger),
-                    ],
+                  _reviewButton(
+                    key: Key('home_review_${m.id}'),
+                    c: c,
+                    onPressed: () => _openApprovalCenter(),
                   ),
                 ],
               ),
@@ -248,28 +342,179 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                _pendingPill(c, 'بانتظار الموافقة'),
+                _pendingPill(c, 'عالقة'),
               ],
             ),
           ],
         ),
       );
 
-  Widget _smallActionButton(String label, Color color) => Material(
-        color: color,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _showReadOnlyNotice(label),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700,
+  Widget _relationshipActionCard(
+          RelationshipModel relation, AppThemeColors c) =>
+      AppSurface(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _avatar(_customerName(relation.customerId), c,
+                icon: Icons.person_add_alt_1_rounded),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _customerName(relation.customerId),
+                    style: TextStyle(
+                      color: c.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'التاريخ: ${_date(relation.createdAt)}',
+                    style: TextStyle(color: c.muted, fontSize: 10),
+                  ),
+                  Text(
+                    'طلب ارتباط جديد — يحتاج قرارك',
+                    style: TextStyle(color: c.muted, fontSize: 10),
+                  ),
+                  const SizedBox(height: 8),
+                  _reviewButton(
+                    key: Key('home_review_relationship_${relation.id}'),
+                    c: c,
+                    onPressed: () => _openApprovalCenter(),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(width: 7),
+            _pendingPill(c, 'عالقة'),
+          ],
+        ),
+      );
+
+  Widget _amendmentActionCard(Fin15Amendment amendment, AppThemeColors c) {
+    final name = (amendment.customerName ?? 'عميل').trim();
+    return AppSurface(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _avatar(name, c, icon: Icons.edit_note_rounded),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'عميل' : name,
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'التاريخ: ${_date(amendment.createdAt)}',
+                  style: TextStyle(color: c.muted, fontSize: 10),
+                ),
+                Text(
+                  'طلب تعديل دين: ${FinanceDisplay.amount(amendment.oldAmount)} ← '
+                  '${FinanceDisplay.amount(amendment.proposedAmount)} '
+                  '${FinanceDisplay.currencySymbol(amendment.currency)}',
+                  style: TextStyle(color: c.muted, fontSize: 10),
+                ),
+                Text(
+                  'السبب: ${amendment.reason}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.muted, fontSize: 10),
+                ),
+                if (widget.onOpenAmendments != null) ...[
+                  const SizedBox(height: 8),
+                  _reviewButton(
+                    key: Key('home_review_amendment_${amendment.id}'),
+                    c: c,
+                    onPressed: widget.onOpenAmendments,
+                  ),
+                ],
+              ],
+            ),
           ),
+          const SizedBox(width: 7),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${FinanceDisplay.amount(amendment.proposedAmount)} '
+                '${FinanceDisplay.currencySymbol(amendment.currency)}',
+                style: TextStyle(
+                  color: c.petrol,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 5),
+              _pendingPill(c, 'عالقة'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _avatar(String name, AppThemeColors c, {IconData? icon}) =>
+      CircleAvatar(
+        radius: 20,
+        backgroundColor: c.pale,
+        child: icon != null
+            ? Icon(icon, color: c.petrol, size: 20)
+            : Text(
+                _initial(name),
+                style: TextStyle(color: c.petrol, fontWeight: FontWeight.bold),
+              ),
+      );
+
+  Widget _reviewButton({
+    required Key key,
+    required AppThemeColors c,
+    required VoidCallback? onPressed,
+  }) =>
+      OutlinedButton.icon(
+        key: key,
+        onPressed: onPressed,
+        icon: const Icon(Icons.fact_check_outlined, size: 15),
+        label: const Text('مراجعة', style: TextStyle(fontSize: 10)),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c.petrol,
+          side: BorderSide(color: c.cardBorder),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          minimumSize: const Size(0, 30),
+        ),
+      );
+
+  Widget _amendmentsWarning(AppThemeColors c) => Container(
+        key: const Key('home_amendments_error'),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: c.danger.withValues(alpha: .08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: c.danger),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline_rounded, color: c.danger, size: 17),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                'تعذر تحميل طلبات تعديل الديون. حدّث الصفحة للمحاولة مجددًا.',
+                style: TextStyle(color: c.danger, fontSize: 10),
+              ),
+            ),
+          ],
         ),
       );
 
@@ -279,32 +524,101 @@ class _HomeScreenState extends State<HomeScreen> {
           color: c.pendingBackground,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Text(label, style: TextStyle(
-          color: c.pendingText, fontSize: 8, fontWeight: FontWeight.w800,
-        )),
+        child: Text(label,
+            style: TextStyle(
+              color: c.pendingText,
+              fontSize: 8,
+              fontWeight: FontWeight.w800,
+            )),
       );
 
-  Widget _waitingRow(MovementModel m, AppThemeColors c) => Padding(
+  Widget _waitingItemRow(_HomeWaitingItem item, AppThemeColors c) =>
+      switch (item.kind) {
+        _HomeWaitingKind.privateClaim =>
+          _privateClaimRow(item.privateClaim!, c),
+        _HomeWaitingKind.movement => _waitingMovementRow(item.movement!, c),
+        _HomeWaitingKind.relationship =>
+          _waitingRelationshipRow(item.relationship!, c),
+      };
+
+  Widget _privateClaimRow(_HomePendingClaim claim, AppThemeColors c) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: c.pale,
-              child: Text(_customerName(m.customerId).substring(0, 1),
-                  style: TextStyle(color: c.petrol)),
-            ),
+            _avatar(_customerName(claim.contactId), c),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_customerName(m.customerId), style: TextStyle(
-                    color: c.text, fontWeight: FontWeight.w800, fontSize: 12,
-                  )),
-                  Text(_date(m.createdAt), style: TextStyle(
-                    color: c.muted, fontSize: 9,
-                  )),
+                  Text(
+                    _customerName(claim.contactId),
+                    style: TextStyle(
+                      color: c.text,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                  Text(
+                    _date(claim.createdAt),
+                    style: TextStyle(color: c.muted, fontSize: 9),
+                  ),
+                  Text(
+                    claim.type == MovementType.debt
+                        ? 'دين خاص — بانتظار العميل'
+                        : 'تسديد خاص — بانتظار العميل',
+                    style: TextStyle(color: c.muted, fontSize: 9),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${FinanceDisplay.amount(claim.amount)} '
+                  '${FinanceDisplay.currencySymbol(claim.currency)}',
+                  style: TextStyle(
+                    color: c.petrol,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                _pendingPill(c, 'عالقة'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+  Widget _waitingMovementRow(MovementModel m, AppThemeColors c) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            _avatar(_customerName(m.customerId), c),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_customerName(m.customerId),
+                      style: TextStyle(
+                        color: c.text,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      )),
+                  Text(_date(m.createdAt),
+                      style: TextStyle(
+                        color: c.muted,
+                        fontSize: 9,
+                      )),
+                  Text(
+                    m.type == MovementType.debt
+                        ? 'دين — بانتظار العميل'
+                        : 'تسديد — بانتظار العميل',
+                    style: TextStyle(color: c.muted, fontSize: 9),
+                  ),
                 ],
               ),
             ),
@@ -314,20 +628,56 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   '${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencySymbol(m.currency)}',
                   style: TextStyle(
-                    color: c.petrol, fontWeight: FontWeight.w800, fontSize: 12,
+                    color: c.petrol,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
                   ),
                 ),
-                Text(
-                  m.type == MovementType.debt ? 'دين' : 'تسديد',
-                  style: TextStyle(color: c.muted, fontSize: 9),
-                ),
                 const SizedBox(height: 3),
-                _pendingPill(c, 'معلق'),
+                _pendingPill(c, 'عالقة'),
               ],
             ),
           ],
         ),
       );
+
+  Widget _waitingRelationshipRow(
+          RelationshipModel relation, AppThemeColors c) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            _avatar(_customerName(relation.customerId), c,
+                icon: Icons.person_add_alt_1_rounded),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_customerName(relation.customerId),
+                      style: TextStyle(
+                        color: c.text,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      )),
+                  Text(_date(relation.createdAt),
+                      style: TextStyle(color: c.muted, fontSize: 9)),
+                  Text(
+                    'طلب ارتباط — بانتظار العميل',
+                    style: TextStyle(color: c.muted, fontSize: 9),
+                  ),
+                ],
+              ),
+            ),
+            _pendingPill(c, 'عالقة'),
+          ],
+        ),
+      );
+
+  String _initial(String name) {
+    final trimmed = name.trim();
+    return trimmed.isEmpty ? '؟' : trimmed.substring(0, 1);
+  }
 
   String _date(DateTime date) =>
       '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
@@ -336,15 +686,20 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () => _showReadOnlyNotice('المساعد المالي الذكي'),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  MerchantFinancialAssistantScreen(state: widget.state),
+            ),
+          ),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: AppGradients.assistant,
+              gradient: context.premium.hero,
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.petrol.withValues(alpha: .25),
+                  color: context.premium.shadow,
                   blurRadius: 15,
                   offset: const Offset(0, 5),
                 ),
@@ -366,11 +721,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('المساعد المالي الذكي', style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      )),
+                      Text('المساعد المالي الذكي',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                          )),
                       SizedBox(height: 4),
                       Text(
                         'افهم وضعك المالي، واتخذ قرارات أفضل، وجنّب نفسك الخسارة.',
@@ -390,4 +746,98 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       );
+}
+
+enum _HomeActionKind { movement, relationship, amendment }
+
+class _HomeActionItem {
+  const _HomeActionItem._({
+    required this.kind,
+    required this.createdAt,
+    this.movement,
+    this.relationship,
+    this.amendment,
+  });
+
+  factory _HomeActionItem.forMovement(MovementModel movement) =>
+      _HomeActionItem._(
+        kind: _HomeActionKind.movement,
+        createdAt: movement.createdAt,
+        movement: movement,
+      );
+
+  factory _HomeActionItem.forRelationship(RelationshipModel relationship) =>
+      _HomeActionItem._(
+        kind: _HomeActionKind.relationship,
+        createdAt: relationship.createdAt,
+        relationship: relationship,
+      );
+
+  factory _HomeActionItem.forAmendment(Fin15Amendment amendment) =>
+      _HomeActionItem._(
+        kind: _HomeActionKind.amendment,
+        createdAt: amendment.createdAt,
+        amendment: amendment,
+      );
+
+  final _HomeActionKind kind;
+  final DateTime createdAt;
+  final MovementModel? movement;
+  final RelationshipModel? relationship;
+  final Fin15Amendment? amendment;
+}
+
+enum _HomeWaitingKind { privateClaim, movement, relationship }
+
+class _HomeWaitingItem {
+  const _HomeWaitingItem._({
+    required this.kind,
+    required this.createdAt,
+    this.privateClaim,
+    this.movement,
+    this.relationship,
+  });
+
+  factory _HomeWaitingItem.forPrivateClaim(_HomePendingClaim claim) =>
+      _HomeWaitingItem._(
+        kind: _HomeWaitingKind.privateClaim,
+        createdAt: claim.createdAt,
+        privateClaim: claim,
+      );
+
+  factory _HomeWaitingItem.forMovement(MovementModel movement) =>
+      _HomeWaitingItem._(
+        kind: _HomeWaitingKind.movement,
+        createdAt: movement.createdAt,
+        movement: movement,
+      );
+
+  factory _HomeWaitingItem.forRelationship(RelationshipModel relationship) =>
+      _HomeWaitingItem._(
+        kind: _HomeWaitingKind.relationship,
+        createdAt: relationship.createdAt,
+        relationship: relationship,
+      );
+
+  final _HomeWaitingKind kind;
+  final DateTime createdAt;
+  final _HomePendingClaim? privateClaim;
+  final MovementModel? movement;
+  final RelationshipModel? relationship;
+}
+
+class _HomePendingClaim {
+  const _HomePendingClaim({
+    required this.contactId,
+    required this.amount,
+    required this.currency,
+    required this.createdAt,
+    required this.type,
+  });
+
+  final String contactId;
+  final Decimal amount;
+  final CurrencyCode currency;
+  final DateTime createdAt;
+  final MovementType type;
 }

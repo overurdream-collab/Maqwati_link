@@ -56,15 +56,19 @@ abstract final class CustomerStatementCalculator {
       throw ArgumentError('Statement period is invalid.');
     }
 
-    final approved = relationships.where((r) =>
-        r.customerId == customerId &&
-        merchantId != null && merchantId.isNotEmpty &&
-        r.merchantId == merchantId &&
-        r.status == RelationshipStatus.approved).toList();
+    final approved = relationships
+        .where((r) =>
+            r.customerId == customerId &&
+            merchantId != null &&
+            merchantId.isNotEmpty &&
+            r.merchantId == merchantId &&
+            r.status == RelationshipStatus.approved)
+        .toList();
     final relationIds = approved.map((r) => r.id).toSet();
     final eligible = movements.where((m) =>
         m.customerId == customerId &&
-        merchantId != null && merchantId.isNotEmpty &&
+        merchantId != null &&
+        merchantId.isNotEmpty &&
         m.merchantId == merchantId &&
         m.currency == currency &&
         relationIds.contains(m.relationshipId));
@@ -93,14 +97,13 @@ abstract final class CustomerStatementCalculator {
           }
         case MovementStatus.pending:
           pending += m.amount;
-        case MovementStatus.rejected:
+        case MovementStatus.rejected || MovementStatus.cancelled:
           break;
       }
     }
     inPeriod.sort((a, b) {
       final chronological = b.createdAt.compareTo(a.createdAt);
-      return chronological != 0
-          ? chronological : b.id.compareTo(a.id);
+      return chronological != 0 ? chronological : b.id.compareTo(a.id);
     });
     return CustomerStatement(
       customerId: customerId,
@@ -114,7 +117,8 @@ abstract final class CustomerStatementCalculator {
       pendingAmount: pending,
       closingBalance: opening + debts - paid,
       rows: List.unmodifiable(filter == null
-          ? inPeriod : inPeriod.where((m) => m.status == filter)),
+          ? inPeriod
+          : inPeriod.where((m) => m.status == filter)),
       allPeriodRows: List.unmodifiable(inPeriod),
       hasApprovedRelationship: approved.isNotEmpty,
     );

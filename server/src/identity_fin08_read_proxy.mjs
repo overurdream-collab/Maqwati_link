@@ -8,7 +8,13 @@ const routeRole = [
   { pattern: /^\/v1\/merchant\/claims\/summary$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/relationships$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/amendments$/, roles: ['merchant'] },
+  { pattern: /^\/v1\/merchant\/booking-settings$/, roles: ['merchant'] },
+  { pattern: /^\/v1\/merchant\/storefront$/, roles: ['merchant'] },
+  { pattern: /^\/v1\/merchant\/bookings$/, roles: ['merchant'] },
   { pattern: /^\/v1\/customer\/relationships$/, roles: ['customer'] },
+  { pattern: /^\/v1\/customer\/merchants\/[\w-]+\/booking-settings$/, roles: ['customer'] },
+  { pattern: /^\/v1\/customer\/merchants\/[\w-]+\/storefront$/, roles: ['customer'] },
+  { pattern: /^\/v1\/customer\/bookings$/, roles: ['customer'] },
   { pattern: /^\/v1\/customer\/previous-claims$/, roles: ['customer'] },
   { pattern: /^\/v1\/customer\/amendments$/, roles: ['customer'] },
   {
@@ -36,7 +42,7 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
     // Pagination is the only supported query input. The actual FIN08 service
     // validates cursor ownership and the account-scoped JWT independently.
     for(const key of path.searchParams.keys()) {
-      if(!['cursor','limit','currency','from','to','q','type','sort'].includes(key)) throw new IdentityError(400,'Invalid query');
+      if(!['cursor','limit','currency','from','to','q','type','sort','day','status'].includes(key)) throw new IdentityError(400,'Invalid query');
     }
     const target=new URL(path.pathname+path.search,base);
     const abort=new AbortController();
@@ -56,7 +62,8 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
       if(!type.toLowerCase().includes('application/json')) throw new IdentityError(502,'Invalid financial response');
       // Bound memory and output; never log or cache private financial records.
       const length=Number(result.headers.get('content-length'));
-      if(Number.isFinite(length) && length>512_000) throw new IdentityError(502,'Response too large');
+      const responseLimit=path.pathname.endsWith('/storefront') ? 28_000_000 : 512_000;
+      if(Number.isFinite(length) && length>responseLimit) throw new IdentityError(502,'Response too large');
       const reader=result.body?.getReader();
       if(!reader) throw new IdentityError(502,'Invalid financial response');
       const parts=[];let size=0;
@@ -64,7 +71,7 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
         const {done,value}=await reader.read();
         if(done)break;
         size+=value.length;
-        if(size>512_000){await reader.cancel();throw new IdentityError(502,'Response too large')}
+        if(size>responseLimit){await reader.cancel();throw new IdentityError(502,'Response too large')}
         parts.push(value);
       }
       const body=Buffer.concat(parts).toString('utf8');

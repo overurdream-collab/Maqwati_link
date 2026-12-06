@@ -5,8 +5,8 @@ import 'package:qat_link/main.dart';
 void main() {
   testWidgets('app opens login without exposing private finance tabs', (tester) async {
     await tester.pumpWidget(const QatLinkApp());
-    expect(find.text('أهلاً بعودتك'), findsOneWidget);
-    expect(find.text('رقم الجوال اليمني'), findsOneWidget);
+    expect(find.text('تسجيل الدخول'), findsOneWidget);
+    expect(find.text('رقم الجوال'), findsOneWidget);
     expect(find.text('رمز الدخول'), findsOneWidget);
     expect(find.byKey(const Key('open_registration')), findsOneWidget);
     expect(find.text('الحركة'), findsNothing);
@@ -16,9 +16,9 @@ void main() {
   testWidgets('reference-inspired login preserves phone OTP as primary and two-party approval',
       (tester) async {
     await tester.pumpWidget(const QatLinkApp());
-    expect(find.byKey(const Key('maqwati_brand_tagline')), findsOneWidget);
-    expect(find.byKey(const Key('maqwati_brand_promise')), findsOneWidget);
-    expect(find.text('لتجارة أنجح'), findsOneWidget);
+    expect(find.byKey(const Key('approved_login_tagline')), findsOneWidget);
+    expect(find.byKey(const Key('approved_blue_3d_maqwati_wordmark')), findsOneWidget);
+    expect(find.byKey(const Key('login_feature_highlights')), findsOneWidget);
     expect(find.byKey(const Key('bilateral_approval_message')), findsOneWidget);
     expect(find.text('التاجر يسجّل، والعميل يعتمد'), findsOneWidget);
     expect(find.byKey(const Key('login_with_otp')), findsOneWidget);
@@ -93,7 +93,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('login_submit')));
     await tester.tap(find.byKey(const Key('login_submit')));
     await tester.pump();
-    expect(find.text('أهلاً بعودتك'), findsOneWidget);
+    expect(find.text('تسجيل الدخول'), findsOneWidget);
     expect(find.textContaining('لا تُفتح الحسابات'), findsWidgets);
     expect(find.text('الحركة'), findsNothing);
   });
@@ -111,6 +111,6 @@ void main() {
     await tester.tap(find.byTooltip('الوضع الليلي'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('الوضع النهاري'), findsOneWidget);
-    expect(find.text('أهلاً بعودتك'), findsOneWidget);
+    expect(find.text('تسجيل الدخول'), findsOneWidget);
   });
 }

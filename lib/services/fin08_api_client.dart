@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/app_models.dart';
+import '../models/storefront_models.dart';
 
 /// An authenticated transport; the token MUST be issued by a trusted identity
 /// provider after actual phone verification. Never use a PIN/local phone check
@@ -51,7 +52,8 @@ enum Fin08Stage {
       ? switch (this) {
           outsideApp => 'دفعة خارج التطبيق — غير معتمدة',
           awaitingReview => 'دفعة بانتظار موافقة العميل — غير معتمدة',
-          acceptedAwaitingRelationship => 'وافق العميل على الدفعة — العلاقة معلقة',
+          acceptedAwaitingRelationship =>
+            'وافق العميل على الدفعة — العلاقة معلقة',
           acceptedAwaitingPosting => 'الدفعة تنتظر الترحيل',
           rejected => 'دفعة مرفوضة — لا تؤثر على الرصيد',
           approved => 'دفعة معتمدة',
@@ -83,15 +85,15 @@ CurrencyCode _currency(Object? wire) {
 }
 
 MovementType _movementType(Object? value) => switch (value) {
-  null || 'debt' => MovementType.debt,
-  'payment' => MovementType.payment,
-  _ => throw const FormatException('Unknown movement type'),
-};
+      null || 'debt' => MovementType.debt,
+      'payment' => MovementType.payment,
+      _ => throw const FormatException('Unknown movement type'),
+    };
 
-Decimal _optionalDecimal(Map<String,dynamic> data,String key) {
-  final value=data[key];
-  if(value==null) return Decimal.zero; // FIN-08 response compatibility.
-  if(value is! String) throw const FormatException('Invalid money field');
+Decimal _optionalDecimal(Map<String, dynamic> data, String key) {
+  final value = data[key];
+  if (value == null) return Decimal.zero; // FIN-08 response compatibility.
+  if (value is! String) throw const FormatException('Invalid money field');
   return Decimal.parse(value);
 }
 
@@ -105,8 +107,11 @@ DateTime _date(Map<String, dynamic> data, String key) =>
     DateTime.parse(_str(data, key));
 
 class Fin08MerchantContact {
-  const Fin08MerchantContact({required this.id, required this.name,
-    required this.phone, required this.createdAt});
+  const Fin08MerchantContact(
+      {required this.id,
+      required this.name,
+      required this.phone,
+      required this.createdAt});
   final String id;
   final String name;
   final String phone;
@@ -122,10 +127,17 @@ class Fin08MerchantContact {
 }
 
 class Fin08MerchantClaim {
-  const Fin08MerchantClaim({required this.id, required this.contactId,
-    required this.amount, required this.currency, required this.createdAt,
-    required this.stage, this.description, this.type=MovementType.debt,
-    this.relationshipId, this.relationshipStatus});
+  const Fin08MerchantClaim(
+      {required this.id,
+      required this.contactId,
+      required this.amount,
+      required this.currency,
+      required this.createdAt,
+      required this.stage,
+      this.description,
+      this.type = MovementType.debt,
+      this.relationshipId,
+      this.relationshipStatus});
   final String id;
   final String contactId;
   final Decimal amount;
@@ -153,10 +165,16 @@ class Fin08MerchantClaim {
 }
 
 class Fin08PreviousClaim {
-  const Fin08PreviousClaim({required this.id, required this.merchantId,
-    required this.merchantName, required this.amount, required this.currency,
-    required this.createdAt, required this.stage, this.description,
-    this.type=MovementType.debt});
+  const Fin08PreviousClaim(
+      {required this.id,
+      required this.merchantId,
+      required this.merchantName,
+      required this.amount,
+      required this.currency,
+      required this.createdAt,
+      required this.stage,
+      this.description,
+      this.type = MovementType.debt});
   final String id;
   final String merchantId;
   final String merchantName;
@@ -183,57 +201,72 @@ class Fin08PreviousClaim {
 }
 
 class Fin08CustomerRelationship {
-  const Fin08CustomerRelationship({required this.id,required this.merchantId,
-    required this.merchantName,required this.status,required this.createdAt});
+  const Fin08CustomerRelationship(
+      {required this.id,
+      required this.merchantId,
+      required this.merchantName,
+      required this.status,
+      required this.createdAt});
   final String id;
   final String merchantId;
   final String merchantName;
   final String status;
   final DateTime createdAt;
-  bool get canDecide => status=='pending';
-  factory Fin08CustomerRelationship.fromJson(Map<String,dynamic> json) {
-    final state=_str(json,'status');
-    if(!['pending','approved','rejected'].contains(state)) {
+  bool get canDecide => status == 'pending';
+  factory Fin08CustomerRelationship.fromJson(Map<String, dynamic> json) {
+    final state = _str(json, 'status');
+    if (!['pending', 'approved', 'rejected'].contains(state)) {
       throw const FormatException('Unknown relationship status');
     }
-    return Fin08CustomerRelationship(id:_str(json,'relationship_id'),
-      merchantId:_str(json,'merchant_id'),
-      merchantName:_str(json,'merchant_display_name'),
-      status:state,createdAt:_date(json,'created_at'));
+    return Fin08CustomerRelationship(
+        id: _str(json, 'relationship_id'),
+        merchantId: _str(json, 'merchant_id'),
+        merchantName: _str(json, 'merchant_display_name'),
+        status: state,
+        createdAt: _date(json, 'created_at'));
   }
 }
 
 class Fin08RelationshipReceipt {
-  const Fin08RelationshipReceipt({required this.relationshipId,required this.status,
-    required this.newlyPostedDebts});
+  const Fin08RelationshipReceipt(
+      {required this.relationshipId,
+      required this.status,
+      required this.newlyPostedDebts});
   final String relationshipId;
   final String status;
   final int newlyPostedDebts;
 }
 
 class Fin08ClaimCreditWarning {
-  const Fin08ClaimCreditWarning(this.currency,this.limit,this.projected);
+  const Fin08ClaimCreditWarning(this.currency, this.limit, this.projected);
   final CurrencyCode currency;
-  final Decimal limit,projected;
-  factory Fin08ClaimCreditWarning.fromJson(Map<String,dynamic> json){
-    if(json['scope']!='approved_balance_plus_this_new_debt_not_pending_claims' ||
-       json['mode']!='warn')throw const FormatException('Unverified credit warning');
-    return Fin08ClaimCreditWarning(_currency(json['currency']),
-      Decimal.parse(_str(json,'limit_amount')),
-      Decimal.parse(_str(json,'projected_balance')));
+  final Decimal limit, projected;
+  factory Fin08ClaimCreditWarning.fromJson(Map<String, dynamic> json) {
+    if (json['scope'] !=
+            'approved_balance_plus_this_new_debt_not_pending_claims' ||
+        json['mode'] != 'warn')
+      throw const FormatException('Unverified credit warning');
+    return Fin08ClaimCreditWarning(
+        _currency(json['currency']),
+        Decimal.parse(_str(json, 'limit_amount')),
+        Decimal.parse(_str(json, 'projected_balance')));
   }
 }
+
 class Fin08ClaimReceipt {
-  const Fin08ClaimReceipt({required this.claimId, required this.replayed,
-    this.creditWarning});
+  const Fin08ClaimReceipt(
+      {required this.claimId, required this.replayed, this.creditWarning});
   final String claimId;
   final bool replayed;
   final Fin08ClaimCreditWarning? creditWarning;
 }
 
 class Fin08ClaimDecisionReceipt {
-  const Fin08ClaimDecisionReceipt({required this.claimId,
-    required this.decision, required this.recorded, required this.ledgerPosted});
+  const Fin08ClaimDecisionReceipt(
+      {required this.claimId,
+      required this.decision,
+      required this.recorded,
+      required this.ledgerPosted});
   final String claimId;
   final String decision;
   final bool recorded;
@@ -241,88 +274,336 @@ class Fin08ClaimDecisionReceipt {
 }
 
 class Fin08CurrencyBuckets {
-  Fin08CurrencyBuckets({required this.currency,required this.outsideApp,
-    required this.awaitingCustomer,required this.approvedFromClaims,
-    Decimal? outsideAppPayments,Decimal? awaitingPayments,
-    Decimal? approvedPaymentsFromClaims})
-      : outsideAppPayments=outsideAppPayments??Decimal.zero,
-        awaitingPayments=awaitingPayments??Decimal.zero,
-        approvedPaymentsFromClaims=approvedPaymentsFromClaims??Decimal.zero;
+  Fin08CurrencyBuckets(
+      {required this.currency,
+      required this.outsideApp,
+      required this.awaitingCustomer,
+      required this.approvedFromClaims,
+      Decimal? outsideAppPayments,
+      Decimal? awaitingPayments,
+      Decimal? approvedPaymentsFromClaims})
+      : outsideAppPayments = outsideAppPayments ?? Decimal.zero,
+        awaitingPayments = awaitingPayments ?? Decimal.zero,
+        approvedPaymentsFromClaims = approvedPaymentsFromClaims ?? Decimal.zero;
   final CurrencyCode currency;
   final Decimal outsideApp;
   final Decimal outsideAppPayments;
   final Decimal awaitingCustomer;
   final Decimal awaitingPayments;
   final Decimal approvedPaymentsFromClaims;
+
   /// Only approved pre-registration claims, NOT full accounting net.
   final Decimal approvedFromClaims;
-  factory Fin08CurrencyBuckets.fromJson(Map<String,dynamic> json) =>
+  factory Fin08CurrencyBuckets.fromJson(Map<String, dynamic> json) =>
       Fin08CurrencyBuckets(
-        currency:_currency(json['currency']),
-        outsideApp:Decimal.parse(_str(json,'outside_app')),
-        awaitingCustomer:Decimal.parse(_str(json,'awaiting_customer_or_relationship')),
-        approvedFromClaims:Decimal.parse(_str(json,'approved_from_claims')),
-        outsideAppPayments:_optionalDecimal(json,'outside_app_payments'),
-        awaitingPayments:_optionalDecimal(json,'awaiting_payments'),
-        approvedPaymentsFromClaims:_optionalDecimal(json,'approved_payments_from_claims'),
+        currency: _currency(json['currency']),
+        outsideApp: Decimal.parse(_str(json, 'outside_app')),
+        awaitingCustomer:
+            Decimal.parse(_str(json, 'awaiting_customer_or_relationship')),
+        approvedFromClaims: Decimal.parse(_str(json, 'approved_from_claims')),
+        outsideAppPayments: _optionalDecimal(json, 'outside_app_payments'),
+        awaitingPayments: _optionalDecimal(json, 'awaiting_payments'),
+        approvedPaymentsFromClaims:
+            _optionalDecimal(json, 'approved_payments_from_claims'),
       );
 }
 
 /// Enables mock transport and customer/merchant UI without fake success.
 class Fin08MerchantRelationship {
-  const Fin08MerchantRelationship({required this.id,required this.contactId,
-    required this.contactName,required this.status,required this.createdAt,
-    this.decidedAt});
+  const Fin08MerchantRelationship(
+      {required this.id,
+      required this.contactId,
+      required this.contactName,
+      required this.status,
+      required this.createdAt,
+      this.decidedAt,
+      this.createdByRole = ParticipantRole.merchant});
   final String id;
   final String contactId;
   final String contactName;
   final String status;
   final DateTime createdAt;
   final DateTime? decidedAt;
+
+  /// Server-authoritative requester when supplied. Older servers do not send
+  /// this field; merchant-created invitations remain the safe default.
+  final ParticipantRole createdByRole;
   bool get canOpenLedger => status == 'approved';
-  factory Fin08MerchantRelationship.fromJson(Map<String,dynamic> json) {
-    final state=_str(json,'status');
-    if(!['pending','approved','rejected'].contains(state)) {
+  factory Fin08MerchantRelationship.fromJson(Map<String, dynamic> json) {
+    final state = _str(json, 'status');
+    if (!['pending', 'approved', 'rejected'].contains(state)) {
       throw const FormatException('Unknown relationship status');
     }
+    final requestedBy = json['created_by_role'] ?? json['requested_by_role'];
     return Fin08MerchantRelationship(
-      id:_str(json,'relationship_id'),
-      contactId:_str(json,'contact_id'),
-      contactName:_str(json,'contact_display_name'),
-      status:state,
-      createdAt:_date(json,'created_at'),
-      decidedAt:json['decided_at'] is String ? _date(json,'decided_at') : null,
+      id: _str(json, 'relationship_id'),
+      contactId: _str(json, 'contact_id'),
+      contactName: _str(json, 'contact_display_name'),
+      status: state,
+      createdAt: _date(json, 'created_at'),
+      decidedAt:
+          json['decided_at'] is String ? _date(json, 'decided_at') : null,
+      createdByRole: requestedBy == 'customer'
+          ? ParticipantRole.customer
+          : ParticipantRole.merchant,
     );
   }
 }
 
+const _bookingStatuses = {
+  'awaiting_confirmation',
+  'confirmed',
+  'preparing',
+  'ready',
+  'collected',
+  'cancelled',
+};
+const _bookingSettlements = {'unknown', 'paid', 'unpaid'};
+
+Decimal? _nullableDecimal(Map<String, dynamic> data, String key) {
+  final value = data[key];
+  if (value == null) return null;
+  if (value is! String) throw const FormatException('Invalid money field');
+  return Decimal.parse(value);
+}
+
+class BookingSettingsRecord {
+  const BookingSettingsRecord({
+    required this.merchantId,
+    required this.enabled,
+    required this.allDay,
+    required this.opensAtMinute,
+    required this.closesAtMinute,
+    this.updatedAt,
+  });
+
+  final String merchantId;
+  final bool enabled;
+  final bool allDay;
+  final int opensAtMinute;
+  final int closesAtMinute;
+  final DateTime? updatedAt;
+
+  factory BookingSettingsRecord.fromJson(Map<String, dynamic> json) {
+    final opens = json['opens_at_minute'];
+    final closes = json['closes_at_minute'];
+    if (json['enabled'] is! bool ||
+        json['all_day'] is! bool ||
+        opens is! int ||
+        closes is! int ||
+        opens < 0 ||
+        opens > 1439 ||
+        closes < 0 ||
+        closes > 1439) {
+      throw const FormatException('Invalid booking settings');
+    }
+    return BookingSettingsRecord(
+      merchantId: _str(json, 'merchant_id'),
+      enabled: json['enabled'] as bool,
+      allDay: json['all_day'] as bool,
+      opensAtMinute: opens,
+      closesAtMinute: closes,
+      updatedAt: json['updated_at'] is String
+          ? DateTime.parse(json['updated_at'] as String)
+          : null,
+    );
+  }
+}
+
+class BookingRecord {
+  const BookingRecord({
+    required this.id,
+    required this.merchantId,
+    required this.merchantName,
+    required this.customerId,
+    required this.customerName,
+    required this.customerPhone,
+    required this.item,
+    required this.bundles,
+    required this.bookingDay,
+    required this.pickupTime,
+    required this.note,
+    required this.unitPrice,
+    required this.currency,
+    required this.settlement,
+    required this.status,
+    required this.createdByRole,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String merchantId;
+  final String merchantName;
+  final String customerId;
+  final String customerName;
+  final String customerPhone;
+  final String item;
+  final int bundles;
+  final DateTime bookingDay;
+  final String pickupTime;
+  final String? note;
+  final Decimal? unitPrice;
+  final CurrencyCode currency;
+  final String settlement;
+  final String status;
+  final ParticipantRole createdByRole;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  factory BookingRecord.fromJson(Map<String, dynamic> json) {
+    final status = _str(json, 'status');
+    final settlement = _str(json, 'settlement');
+    final role = _str(json, 'created_by_role');
+    final bundles = json['bundles'];
+    if (!_bookingStatuses.contains(status) ||
+        !_bookingSettlements.contains(settlement) ||
+        (role != 'merchant' && role != 'customer') ||
+        bundles is! int ||
+        bundles < 1 ||
+        bundles > 10000) {
+      throw const FormatException('Invalid booking record');
+    }
+    return BookingRecord(
+      id: _str(json, 'booking_id'),
+      merchantId: _str(json, 'merchant_id'),
+      merchantName: _str(json, 'merchant_display_name'),
+      customerId: _str(json, 'customer_id'),
+      customerName: _str(json, 'customer_name'),
+      customerPhone: _str(json, 'customer_phone'),
+      item: _str(json, 'item'),
+      bundles: bundles,
+      bookingDay: DateTime.parse(_str(json, 'booking_day')),
+      pickupTime: _str(json, 'pickup_time'),
+      note: json['note'] as String?,
+      unitPrice: _nullableDecimal(json, 'unit_price'),
+      currency: _currency(json['currency']),
+      settlement: settlement,
+      status: status,
+      createdByRole: role == 'customer'
+          ? ParticipantRole.customer
+          : ParticipantRole.merchant,
+      createdAt: _date(json, 'created_at'),
+      updatedAt: _date(json, 'updated_at'),
+    );
+  }
+}
+
+class BookingPage {
+  const BookingPage(this.items, this.nextCursor);
+  final List<BookingRecord> items;
+  final String? nextCursor;
+  bool get hasMore => nextCursor != null;
+}
+
+abstract class BookingGateway {
+  Future<BookingSettingsRecord> merchantBookingSettings();
+  Future<BookingSettingsRecord> customerMerchantBookingSettings(
+      String merchantId);
+  Future<BookingSettingsRecord> updateMerchantBookingSettings({
+    required bool enabled,
+    required bool allDay,
+    required int opensAtMinute,
+    required int closesAtMinute,
+  });
+  Future<BookingPage> merchantBookings({
+    required String day,
+    String? status,
+    String? cursor,
+    int limit = 50,
+  });
+  Future<BookingRecord> createMerchantBooking({
+    required String customerId,
+    required String item,
+    required int bundles,
+    required String bookingDay,
+    required String pickupTime,
+    required String idempotencyKey,
+    String? note,
+    String? unitPrice,
+    CurrencyCode currency = CurrencyCode.yer,
+    String settlement = 'unknown',
+  });
+  Future<BookingRecord> updateMerchantBookingStatus(
+      String bookingId, String status);
+  Future<BookingPage> customerBookings(
+      {String? status, String? cursor, int limit = 50});
+  Future<BookingRecord> createCustomerBooking({
+    required String merchantId,
+    required String item,
+    required int bundles,
+    required String bookingDay,
+    required String pickupTime,
+    required String idempotencyKey,
+    String? note,
+    String? unitPrice,
+    CurrencyCode currency = CurrencyCode.yer,
+    String settlement = 'unknown',
+  });
+  Future<BookingRecord> cancelCustomerBooking(String bookingId);
+  Future<StorefrontRecord> merchantStorefront();
+  Future<StorefrontRecord> saveMerchantStorefront(StorefrontDraft draft);
+  Future<StorefrontRecord> customerMerchantStorefront(String merchantId);
+}
+
 abstract class Fin08ClaimsGateway {
-  Future<Fin08Page<Fin08MerchantContact>> merchantContacts({String? cursor,int limit=50,String? search});
-  Future<Fin08Page<Fin08MerchantClaim>> merchantClaims(String contactId,{String? cursor,int limit=50,String? search,MovementType? type,CurrencyCode? currency,String? from,String? to,String sort='newest'});
-  Future<Fin08MerchantContact> createMerchantContact({required String name,required String phone});
-  Future<Fin08ClaimReceipt> createMerchantClaim({required String contactId,required Decimal amount,
-    required CurrencyCode currency,required String idempotencyKey,String? description,
-    MovementType type=MovementType.debt});
+  Future<Fin08Page<Fin08MerchantContact>> merchantContacts(
+      {String? cursor, int limit = 50, String? search});
+  Future<Fin08Page<Fin08MerchantClaim>> merchantClaims(String contactId,
+      {String? cursor,
+      int limit = 50,
+      String? search,
+      MovementType? type,
+      CurrencyCode? currency,
+      String? from,
+      String? to,
+      String sort = 'newest'});
+  Future<Fin08MerchantContact> createMerchantContact(
+      {required String name, required String phone});
+  Future<Fin08ClaimReceipt> createMerchantClaim(
+      {required String contactId,
+      required Decimal amount,
+      required CurrencyCode currency,
+      required String idempotencyKey,
+      String? description,
+      MovementType type = MovementType.debt});
   Future<List<Fin08CurrencyBuckets>> merchantClaimSummary();
   Future<String> requestMerchantRelationship(String contactId);
-  Future<Fin08Page<Fin08CustomerRelationship>> customerRelationships({String? cursor,int limit=50});
-  Future<Fin08RelationshipReceipt> decideRelationship(String relationshipId,{required bool accept});
-  Future<Fin08Page<Fin08PreviousClaim>> customerPreviousClaims({String? cursor,int limit=50});
-  Future<Fin08ClaimDecisionReceipt> decidePreviousClaim(String claimId,{required bool accept});
+  Future<Fin08Page<Fin08CustomerRelationship>> customerRelationships(
+      {String? cursor, int limit = 50});
+  Future<Fin08RelationshipReceipt> decideRelationship(String relationshipId,
+      {required bool accept});
+  Future<Fin08Page<Fin08PreviousClaim>> customerPreviousClaims(
+      {String? cursor, int limit = 50});
+  Future<Fin08ClaimDecisionReceipt> decidePreviousClaim(String claimId,
+      {required bool accept});
 }
 
 abstract class Fin08MerchantRelationshipsGateway {
-  Future<Fin08Page<Fin08MerchantRelationship>> merchantRelationships({String? cursor,int limit=50});
+  Future<Fin08Page<Fin08MerchantRelationship>> merchantRelationships(
+      {String? cursor, int limit = 50});
 }
 
-class Fin08HttpClaimsGateway implements Fin08ClaimsGateway, Fin08MerchantRelationshipsGateway {
-  Fin08HttpClaimsGateway({required this.baseUri,required this.client,
-    required this.accessToken, this.timeout=const Duration(seconds:20)}) {
-    final secure=baseUri.scheme=='https';
-    final loopback=baseUri.scheme=='http' &&
-        (baseUri.host=='127.0.0.1'||baseUri.host=='localhost'||baseUri.host=='::1');
-    if (!secure && !loopback) throw ArgumentError('HTTPS is required outside local testing');
-    if (baseUri.userInfo.isNotEmpty || baseUri.hasQuery || baseUri.hasFragment) {
+class Fin08HttpClaimsGateway
+    implements
+        Fin08ClaimsGateway,
+        Fin08MerchantRelationshipsGateway,
+        BookingGateway {
+  Fin08HttpClaimsGateway(
+      {required this.baseUri,
+      required this.client,
+      required this.accessToken,
+      this.timeout = const Duration(seconds: 20)}) {
+    final secure = baseUri.scheme == 'https';
+    final loopback = baseUri.scheme == 'http' &&
+        (baseUri.host == '127.0.0.1' ||
+            baseUri.host == 'localhost' ||
+            baseUri.host == '::1');
+    if (!secure && !loopback)
+      throw ArgumentError('HTTPS is required outside local testing');
+    if (baseUri.userInfo.isNotEmpty ||
+        baseUri.hasQuery ||
+        baseUri.hasFragment) {
       throw ArgumentError('Use a clean service base URI');
     }
   }
@@ -332,169 +613,461 @@ class Fin08HttpClaimsGateway implements Fin08ClaimsGateway, Fin08MerchantRelatio
   final Future<String> Function() accessToken;
   final Duration timeout;
 
-  Future<Map<String,dynamic>> _request(String method,String path,
-      {Map<String,String>? query,Object? body,String? idempotencyKey}) async {
-    final token=await accessToken();
-    if (token.trim().isEmpty) throw const Fin08ApiError('يجب تسجيل الدخول بحساب موثق قبل المتابعة.',code:'no_session');
-    final uri=baseUri.resolve(path).replace(queryParameters:query);
-    final headers=<String,String>{'authorization':'Bearer $token','accept':'application/json'};
-    if(body!=null) headers['content-type']='application/json';
-    if(idempotencyKey!=null) headers['Idempotency-Key']=idempotencyKey;
+  Future<Map<String, dynamic>> _request(String method, String path,
+      {Map<String, String>? query,
+      Object? body,
+      String? idempotencyKey}) async {
+    final token = await accessToken();
+    if (token.trim().isEmpty)
+      throw const Fin08ApiError('يجب تسجيل الدخول بحساب موثق قبل المتابعة.',
+          code: 'no_session');
+    final uri = baseUri.resolve(path).replace(queryParameters: query);
+    final headers = <String, String>{
+      'authorization': 'Bearer $token',
+      'accept': 'application/json'
+    };
+    if (body != null) headers['content-type'] = 'application/json';
+    if (idempotencyKey != null) headers['Idempotency-Key'] = idempotencyKey;
     try {
-      final response=await (method=='GET'
-          ?client.get(uri,headers:headers)
-          :client.post(uri,headers:headers,body:jsonEncode(body))).timeout(timeout);
-      Map<String,dynamic> decoded;
+      final response = await (method == 'GET'
+              ? client.get(uri, headers: headers)
+              : client.post(uri, headers: headers, body: jsonEncode(body)))
+          .timeout(timeout);
+      Map<String, dynamic> decoded;
       try {
-        final value=jsonDecode(response.body);
-        if(value is! Map<String,dynamic>) throw const FormatException('Unexpected response');
-        decoded=value;
+        final value = jsonDecode(response.body);
+        if (value is! Map<String, dynamic>)
+          throw const FormatException('Unexpected response');
+        decoded = value;
       } on FormatException {
-        throw const Fin08ApiError('رد غير مفهوم من الخادم.',code:'invalid_response');
+        throw const Fin08ApiError('رد غير مفهوم من الخادم.',
+            code: 'invalid_response');
       }
-      if(response.statusCode<200 || response.statusCode>=300) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Fin08ApiError(
-          response.statusCode==401?'انتهت جلسة الدخول. أعد تسجيل الدخول.':
-          response.statusCode==403?'ليس لديك صلاحية تنفيذ هذا الإجراء.':
-          response.statusCode==409?'يوجد تعارض في الطلب أو سبق اتخاذ قرار مختلف.':
-          response.statusCode>=500?'الخادم غير متاح حالياً. لم نؤكد حفظ العملية.':
-          (decoded['message'] is String ? decoded['message'] as String : 'فشل الطلب.'),
-          statusCode:response.statusCode,
-          code:decoded['error'] is String ? decoded['error'] as String : null,
+          response.statusCode == 401
+              ? 'انتهت جلسة الدخول. أعد تسجيل الدخول.'
+              : response.statusCode == 403
+                  ? 'ليس لديك صلاحية تنفيذ هذا الإجراء.'
+                  : response.statusCode == 409
+                      ? 'يوجد تعارض في الطلب أو سبق اتخاذ قرار مختلف.'
+                      : response.statusCode >= 500
+                          ? 'الخادم غير متاح حالياً. لم نؤكد حفظ العملية.'
+                          : (decoded['message'] is String
+                              ? decoded['message'] as String
+                              : 'فشل الطلب.'),
+          statusCode: response.statusCode,
+          code: decoded['error'] is String ? decoded['error'] as String : null,
         );
       }
       return decoded;
-    } on Fin08ApiError { rethrow; }
-      on TimeoutException { throw const Fin08ApiError('انتهت مهلة الاتصال. تحقق من حالة الطلب قبل إعادة الإرسال.',code:'timeout'); }
-      on http.ClientException { throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',code:'network'); }
-      on Exception { throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',code:'network'); }
+    } on Fin08ApiError {
+      rethrow;
+    } on TimeoutException {
+      throw const Fin08ApiError(
+          'انتهت مهلة الاتصال. تحقق من حالة الطلب قبل إعادة الإرسال.',
+          code: 'timeout');
+    } on http.ClientException {
+      throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',
+          code: 'network');
+    } on Exception {
+      throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',
+          code: 'network');
+    }
   }
 
   /// Reuses the verified session and HTTPS policy for FIN-13 financial endpoints.
   /// This is transport only: every authorization decision remains on the server.
-  Future<Map<String,dynamic>> sendFinancial(String method,String path,
-      {Map<String,String>? query,Object? body,String? idempotencyKey}) {
-    if((method!='GET' && method!='POST') ||
+  Future<Map<String, dynamic>> sendFinancial(String method, String path,
+      {Map<String, String>? query, Object? body, String? idempotencyKey}) {
+    if ((method != 'GET' && method != 'POST') ||
         !(path.startsWith('v1/relationships/') ||
-          path.startsWith('v1/customer/relationships/') ||
-          path=='v1/customer/previous-claims/batch-decisions' ||
-          path.startsWith('v1/customer/previous-claims/') ||
-          path.startsWith('v1/merchant/amendments') ||
-          path.startsWith('v1/customer/amendments')) ||
-        path.contains('..') || path.startsWith('/')) {
+            path.startsWith('v1/customer/relationships/') ||
+            path == 'v1/customer/previous-claims/batch-decisions' ||
+            path.startsWith('v1/customer/previous-claims/') ||
+            path.startsWith('v1/merchant/amendments') ||
+            path.startsWith('v1/customer/amendments')) ||
+        path.contains('..') ||
+        path.startsWith('/')) {
       throw ArgumentError('Invalid financial request route');
     }
-    return _request(method,path,query:query,body:body,idempotencyKey:idempotencyKey);
+    return _request(method, path,
+        query: query, body: body, idempotencyKey: idempotencyKey);
   }
 
-  Fin08Page<T> _parsePage<T>(Map<String,dynamic> result,T Function(Map<String,dynamic>) parse) {
-    final raw=result['items'];
-    if(raw is! List) throw const Fin08ApiError('قائمة غير صالحة من الخادم.',code:'invalid_response');
+  Fin08Page<T> _parsePage<T>(
+      Map<String, dynamic> result, T Function(Map<String, dynamic>) parse) {
+    final raw = result['items'];
+    if (raw is! List)
+      throw const Fin08ApiError('قائمة غير صالحة من الخادم.',
+          code: 'invalid_response');
     try {
-      final values=raw.map((item)=>parse(Map<String,dynamic>.from(item as Map))).toList(growable:false);
-      final cursor=result['next_cursor'];
-      if(cursor!=null && cursor is! String) throw const FormatException('cursor');
-      return Fin08Page<T>(values,cursor as String?);
-    } on FormatException { throw const Fin08ApiError('بيانات غير صالحة من الخادم.',code:'invalid_response'); }
-      on TypeError { throw const Fin08ApiError('بيانات غير صالحة من الخادم.',code:'invalid_response'); }
+      final values = raw
+          .map((item) => parse(Map<String, dynamic>.from(item as Map)))
+          .toList(growable: false);
+      final cursor = result['next_cursor'];
+      if (cursor != null && cursor is! String)
+        throw const FormatException('cursor');
+      return Fin08Page<T>(values, cursor as String?);
+    } on FormatException {
+      throw const Fin08ApiError('بيانات غير صالحة من الخادم.',
+          code: 'invalid_response');
+    } on TypeError {
+      throw const Fin08ApiError('بيانات غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
   }
 
-  Map<String,String> _pagination(String? cursor,int limit) => {
-    'limit':'$limit',if(cursor!=null)'cursor':cursor,
-  };
+  Map<String, String> _pagination(String? cursor, int limit) => {
+        'limit': '$limit',
+        if (cursor != null) 'cursor': cursor,
+      };
 
   @override
-  Future<Fin08Page<Fin08MerchantContact>> merchantContacts({String? cursor,int limit=50,String? search}) async =>
-      _parsePage(await _request('GET','v1/merchant/contacts',
-        query:{..._pagination(cursor,limit),if((search??'').trim().isNotEmpty)'q':search!.trim()}),
-        Fin08MerchantContact.fromJson);
+  Future<Fin08Page<Fin08MerchantContact>> merchantContacts(
+          {String? cursor, int limit = 50, String? search}) async =>
+      _parsePage(
+          await _request('GET', 'v1/merchant/contacts', query: {
+            ..._pagination(cursor, limit),
+            if ((search ?? '').trim().isNotEmpty) 'q': search!.trim()
+          }),
+          Fin08MerchantContact.fromJson);
 
   @override
-  Future<Fin08Page<Fin08MerchantRelationship>> merchantRelationships({String? cursor,int limit=50}) async =>
-      _parsePage(await _request('GET','v1/merchant/relationships',query:_pagination(cursor,limit)),
-        Fin08MerchantRelationship.fromJson);
+  Future<Fin08Page<Fin08MerchantRelationship>> merchantRelationships(
+          {String? cursor, int limit = 50}) async =>
+      _parsePage(
+          await _request('GET', 'v1/merchant/relationships',
+              query: _pagination(cursor, limit)),
+          Fin08MerchantRelationship.fromJson);
 
   @override
-  Future<Fin08Page<Fin08MerchantClaim>> merchantClaims(String contactId,{String? cursor,int limit=50,String? search,MovementType? type,CurrencyCode? currency,String? from,String? to,String sort='newest'}) async =>
-      _parsePage(await _request('GET','v1/merchant/contacts/${Uri.encodeComponent(contactId)}/claims',
-        query:{..._pagination(cursor,limit),
-          if((search??'').trim().isNotEmpty)'q':search!.trim(),
-          if(type!=null)'type':type.name,
-          if(currency!=null)'currency':currency.name.toUpperCase(),
-          if(from!=null&&from.isNotEmpty)'from':from,
-          if(to!=null&&to.isNotEmpty)'to':to,
-          if(sort!='newest')'sort':sort}),
-        Fin08MerchantClaim.fromJson);
+  Future<Fin08Page<Fin08MerchantClaim>> merchantClaims(String contactId,
+          {String? cursor,
+          int limit = 50,
+          String? search,
+          MovementType? type,
+          CurrencyCode? currency,
+          String? from,
+          String? to,
+          String sort = 'newest'}) async =>
+      _parsePage(
+          await _request('GET',
+              'v1/merchant/contacts/${Uri.encodeComponent(contactId)}/claims',
+              query: {
+                ..._pagination(cursor, limit),
+                if ((search ?? '').trim().isNotEmpty) 'q': search!.trim(),
+                if (type != null) 'type': type.name,
+                if (currency != null) 'currency': currency.name.toUpperCase(),
+                if (from != null && from.isNotEmpty) 'from': from,
+                if (to != null && to.isNotEmpty) 'to': to,
+                if (sort != 'newest') 'sort': sort
+              }),
+          Fin08MerchantClaim.fromJson);
 
   @override
-  Future<Fin08MerchantContact> createMerchantContact({required String name,required String phone}) async =>
-      Fin08MerchantContact.fromJson(await _request('POST','v1/merchant/contacts',body:{'name':name,'phone':phone}));
+  Future<Fin08MerchantContact> createMerchantContact(
+          {required String name, required String phone}) async =>
+      Fin08MerchantContact.fromJson(await _request(
+          'POST', 'v1/merchant/contacts',
+          body: {'name': name, 'phone': phone}));
 
   @override
-  Future<Fin08ClaimReceipt> createMerchantClaim({required String contactId,
-      required Decimal amount,required CurrencyCode currency,
-      required String idempotencyKey,String? description,
-      MovementType type=MovementType.debt}) async {
-    if(amount<=Decimal.zero) throw ArgumentError.value(amount,'amount','Must be positive');
-    final value=await _request('POST','v1/merchant/claims',idempotencyKey:idempotencyKey,
-        body:{'contact_id':contactId,'amount':amount.toString(),
-          'currency':currency.name.toUpperCase(),'type':type.name,if(description!=null)'description':description});
-    return Fin08ClaimReceipt(claimId:_str(value,'id'),replayed:value['replayed']==true,
-      creditWarning:value['credit_warning'] is Map
-        ?Fin08ClaimCreditWarning.fromJson(Map<String,dynamic>.from(value['credit_warning'] as Map))
-        :null);
+  Future<Fin08ClaimReceipt> createMerchantClaim(
+      {required String contactId,
+      required Decimal amount,
+      required CurrencyCode currency,
+      required String idempotencyKey,
+      String? description,
+      MovementType type = MovementType.debt}) async {
+    if (amount <= Decimal.zero)
+      throw ArgumentError.value(amount, 'amount', 'Must be positive');
+    final value = await _request('POST', 'v1/merchant/claims',
+        idempotencyKey: idempotencyKey,
+        body: {
+          'contact_id': contactId,
+          'amount': amount.toString(),
+          'currency': currency.name.toUpperCase(),
+          'type': type.name,
+          if (description != null) 'description': description
+        });
+    return Fin08ClaimReceipt(
+        claimId: _str(value, 'id'),
+        replayed: value['replayed'] == true,
+        creditWarning: value['credit_warning'] is Map
+            ? Fin08ClaimCreditWarning.fromJson(
+                Map<String, dynamic>.from(value['credit_warning'] as Map))
+            : null);
   }
 
   @override
   Future<List<Fin08CurrencyBuckets>> merchantClaimSummary() async {
-    final response=await _request('GET','v1/merchant/claims/summary');
-    if(response['approved_scope']!='pre_registration_claims_only_not_full_ledger') {
-      throw const Fin08ApiError('نطاق الرصيد غير موثق.',code:'invalid_response');
+    final response = await _request('GET', 'v1/merchant/claims/summary');
+    if (response['approved_scope'] !=
+        'pre_registration_claims_only_not_full_ledger') {
+      throw const Fin08ApiError('نطاق الرصيد غير موثق.',
+          code: 'invalid_response');
     }
-    final raw=response['currencies'];
-    if(raw is! List) throw const Fin08ApiError('ملخص غير صالح من الخادم.',code:'invalid_response');
-    return raw.map((v)=>Fin08CurrencyBuckets.fromJson(Map<String,dynamic>.from(v as Map))).toList(growable:false);
+    final raw = response['currencies'];
+    if (raw is! List)
+      throw const Fin08ApiError('ملخص غير صالح من الخادم.',
+          code: 'invalid_response');
+    return raw
+        .map((v) =>
+            Fin08CurrencyBuckets.fromJson(Map<String, dynamic>.from(v as Map)))
+        .toList(growable: false);
   }
 
   @override
   Future<String> requestMerchantRelationship(String contactId) async {
-    final data=await _request('POST','v1/merchant/relationship-requests',
-      body:{'contact_id':contactId});
-    final status=_str(data,'status');
-    if(status!='pending')throw const Fin08ApiError('حالة الارتباط غير مؤكدة.',code:'invalid_response');
-    return _str(data,'relationship_id');
+    final data = await _request('POST', 'v1/merchant/relationship-requests',
+        body: {'contact_id': contactId});
+    final status = _str(data, 'status');
+    if (status != 'pending')
+      throw const Fin08ApiError('حالة الارتباط غير مؤكدة.',
+          code: 'invalid_response');
+    return _str(data, 'relationship_id');
   }
 
   @override
-  Future<Fin08Page<Fin08CustomerRelationship>> customerRelationships({String? cursor,int limit=50}) async =>
-    _parsePage(await _request('GET','v1/customer/relationships',query:_pagination(cursor,limit)),
-      Fin08CustomerRelationship.fromJson);
+  Future<Fin08Page<Fin08CustomerRelationship>> customerRelationships(
+          {String? cursor, int limit = 50}) async =>
+      _parsePage(
+          await _request('GET', 'v1/customer/relationships',
+              query: _pagination(cursor, limit)),
+          Fin08CustomerRelationship.fromJson);
 
   @override
-  Future<Fin08RelationshipReceipt> decideRelationship(String relationshipId,{required bool accept}) async {
-    final result=await _request('POST','v1/customer/relationships/${Uri.encodeComponent(relationshipId)}/decision',
-      body:{'decision':accept?'accept':'reject'});
-    final status=_str(result,'status');
-    if(status!=(accept?'approved':'rejected')) {
-      throw const Fin08ApiError('قرار العلاقة غير مؤكد.',code:'invalid_response');
+  Future<Fin08RelationshipReceipt> decideRelationship(String relationshipId,
+      {required bool accept}) async {
+    final result = await _request('POST',
+        'v1/customer/relationships/${Uri.encodeComponent(relationshipId)}/decision',
+        body: {'decision': accept ? 'accept' : 'reject'});
+    final status = _str(result, 'status');
+    if (status != (accept ? 'approved' : 'rejected')) {
+      throw const Fin08ApiError('قرار العلاقة غير مؤكد.',
+          code: 'invalid_response');
     }
-    return Fin08RelationshipReceipt(relationshipId:_str(result,'relationship_id'),
-      status:status,newlyPostedDebts:result['newly_posted_debts'] is int
-        ?result['newly_posted_debts'] as int:0);
+    return Fin08RelationshipReceipt(
+        relationshipId: _str(result, 'relationship_id'),
+        status: status,
+        newlyPostedDebts: result['newly_posted_debts'] is int
+            ? result['newly_posted_debts'] as int
+            : 0);
   }
 
   @override
-  Future<Fin08Page<Fin08PreviousClaim>> customerPreviousClaims({String? cursor,int limit=50}) async =>
-      _parsePage(await _request('GET','v1/customer/previous-claims',query:_pagination(cursor,limit)),
-        Fin08PreviousClaim.fromJson);
+  Future<Fin08Page<Fin08PreviousClaim>> customerPreviousClaims(
+          {String? cursor, int limit = 50}) async =>
+      _parsePage(
+          await _request('GET', 'v1/customer/previous-claims',
+              query: _pagination(cursor, limit)),
+          Fin08PreviousClaim.fromJson);
 
   @override
-  Future<Fin08ClaimDecisionReceipt> decidePreviousClaim(String claimId,{required bool accept}) async {
-    final result=await _request('POST','v1/customer/previous-claims/${Uri.encodeComponent(claimId)}/decision',
-      body:{'decision':accept?'accept':'reject'});
-    final decision=_str(result,'decision');
-    if(decision!=(accept?'accept':'reject')) throw const Fin08ApiError('القرار غير مؤكد من الخادم.',code:'invalid_response');
-    return Fin08ClaimDecisionReceipt(claimId:_str(result,'claim_id'),decision:decision,
-      recorded:result['recorded']==true,ledgerPosted:result['ledger_posted']==true);
+  Future<Fin08ClaimDecisionReceipt> decidePreviousClaim(String claimId,
+      {required bool accept}) async {
+    final result = await _request('POST',
+        'v1/customer/previous-claims/${Uri.encodeComponent(claimId)}/decision',
+        body: {'decision': accept ? 'accept' : 'reject'});
+    final decision = _str(result, 'decision');
+    if (decision != (accept ? 'accept' : 'reject'))
+      throw const Fin08ApiError('القرار غير مؤكد من الخادم.',
+          code: 'invalid_response');
+    return Fin08ClaimDecisionReceipt(
+        claimId: _str(result, 'claim_id'),
+        decision: decision,
+        recorded: result['recorded'] == true,
+        ledgerPosted: result['ledger_posted'] == true);
   }
+
+  BookingRecord _parseBooking(Map<String, dynamic> json) {
+    try {
+      return BookingRecord.fromJson(json);
+    } on FormatException {
+      throw const Fin08ApiError('بيانات حجز غير صالحة من الخادم.',
+          code: 'invalid_response');
+    } on TypeError {
+      throw const Fin08ApiError('بيانات حجز غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  BookingPage _parseBookingPage(Map<String, dynamic> result) {
+    final raw = result['items'];
+    final cursor = result['next_cursor'];
+    if (raw is! List || (cursor != null && cursor is! String)) {
+      throw const Fin08ApiError('قائمة حجوزات غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+    return BookingPage(
+      raw
+          .map((item) => _parseBooking(Map<String, dynamic>.from(item as Map)))
+          .toList(growable: false),
+      cursor as String?,
+    );
+  }
+
+  StorefrontRecord _parseStorefront(Map<String, dynamic> data) {
+    try {
+      return StorefrontRecord.fromJson(data);
+    } on FormatException {
+      throw const Fin08ApiError('بيانات متجر غير صالحة من الخادم.',
+          code: 'invalid_response');
+    } on TypeError {
+      throw const Fin08ApiError('بيانات متجر غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  @override
+  Future<StorefrontRecord> merchantStorefront() async =>
+      _parseStorefront(await _request('GET', 'v1/merchant/storefront'));
+
+  @override
+  Future<StorefrontRecord> saveMerchantStorefront(
+          StorefrontDraft draft) async =>
+      _parseStorefront(await _request('POST', 'v1/merchant/storefront',
+          body: draft.toJson()));
+
+  @override
+  Future<StorefrontRecord> customerMerchantStorefront(
+          String merchantId) async =>
+      _parseStorefront(await _request('GET',
+          'v1/customer/merchants/${Uri.encodeComponent(merchantId)}/storefront'));
+
+  @override
+  Future<BookingSettingsRecord> merchantBookingSettings() async {
+    final data = await _request('GET', 'v1/merchant/booking-settings');
+    try {
+      return BookingSettingsRecord.fromJson(data);
+    } on FormatException {
+      throw const Fin08ApiError('إعدادات حجز غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  @override
+  Future<BookingSettingsRecord> customerMerchantBookingSettings(
+      String merchantId) async {
+    final data = await _request('GET',
+        'v1/customer/merchants/${Uri.encodeComponent(merchantId)}/booking-settings');
+    try {
+      return BookingSettingsRecord.fromJson(data);
+    } on FormatException {
+      throw const Fin08ApiError('إعدادات حجز غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  @override
+  Future<BookingSettingsRecord> updateMerchantBookingSettings({
+    required bool enabled,
+    required bool allDay,
+    required int opensAtMinute,
+    required int closesAtMinute,
+  }) async {
+    final data = await _request('POST', 'v1/merchant/booking-settings', body: {
+      'enabled': enabled,
+      'all_day': allDay,
+      'opens_at_minute': opensAtMinute,
+      'closes_at_minute': closesAtMinute,
+    });
+    try {
+      return BookingSettingsRecord.fromJson(data);
+    } on FormatException {
+      throw const Fin08ApiError('إعدادات حجز غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  @override
+  Future<BookingPage> merchantBookings({
+    required String day,
+    String? status,
+    String? cursor,
+    int limit = 50,
+  }) async =>
+      _parseBookingPage(await _request('GET', 'v1/merchant/bookings', query: {
+        'day': day,
+        ..._pagination(cursor, limit),
+        if (status != null && status.isNotEmpty) 'status': status,
+      }));
+
+  @override
+  Future<BookingRecord> createMerchantBooking({
+    required String customerId,
+    required String item,
+    required int bundles,
+    required String bookingDay,
+    required String pickupTime,
+    required String idempotencyKey,
+    String? note,
+    String? unitPrice,
+    CurrencyCode currency = CurrencyCode.yer,
+    String settlement = 'unknown',
+  }) async =>
+      _parseBooking(await _request('POST', 'v1/merchant/bookings',
+          idempotencyKey: idempotencyKey,
+          body: {
+            'customer_id': customerId,
+            'item': item,
+            'bundles': bundles,
+            'booking_day': bookingDay,
+            'pickup_time': pickupTime,
+            'currency': currency.name.toUpperCase(),
+            'settlement': settlement,
+            if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+            if (unitPrice != null && unitPrice.trim().isNotEmpty)
+              'unit_price': unitPrice.trim(),
+          }));
+
+  @override
+  Future<BookingRecord> updateMerchantBookingStatus(
+          String bookingId, String status) async =>
+      _parseBooking(await _request('POST',
+          'v1/merchant/bookings/${Uri.encodeComponent(bookingId)}/status',
+          body: {'status': status}));
+
+  @override
+  Future<BookingPage> customerBookings(
+          {String? status, String? cursor, int limit = 50}) async =>
+      _parseBookingPage(await _request('GET', 'v1/customer/bookings', query: {
+        ..._pagination(cursor, limit),
+        if (status != null && status.isNotEmpty) 'status': status,
+      }));
+
+  @override
+  Future<BookingRecord> createCustomerBooking({
+    required String merchantId,
+    required String item,
+    required int bundles,
+    required String bookingDay,
+    required String pickupTime,
+    required String idempotencyKey,
+    String? note,
+    String? unitPrice,
+    CurrencyCode currency = CurrencyCode.yer,
+    String settlement = 'unknown',
+  }) async =>
+      _parseBooking(await _request('POST', 'v1/customer/bookings',
+          idempotencyKey: idempotencyKey,
+          body: {
+            'merchant_id': merchantId,
+            'item': item,
+            'bundles': bundles,
+            'booking_day': bookingDay,
+            'pickup_time': pickupTime,
+            'currency': currency.name.toUpperCase(),
+            'settlement': settlement,
+            if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+            if (unitPrice != null && unitPrice.trim().isNotEmpty)
+              'unit_price': unitPrice.trim(),
+          }));
+
+  @override
+  Future<BookingRecord> cancelCustomerBooking(String bookingId) async =>
+      _parseBooking(await _request('POST',
+          'v1/customer/bookings/${Uri.encodeComponent(bookingId)}/cancel',
+          body: {}));
 }

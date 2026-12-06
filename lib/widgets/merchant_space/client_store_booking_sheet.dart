@@ -42,7 +42,8 @@ class ClientStoreBookingSheet extends StatefulWidget {
   final List<CustomerModel> customers;
   final List<RelationshipModel> relationships;
   /// Must call backend which rechecks identity/consent/window/stock/limits.
-  final Future<bool> Function(ClientBookingRequest request)?
+  /// Returns null when accepted, or a user-facing error message.
+  final Future<String?> Function(ClientBookingRequest request)?
       onAuthenticatedSubmit;
 
   @override
@@ -57,6 +58,7 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
   final _pickup = TextEditingController(text: '11:00');
   late DateTime _day;
   bool _busy = false;
+  String? _errorText;
 
   @override
   void initState() {
@@ -107,9 +109,12 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
       ));
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _errorText = null;
+    });
     try {
-      final accepted = await widget.onAuthenticatedSubmit!(
+      final error = await widget.onAuthenticatedSubmit!(
         ClientBookingRequest(
           merchantId: widget.merchantId!,
           customerId: widget.customerId!,
@@ -120,18 +125,15 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
         ),
       );
       if (!mounted) return;
-      if (accepted) {
+      if (error == null) {
         Navigator.of(context).pop(true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('الخادم لم يؤكد الحجز. لم يُسجل أي طلب.'),
-        ));
+        setState(() => _errorText = error);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('تعذر إرسال الحجز. أعد المحاولة بعد التحقق من الاتصال.'),
-        ));
+        setState(() => _errorText =
+            'تعذر إرسال الحجز. أعد المحاولة بعد التحقق من الاتصال.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -209,6 +211,29 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
                   widget.onAuthenticatedSubmit == null)
                 Text('إرسال الحجز غير متصل بالخادم بعد.',
                     style: TextStyle(color: c.pendingText, fontSize: 11)),
+              if (_errorText != null) ...[
+                Container(
+                  key: const Key('client_booking_error'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                      color: c.danger.withValues(alpha: .08),
+                      border: Border.all(color: c.danger.withValues(alpha: .28)),
+                      borderRadius: BorderRadius.circular(11)),
+                  child: Row(children: [
+                    Icon(Icons.error_outline, color: c.danger, size: 18),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(_errorText!,
+                          style: TextStyle(
+                              color: c.danger,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 9),
+              ],
               const SizedBox(height: 11),
               FilledButton.icon(
                 key: const Key('client_booking_submit'),

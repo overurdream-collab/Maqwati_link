@@ -1,0 +1,454 @@
+import 'package:flutter/material.dart';
+
+import '../models/app_models.dart';
+import '../models/merchant_pending_models.dart';
+import '../services/app_state.dart';
+import '../services/fin08_api_client.dart';
+import '../services/fin08_merchant_projection.dart';
+import '../services/fin13_ledger_gateway.dart';
+import '../services/fin15_amendment_gateway.dart';
+import '../theme/app_colors.dart';
+import '../widgets/account_settings_sheet.dart';
+import '../widgets/app_chrome.dart';
+import '../widgets/customers/customer_invitation_sheet.dart';
+import '../widgets/notifications/maqwati_incoming_notification_host.dart';
+import '../widgets/notifications/maqwati_notifications_sheet.dart';
+import '../widgets/quick_actions/quick_actions_sheet.dart';
+import 'customer_details_screen.dart';
+import 'fin15_amendments_screen.dart';
+import 'home_screen.dart';
+import 'merchant_tabs.dart';
+
+/// Merchant-only UI shell, reachable only after trusted server authentication.
+/// The only owner of top and bottom navigation across merchant pages.
+class MerchantAppShell extends StatefulWidget {
+  const MerchantAppShell({
+    super.key,
+    required this.isDark,
+    required this.onToggleTheme,
+    this.merchantId,
+    this.verifiedCustomerMatches = const [],
+    this.verifiedClaimDecisions = const [],
+    this.verifiedTransferredClaimIds = const <String>{},
+    this.incomingNotification,
+    this.onOpenFin08,
+    this.onLogout,
+    this.readOnly = false,
+    this.gateway,
+    this.ledgerGateway,
+    this.amendmentGateway,
+    this.accountName = 'حساب التاجر',
+  });
+
+  final bool isDark;
+  final VoidCallback onToggleTheme;
+
+  /// Verified merchant ID from the authenticated server session.
+  final String? merchantId;
+  final List<VerifiedCustomerContactMatch> verifiedCustomerMatches;
+  final List<VerifiedCustomerClaimDecision> verifiedClaimDecisions;
+  final Set<String> verifiedTransferredClaimIds;
+
+  /// An authenticated notification-stream event; null unless connected.
+  final MaqwatiNotificationEvent? incomingNotification;
+  final VoidCallback? onOpenFin08;
+  final VoidCallback? onLogout;
+
+  /// Authenticated sessions must not write local-only financial records.
+  final bool readOnly;
+
+  /// When present, the shell replaces all empty demo state with a read-only
+  /// FIN-08/FIN-13 server projection.
+  final Fin08ClaimsGateway? gateway;
+  final Fin13LedgerGateway? ledgerGateway;
+  final Fin15AmendmentGateway? amendmentGateway;
+  final String accountName;
+
+  @override
+  State<MerchantAppShell> createState() => _MerchantAppShellState();
+}
+
+class _MerchantAppShellState extends State<MerchantAppShell> {
+  final AppState _state = AppState();
+  int _selectedIndex = 0;
+  CustomerModel? _selectedCustomer;
+  CurrencyCode _customerDetailCurrency = CurrencyCode.yer;
+  Fin08MerchantProjection? _projection;
+  List<Fin15Amendment> _pendingAmendments = const [];
+  bool _amendmentsLoadFailed = false;
+  Object? _loadError;
+  bool _loading = false;
+  bool _hasLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.gateway != null) {
+      _loadProjection();
+    }
+  }
+
+  @override
+  void dispose() {
+    _state.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProjection() async {
+    final gateway = widget.gateway;
+    if (gateway == null || _loading) return;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final relationshipsGateway = gateway is Fin08MerchantRelationshipsGateway
+          ? gateway as Fin08MerchantRelationshipsGateway
+          : null;
+      final projection = await Fin08MerchantProjectionLoader(
+        merchantId: widget.merchantId ?? '',
+        claimsGateway: gateway,
+        relationshipsGateway: relationshipsGateway,
+        ledgerGateway: widget.ledgerGateway,
+      ).load();
+      var pendingAmendments = const <Fin15Amendment>[];
+      var amendmentsLoadFailed = false;
+      final amendmentGateway = widget.amendmentGateway;
+      if (amendmentGateway != null) {
+        try {
+          pendingAmendments = await _loadPendingAmendments(amendmentGateway);
+        } catch (_) {
+          amendmentsLoadFailed = true;
+        }
+      }
+      if (!mounted) return;
+      _state.customers.value = projection.customers;
+      _state.relationships.value = projection.relationships;
+      _state.movements.value = projection.movements;
+      _state.merchantContacts.value = projection.contacts;
+      _state.merchantPendingDebts.value = projection.pendingDebts;
+      _state.merchantPendingPayments.value = projection.pendingPayments;
+      setState(() {
+        _projection = projection;
+        _pendingAmendments = pendingAmendments;
+        _amendmentsLoadFailed = amendmentsLoadFailed;
+        _hasLoaded = true;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _loadError = error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<List<Fin15Amendment>> _loadPendingAmendments(
+      Fin15AmendmentGateway gateway) async {
+    final pending = <Fin15Amendment>[];
+    final seenCursors = <String>{};
+    String? cursor;
+    for (var page = 0; page < 5; page++) {
+      final result = await gateway.list(forMerchant: true, cursor: cursor);
+      pending.addAll(result.items.where((item) => item.pending));
+      final next = result.nextCursor;
+      if (next == null || !seenCursors.add(next)) break;
+      cursor = next;
+    }
+    pending.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return List.unmodifiable(pending);
+  }
+
+  Future<void> _openAmendments() async {
+    final gateway = widget.amendmentGateway;
+    if (gateway == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => Fin15AmendmentsScreen(
+          gateway: gateway,
+          forMerchant: true,
+        ),
+      ),
+    );
+    if (mounted) _loadProjection();
+  }
+
+  String _errorText(Object error) => error is Fin08ApiError
+      ? error.message
+      : 'تعذر قراءة بيانات FIN08 من الخادم. لم تُعرض أي بيانات تجريبية.';
+
+  String get _lastLoadedLabel {
+    final projection = _projection;
+    if (projection == null) return '';
+    final local = projection.loadedAt.toLocal();
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return 'آخر تحديث $hour:$minute • ${projection.contactCount} جهة اتصال • '
+        '${projection.claimCount} مطالبة • '
+        '${projection.ledgerOperationCount} قيد معتمد';
+  }
+
+  Future<void> _showQuickAddSheet() async {
+    if (widget.readOnly) {
+      widget.onOpenFin08?.call();
+      return;
+    }
+    final action = await showModalBottomSheet<QuickActionKind>(
+      context: context,
+      backgroundColor: context.colors.card,
+      showDragHandle: true,
+      builder: (_) => const QuickActionsSheet(),
+    );
+    if (!mounted || action == null) return;
+    if (action == QuickActionKind.addCustomer) {
+      await showCustomerInvitationSheet(
+        context,
+        state: _state,
+        merchantId: widget.merchantId,
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.colors.card,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => MovementEntrySheet(
+        state: _state,
+        merchantId: widget.merchantId,
+        type: action == QuickActionKind.addDebt
+            ? MovementType.debt
+            : MovementType.payment,
+      ),
+    );
+  }
+
+  void _showNotifications() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: context.colors.card,
+      builder: (_) => const MaqwatiNotificationsSheet(),
+    );
+  }
+
+  Future<void> _showSettings() => AccountSettingsSheet.open(
+        context,
+        accountName: widget.accountName,
+        roleLabel: 'تاجر',
+        onChangeTheme: widget.onToggleTheme,
+        onOpenFin08: widget.onOpenFin08,
+        onLogout: widget.onLogout,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final projection = _projection;
+    final verifiedCustomerMatches =
+        projection?.verifiedCustomerMatches ?? widget.verifiedCustomerMatches;
+    final verifiedTransferredClaimIds =
+        projection?.verifiedTransferredClaimIds ??
+            widget.verifiedTransferredClaimIds;
+    return MaqwatiIncomingNotificationHost(
+      event: widget.incomingNotification,
+      child: Scaffold(
+        backgroundColor: c.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              AppTopBar(
+                isDark: widget.isDark,
+                onSettingsTap: _showSettings,
+                onNotificationsTap: _showNotifications,
+                onThemeTap: widget.onToggleTheme,
+                accountName: widget.accountName,
+              ),
+              if (widget.gateway != null) _sourceBanner(c),
+              Expanded(
+                child: _workspace(
+                  verifiedCustomerMatches: verifiedCustomerMatches,
+                  verifiedTransferredClaimIds: verifiedTransferredClaimIds,
+                ),
+              ),
+              AppBottomBar(
+                selectedIndex: _selectedIndex,
+                onSelect: (index) => setState(() {
+                  if (index != 3 || _selectedIndex == 3) {
+                    _selectedCustomer = null;
+                  }
+                  _selectedIndex = index;
+                }),
+                onAdd: () {
+                  _showQuickAddSheet();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _workspace({
+    required List<VerifiedCustomerContactMatch> verifiedCustomerMatches,
+    required Set<String> verifiedTransferredClaimIds,
+  }) {
+    if (widget.gateway != null && !_hasLoaded) {
+      if (_loading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return _loadFailure();
+    }
+    return IndexedStack(
+      index: switch (_selectedIndex) {
+        0 => 0,
+        1 => 1,
+        3 => 2,
+        4 => 3,
+        _ => 0,
+      },
+      children: [
+        HomeScreen(
+          state: _state,
+          onOpenMovements: () => setState(() => _selectedIndex = 1),
+          onOpenCustomers: () => setState(() => _selectedIndex = 3),
+          pendingAmendments: _pendingAmendments,
+          amendmentsLoadFailed: _amendmentsLoadFailed,
+          onOpenAmendments:
+              widget.amendmentGateway == null ? null : _openAmendments,
+        ),
+        MerchantMovementsTab(state: _state, initialCurrency: null),
+        _selectedCustomer == null
+            ? MerchantCustomersTab(
+                state: _state,
+                merchantId: widget.merchantId,
+                initialCurrency: null,
+                verifiedCustomerMatches: verifiedCustomerMatches,
+                verifiedClaimDecisions: widget.verifiedClaimDecisions,
+                verifiedTransferredClaimIds: verifiedTransferredClaimIds,
+                onRequestAddCustomer:
+                    widget.readOnly ? widget.onOpenFin08 : null,
+                onCustomerTap: (customer, currency) {
+                  setState(() {
+                    _selectedCustomer = customer;
+                    _customerDetailCurrency = currency;
+                  });
+                },
+              )
+            : CustomerDetailsScreen(
+                key: ValueKey('detail_${_selectedCustomer!.id}'),
+                customer: _selectedCustomer!,
+                state: _state,
+                merchantId: widget.merchantId,
+                initialCurrency: _customerDetailCurrency,
+                onBack: () => setState(() => _selectedCustomer = null),
+              ),
+        MerchantSpaceTab(
+          state: _state,
+          merchantId: widget.merchantId,
+          bookingGateway: widget.gateway is BookingGateway
+              ? widget.gateway as BookingGateway
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _loadFailure() {
+    final c = context.colors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_outlined, size: 48, color: c.muted),
+            const SizedBox(height: 12),
+            Text(
+              _loadError == null
+                  ? 'تعذر تحميل بيانات FIN08 من الخادم.'
+                  : _errorText(_loadError!),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.text, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('merchant_fin08_retry'),
+              onPressed: _loading ? null : _loadProjection,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('إعادة المحاولة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sourceBanner(AppThemeColors c) {
+    final error = _loadError;
+    final hasError = error != null;
+    return Container(
+      key: const Key('merchant_fin08_source_banner'),
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
+      decoration: BoxDecoration(
+        color: hasError ? c.danger.withValues(alpha: .08) : c.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: hasError ? c.danger : c.cardBorder),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasError ? Icons.error_outline : Icons.verified_user_outlined,
+            color: hasError ? c.danger : c.petrol,
+            size: 17,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasError
+                      ? 'تعذر تحديث بيانات FIN08'
+                      : 'FIN08 — بيانات حقيقية من الخادم، للقراءة فقط',
+                  style: TextStyle(
+                    color: hasError ? c.danger : c.petrol,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  hasError
+                      ? _errorText(error)
+                      : _loading
+                          ? 'جارٍ تحديث بيانات FIN08…'
+                          : _lastLoadedLabel,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.muted, fontSize: 9.5),
+                ),
+              ],
+            ),
+          ),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(9),
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            IconButton(
+              key: const Key('merchant_fin08_refresh'),
+              tooltip: 'تحديث بيانات FIN08',
+              onPressed: _loadProjection,
+              icon: Icon(Icons.refresh_rounded, color: c.petrol, size: 19),
+            ),
+        ],
+      ),
+    );
+  }
+}

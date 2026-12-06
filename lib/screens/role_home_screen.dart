@@ -10,12 +10,14 @@ import '../services/fin16_credit_gateway.dart';
 import '../services/identity_session_client.dart';
 import '../services/maqwati_api_config.dart';
 import '../services/session_store.dart';
+import 'customer_app_shell.dart';
 import 'fin08_customer_claims_screen.dart';
 import 'fin08_customer_relationships_screen.dart';
 import 'fin08_merchant_book_screen.dart';
 import 'fin08_merchant_relationships_screen.dart';
 import 'fin13_relationship_ledger_screen.dart';
 import 'fin15_amendments_screen.dart';
+import 'merchant_app_shell.dart';
 import 'verified_fin08_overview_screen.dart';
 
 /// Opens the real, server-backed workspace for the authenticated role.
@@ -31,6 +33,9 @@ class RoleHomeScreen extends StatefulWidget {
     this.creditGateway,
     this.store,
     this.onLoggedOut,
+    this.usePremiumUi = false,
+    this.isDark = false,
+    this.onToggleTheme,
   });
 
   final IdentitySession session;
@@ -41,6 +46,12 @@ class RoleHomeScreen extends StatefulWidget {
   final Fin16CreditGateway? creditGateway;
   final SessionStore? store;
   final VoidCallback? onLoggedOut;
+
+  /// The authenticated app uses the approved premium shells. Legacy tests and
+  /// the server-data fallback keep the direct FIN08 workspace.
+  final bool usePremiumUi;
+  final bool isDark;
+  final VoidCallback? onToggleTheme;
 
   @override
   State<RoleHomeScreen> createState() => _RoleHomeScreenState();
@@ -151,12 +162,58 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
     ));
   }
 
+  void _openFin08() {
+    final gateway = _gateway;
+    if (gateway == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Fin08MerchantBookScreen(
+        gateway: gateway,
+        amendmentGateway: _amendmentGateway,
+        onOpenLedger: _ledgerGateway == null ? null : _openLedger,
+      ),
+    ));
+  }
+
   bool get _isMerchant => widget.session.role == 'merchant';
   bool get _isCustomer => widget.session.role == 'customer';
 
   @override
   Widget build(BuildContext context) {
     final gateway = _gateway;
+    if (widget.usePremiumUi && _configError == null && gateway != null) {
+      final toggleTheme = widget.onToggleTheme ?? () {};
+      if (_isMerchant) {
+        return MerchantAppShell(
+          isDark: widget.isDark,
+          onToggleTheme: toggleTheme,
+          merchantId: widget.session.id,
+          accountName: widget.session.displayName ?? 'حساب التاجر',
+          gateway: gateway,
+          ledgerGateway: _ledgerGateway,
+          amendmentGateway: _amendmentGateway,
+          onOpenFin08: _openFin08,
+          onLogout: _logout,
+          readOnly: true,
+        );
+      }
+      if (_isCustomer) {
+        return CustomerAppShell(
+          isDark: widget.isDark,
+          onToggleTheme: toggleTheme,
+          customerId: widget.session.id,
+          verifiedSession: true,
+          customerName: widget.session.displayName ?? 'حساب العميل',
+          claimsGateway: gateway,
+          batchGateway: _batchGateway,
+          amendmentGateway: _amendmentGateway,
+          ledgerGateway: _ledgerGateway,
+          creditGateway: _creditGateway,
+          bookingGateway:
+              gateway is BookingGateway ? gateway as BookingGateway : null,
+          onLogout: _logout,
+        );
+      }
+    }
     final tabs = <_RoleTab>[];
     if (gateway != null) {
       if (_isMerchant) {

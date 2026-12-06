@@ -33,7 +33,7 @@ void main() {
         intakeSettings: const BookingIntakeSettings(
           enabled: true, allDay: true),
         customers: [client], relationships: [relation],
-        onAuthenticatedSubmit: (_) async => true,
+        onAuthenticatedSubmit: (_) async => null,
       )),
     ));
     final button = tester.widget<FilledButton>(
@@ -50,13 +50,33 @@ void main() {
         merchantId: 'm1', customerId: 'c1',
         intakeSettings: const BookingIntakeSettings(),
         customers: [client], relationships: [relation],
-        onAuthenticatedSubmit: (_) async => true,
+        onAuthenticatedSubmit: (_) async => null,
       )),
     ));
     final button = tester.widget<FilledButton>(
       find.byKey(const Key('client_booking_submit')));
     expect(button.onPressed, isNull);
     expect(find.textContaining('باب الحجوزات مغلق'), findsOneWidget);
+  });
+
+  testWidgets('submit error is shown inside the booking sheet',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(body: ClientStoreBookingSheet(
+        merchantId: 'm1', customerId: 'c1',
+        intakeSettings: const BookingIntakeSettings(
+            enabled: true, allDay: true),
+        customers: [client], relationships: [relation],
+        onAuthenticatedSubmit: (_) async => 'تعذر إرسال الحجز إلى الخادم.',
+      )),
+    ));
+    await tester.enterText(
+        find.byKey(const Key('client_booking_item')), 'عسل');
+    await tester.tap(find.byKey(const Key('client_booking_submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('client_booking_error')), findsOneWidget);
+    expect(find.text('تعذر إرسال الحجز إلى الخادم.'), findsOneWidget);
   });
 
   testWidgets('approved customer still cannot submit without a backend',

@@ -5,33 +5,33 @@ import 'package:qat_link/theme/app_colors.dart';
 
 void main() {
   test('approved daylight tokens are exact', () {
-    expect(AppColors.petrol, const Color(0xFF176B70));
-    expect(AppColors.mint, const Color(0xFF64C0AB));
-    expect(AppColors.cyan, const Color(0xFF55AFC4));
-    expect(AppColors.sea, const Color(0xFF438CC2));
-    expect(AppColors.background, const Color(0xFFF1F8FA));
+    expect(AppColors.petrol, const Color(0xFF328BF5));
+    expect(AppColors.mint, const Color(0xFF7939EA));
+    expect(AppColors.cyan, const Color(0xFF73DCF6));
+    expect(AppColors.sea, const Color(0xFF4358F5));
+    expect(AppColors.background, const Color(0xFFF2F3FF));
     expect(AppColors.card, const Color(0xFFFFFFFF));
-    expect(AppColors.cardBorder, const Color(0xFFDBE9EB));
-    expect(AppColors.pale, const Color(0xFFDDF3ED));
+    expect(AppColors.cardBorder, const Color(0xFFE0E3F9));
+    expect(AppColors.pale, const Color(0xFFC2A4FF));
   });
 
   test('approved night colors are exact', () {
-    expect(AppColors.darkPetrol, const Color(0xFFA2ECE2));
-    expect(AppColors.darkBackground, const Color(0xFF13212D));
-    expect(AppColors.darkCard, const Color(0xFF1D3140));
-    expect(AppColors.darkBorder, const Color(0xFF355060));
-    expect(AppColors.darkInk, const Color(0xFFEAF5FA));
+    expect(AppColors.darkPetrol, const Color(0xFF8FB8FF));
+    expect(AppColors.darkBackground, const Color(0xFF171A3C));
+    expect(AppColors.darkCard, const Color(0xFF25294C));
+    expect(AppColors.darkBorder, const Color(0xFF474D7C));
+    expect(AppColors.darkInk, const Color(0xFFF3F3FF));
   });
 
   test('hero and currency gradients match the preview', () {
     expect(AppGradients.hero.colors, const [
-      Color(0xFF135864), Color(0xFF409B9D), Color(0xFF8ED8CA),
+      Color(0xFF7939EA), Color(0xFF328BF5), Color(0xFF73DCF6),
     ]);
     expect(AppGradients.yer.colors, const [
-      Color(0xFF176B70), Color(0xFF64C0AB), Color(0xFF438CC2),
+      Color(0xFF6F6CE8), Color(0xFF4B88F4), Color(0xFF83D5F8),
     ]);
     expect(AppGradients.sar.colors, const [
-      Color(0xFF176B70), Color(0xFF55AFC4), Color(0xFF64C0AB),
+      Color(0xFF45A3D9), Color(0xFF76D8F1), Color(0xFFA8E4EF),
     ]);
   });
 

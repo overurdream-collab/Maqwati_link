@@ -5,7 +5,6 @@ import '../models/app_models.dart';
 import '../services/app_state.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_chrome.dart';
-import '../widgets/notifications/maqwati_peeking_mascot.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/merchant_space/booking_debt_planner.dart';
 import '../widgets/merchant_space/booking_intake_policy.dart';
@@ -52,10 +51,13 @@ class MerchantBookingsScreen extends StatefulWidget {
   final ValueChanged<BookingIntakeSettings>? onIntakeSettingsChanged;
   final BookingNightReminderSettings reminderSettings;
   final ValueChanged<BookingNightReminderSettings>? onReminderSettingsChanged;
+
   /// Verified opt-ins from a server-backed preference service (not a local guess).
   final Set<String> verifiedNotificationOptInCustomerIds;
+
   /// Verified merchant-owned favorites, never generated from local text fields.
   final Set<String> verifiedFavoriteCustomerIds;
+
   /// Server telemetry for a sent campaign; null means analytics unavailable.
   final List<ReminderEngagementEvent>? verifiedReminderEvents;
   final String? verifiedReminderCampaignId;
@@ -67,7 +69,6 @@ class MerchantBookingsScreen extends StatefulWidget {
 
 class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
   final Set<String> _selectedIds = {};
-  final Set<String> _freshBookingIds = {};
   bool _exporting = false;
   late BookingIntakeSettings _settings;
   late BookingNightReminderSettings _reminder;
@@ -83,18 +84,6 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
   }
 
   @override
-  void didUpdateWidget(covariant MerchantBookingsScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Only animate newly arrived booking IDs, not every card rebuild.
-    final previous = oldWidget.bookings.map((b) => b.id).toSet();
-    _freshBookingIds
-      ..clear()
-      ..addAll(widget.bookings
-          .where((b) => !previous.contains(b.id))
-          .map((b) => b.id));
-  }
-
-  @override
   void dispose() {
     _offeredItem.dispose();
     super.dispose();
@@ -104,27 +93,27 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
     final parts = _pickupTime.split(':');
     final selected = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay(
-        hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+      initialTime:
+          TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
       helpText: 'موعد استلام الطلب من التذكير',
     );
     if (mounted && selected != null) {
-      setState(() => _pickupTime = _clock(
-        selected.hour * 60 + selected.minute));
+      setState(
+          () => _pickupTime = _clock(selected.hour * 60 + selected.minute));
     }
   }
 
   List<String> _audiencePreview() => NightReminderAudienceQuery.recipients(
-    audience: _audience,
-    merchantId: widget.merchantId,
-    now: DateTime.now(),
-    customers: widget.state.customers.value,
-    relationships: widget.state.relationships.value,
-    bookings: widget.bookings,
-    consentedCustomerIds: widget.verifiedNotificationOptInCustomerIds,
-    merchantFavoriteCustomerIds: widget.verifiedFavoriteCustomerIds,
-    settings: _reminder,
-  );
+        audience: _audience,
+        merchantId: widget.merchantId,
+        now: DateTime.now(),
+        customers: widget.state.customers.value,
+        relationships: widget.state.relationships.value,
+        bookings: widget.bookings,
+        consentedCustomerIds: widget.verifiedNotificationOptInCustomerIds,
+        merchantFavoriteCustomerIds: widget.verifiedFavoriteCustomerIds,
+        settings: _reminder,
+      );
 
   void _setSettings(BookingIntakeSettings next) {
     setState(() => _settings = next);
@@ -156,7 +145,8 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
         : _settings.copyWith(closesAtMinute: minute);
     if (!next.valid) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('حدد وقتين مختلفين أو فعّل نظام 24 ساعة.')),
+        const SnackBar(
+            content: Text('حدد وقتين مختلفين أو فعّل نظام 24 ساعة.')),
       );
       return;
     }
@@ -171,8 +161,8 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
       helpText: 'وقت التذكير الليلي بتوقيت صنعاء',
     );
     if (!mounted || selected == null) return;
-    _setReminder(_reminder.copyWith(
-      sendAtMinute: selected.hour * 60 + selected.minute));
+    _setReminder(
+        _reminder.copyWith(sendAtMinute: selected.hour * 60 + selected.minute));
   }
 
   void _previewReminder() {
@@ -188,8 +178,8 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
     final campaign = NightReminderCampaignDraft(
       id: 'preview-only',
       merchantId: widget.merchantId ?? '',
-      merchantDisplayName: widget.storeName.trim() == 'متجرك'
-          ? '' : widget.storeName.trim(),
+      merchantDisplayName:
+          widget.storeName.trim() == 'متجرك' ? '' : widget.storeName.trim(),
       day: preview.bookingForDay,
       audience: _audience,
       offeredItem: _offeredItem.text.trim(),
@@ -204,39 +194,47 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
       builder: (sheet) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(17),
-          child: SingleChildScrollView(child: Column(
+          child: SingleChildScrollView(
+              child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(campaign.notificationTitle,
-                key: const Key('reminder_preview_title'),
-                style: TextStyle(
-                  color: c.petrol, fontSize: 18, fontWeight: FontWeight.w900)),
+                  key: const Key('reminder_preview_title'),
+                  style: TextStyle(
+                      color: c.petrol,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900)),
               const SizedBox(height: 9),
-              Text('الفئة: ${_audience.label}', style: TextStyle(color: c.text)),
+              Text('الفئة: ${_audience.label}',
+                  style: TextStyle(color: c.text)),
               Text('العملاء الموافقون على التذكير: ${eligible.length}',
                   style: TextStyle(color: c.petrol)),
               Text('الساعة: ${_clock(_reminder.sendAtMinute)} بتوقيت صنعاء',
-                style: TextStyle(color: c.muted)),
+                  style: TextStyle(color: c.muted)),
               const SizedBox(height: 11),
               Text(campaign.notificationBody,
-                key: const Key('reminder_preview_body'),
-                style: TextStyle(color: c.text, height: 1.55)),
+                  key: const Key('reminder_preview_body'),
+                  style: TextStyle(color: c.text, height: 1.55)),
               const SizedBox(height: 9),
-              Text('عند فتح التذكير يظهر للعميل: «تأكيد الحجز» أو '
+              Text(
+                  'عند فتح التذكير يظهر للعميل: «تأكيد الحجز» أو '
                   '«تجاهل». التأكيد يفتح اختيار عدد الربطات فقط.',
-                style: TextStyle(color: c.petrol, fontSize: 12,
-                  fontWeight: FontWeight.w700)),
+                  style: TextStyle(
+                      color: c.petrol,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
-              Text('معاينة محلية فقط. لا يوجد إرسال أو جدولة ولا بيانات '
-                'قراءة مؤكدة دون خادم موثق. ستُطبّق صلاحيات الباقة '
-                'وقت التشغيل بعد اعتماد الباقات.',
-                style: TextStyle(color: c.pendingText,
-                  fontSize: 11, height: 1.5)),
+              Text(
+                  'معاينة محلية فقط. لا يوجد إرسال أو جدولة ولا بيانات '
+                  'قراءة مؤكدة دون خادم موثق. ستُطبّق صلاحيات الباقة '
+                  'وقت التشغيل بعد اعتماد الباقات.',
+                  style: TextStyle(
+                      color: c.pendingText, fontSize: 11, height: 1.5)),
               const SizedBox(height: 11),
               OutlinedButton(
-                onPressed: () => Navigator.of(sheet).pop(),
-                child: const Text('إغلاق المعاينة')),
+                  onPressed: () => Navigator.of(sheet).pop(),
+                  child: const Text('إغلاق المعاينة')),
             ],
           )),
         ),
@@ -245,66 +243,73 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
   }
 
   Widget _intakeControls(AppThemeColors c) => AppSurface(
-    child: Material(
-      color: c.card,
-      child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('استقبال الحجوزات', style: TextStyle(
-          color: c.petrol, fontSize: 16, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 5),
-        Text('التحكم في استقبال طلبات العملاء المعتمدين فقط',
-          style: TextStyle(color: c.muted, fontSize: 11)),
-        SwitchListTile.adaptive(
-          key: const Key('bookings_accept_toggle'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('فتح باب الحجوزات'),
-          subtitle: Text(_settings.enabled ? 'مفتوح حسب ساعات الاستقبال' :
-              'مغلق أمام جميع الطلبات'),
-          value: _settings.enabled,
-          onChanged: (value) => _setSettings(
-            _settings.copyWith(enabled: value)),
+          child: Material(
+        color: c.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('استقبال الحجوزات',
+                style: TextStyle(
+                    color: c.petrol,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            Text('التحكم في استقبال طلبات العملاء المعتمدين فقط',
+                style: TextStyle(color: c.muted, fontSize: 11)),
+            SwitchListTile.adaptive(
+              key: const Key('bookings_accept_toggle'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('فتح باب الحجوزات'),
+              subtitle: Text(_settings.enabled
+                  ? 'مفتوح حسب ساعات الاستقبال'
+                  : 'مغلق أمام جميع الطلبات'),
+              value: _settings.enabled,
+              onChanged: (value) =>
+                  _setSettings(_settings.copyWith(enabled: value)),
+            ),
+            SwitchListTile.adaptive(
+              key: const Key('bookings_all_day_toggle'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('استقبال على مدار 24 ساعة'),
+              value: _settings.allDay,
+              onChanged: (value) =>
+                  _setSettings(_settings.copyWith(allDay: value)),
+            ),
+            if (!_settings.allDay)
+              Row(children: [
+                Expanded(
+                    child: OutlinedButton.icon(
+                  key: const Key('bookings_start_time'),
+                  onPressed: () => _pickIntakeTime(true),
+                  icon: const Icon(Icons.access_time),
+                  label: Text('من ${_clock(_settings.opensAtMinute)}'),
+                )),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: OutlinedButton.icon(
+                  key: const Key('bookings_end_time'),
+                  onPressed: () => _pickIntakeTime(false),
+                  icon: const Icon(Icons.access_time_filled),
+                  label: Text('إلى ${_clock(_settings.closesAtMinute)}'),
+                )),
+              ]),
+            const SizedBox(height: 7),
+            Text(
+              _settings.enabled
+                  ? (BookingIntakePolicy.isWindowOpen(_settings, DateTime.now())
+                      ? 'الاستقبال متاح الآن (بحسب توقيت صنعاء)'
+                      : 'الاستقبال خارج الوقت المحدد الآن')
+                  : 'لا يمكن تسجيل أي حجز جديد حتى فتح الباب.',
+              style: TextStyle(
+                  color: _settings.enabled ? c.petrol : c.danger, fontSize: 11),
+            ),
+            Text(
+                'تسمح النافذة أيضاً بالفترات العابرة لمنتصف الليل. '
+                'تُحفظ على الخادم عند توفر جلسة موثقة؛ وإلا فهي معاينة محلية.',
+                style: TextStyle(color: c.muted, fontSize: 10)),
+          ],
         ),
-        SwitchListTile.adaptive(
-          key: const Key('bookings_all_day_toggle'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('استقبال على مدار 24 ساعة'),
-          value: _settings.allDay,
-          onChanged: (value) =>
-              _setSettings(_settings.copyWith(allDay: value)),
-        ),
-        if (!_settings.allDay)
-          Row(children: [
-            Expanded(child: OutlinedButton.icon(
-              key: const Key('bookings_start_time'),
-              onPressed: () => _pickIntakeTime(true),
-              icon: const Icon(Icons.access_time),
-              label: Text('من ${_clock(_settings.opensAtMinute)}'),
-            )),
-            const SizedBox(width: 8),
-            Expanded(child: OutlinedButton.icon(
-              key: const Key('bookings_end_time'),
-              onPressed: () => _pickIntakeTime(false),
-              icon: const Icon(Icons.access_time_filled),
-              label: Text('إلى ${_clock(_settings.closesAtMinute)}'),
-            )),
-          ]),
-        const SizedBox(height: 7),
-        Text(
-          _settings.enabled
-            ? (BookingIntakePolicy.isWindowOpen(_settings, DateTime.now())
-              ? 'الاستقبال متاح الآن (بحسب توقيت صنعاء)'
-              : 'الاستقبال خارج الوقت المحدد الآن')
-            : 'لا يمكن تسجيل أي حجز جديد حتى فتح الباب.',
-          style: TextStyle(
-            color: _settings.enabled ? c.petrol : c.danger, fontSize: 11),
-        ),
-        Text('تسمح النافذة أيضاً بالفترات العابرة لمنتصف الليل. '
-            'لا يوجد نشر لهذه الإعدادات إلى الخادم بعد.',
-          style: TextStyle(color: c.muted, fontSize: 10)),
-      ],
-    ),
-  ));
+      ));
   Widget _reminderControls(AppThemeColors c) {
     final recipients = _audiencePreview();
     ReminderEngagementSummary? stats;
@@ -317,23 +322,25 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
         serverEvents: widget.verifiedReminderEvents!,
       );
     }
-    return AppSurface(child: Material(
+    return AppSurface(
+        child: Material(
       color: c.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('تذكير ليلي بحجوزات الغد', style: TextStyle(
-            color: c.petrol, fontSize: 16, fontWeight: FontWeight.w900)),
+          Text('تذكير ليلي بحجوزات الغد',
+              style: TextStyle(
+                  color: c.petrol, fontSize: 16, fontWeight: FontWeight.w900)),
           const SizedBox(height: 4),
           Text('اختر الفئة، ثم ارفع فرصة تأكيد الحجز بضغطة واحدة.',
-            style: TextStyle(color: c.muted, fontSize: 11)),
+              style: TextStyle(color: c.muted, fontSize: 11)),
           SwitchListTile.adaptive(
             key: const Key('bookings_reminder_toggle'),
             contentPadding: EdgeInsets.zero,
             title: const Text('تفعيل التذكير الليلي'),
             value: _reminder.enabled,
-            onChanged: (value) => _setReminder(
-              _reminder.copyWith(enabled: value)),
+            onChanged: (value) =>
+                _setReminder(_reminder.copyWith(enabled: value)),
           ),
           const SizedBox(height: 5),
           DropdownButtonFormField<NightReminderAudience>(
@@ -349,8 +356,8 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
                 DropdownMenuItem(
                   value: audience,
                   child: Text(audience.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12)),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12)),
                 ),
             ],
             onChanged: (selected) {
@@ -359,15 +366,15 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
           ),
           const SizedBox(height: 9),
           Text('المستهدفون المسموح لهم: ${recipients.length}',
-            key: const Key('reminder_audience_count'),
-            style: TextStyle(color: c.petrol, fontWeight: FontWeight.w800,
-              fontSize: 12)),
+              key: const Key('reminder_audience_count'),
+              style: TextStyle(
+                  color: c.petrol, fontWeight: FontWeight.w800, fontSize: 12)),
           Text('العلاقات المعتمدة + موافقة الإشعارات + الفئة المختارة.',
-            style: TextStyle(color: c.muted, fontSize: 10)),
+              style: TextStyle(color: c.muted, fontSize: 10)),
           const SizedBox(height: 12),
           Text('تأكيد الحجز مباشرة من التذكير',
-            style: TextStyle(color: c.text, fontWeight: FontWeight.w800,
-              fontSize: 12)),
+              style: TextStyle(
+                  color: c.text, fontWeight: FontWeight.w800, fontSize: 12)),
           const SizedBox(height: 8),
           TextField(
             key: const Key('reminder_offered_item'),
@@ -379,35 +386,40 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
               hintText: 'مثال: قات حاشدي',
             ),
           ),
-          Text('اسم المتجر يظهر في عنوان التذكير ونصه. '
-            'حدد اسم متجرك والصنف قبل المعاينة.',
-            style: TextStyle(color: c.muted, fontSize: 10)),
+          Text(
+              'اسم المتجر يظهر في عنوان التذكير ونصه. '
+              'حدد اسم متجرك والصنف قبل المعاينة.',
+              style: TextStyle(color: c.muted, fontSize: 10)),
           const SizedBox(height: 7),
           Row(children: [
-            Expanded(child: OutlinedButton.icon(
+            Expanded(
+                child: OutlinedButton.icon(
               key: const Key('reminder_pickup_time'),
               onPressed: _pickCampaignPickupTime,
               icon: const Icon(Icons.schedule_rounded, size: 17),
               label: Text('وقت الاستلام: $_pickupTime',
-                style: const TextStyle(fontSize: 11)),
+                  style: const TextStyle(fontSize: 11)),
             )),
             const SizedBox(width: 7),
-            Expanded(child: OutlinedButton.icon(
+            Expanded(
+                child: OutlinedButton.icon(
               key: const Key('bookings_reminder_time'),
               onPressed: _pickReminderTime,
               icon: const Icon(Icons.nights_stay_outlined, size: 17),
               label: Text('التذكير: ${_clock(_reminder.sendAtMinute)}',
-                style: const TextStyle(fontSize: 11)),
+                  style: const TextStyle(fontSize: 11)),
             )),
           ]),
           const SizedBox(height: 11),
-          SizedBox(width: double.infinity,
+          SizedBox(
+            width: double.infinity,
             child: FilledButton.icon(
               key: const Key('bookings_reminder_preview'),
               onPressed: _offeredItem.text.trim().isEmpty ||
                       widget.storeName.trim().isEmpty ||
                       widget.storeName.trim() == 'متجرك'
-                  ? null : _previewReminder,
+                  ? null
+                  : _previewReminder,
               icon: const Icon(Icons.visibility_outlined),
               label: const Text('معاينة دعوة الحجز'),
             ),
@@ -415,8 +427,9 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
           const SizedBox(height: 12),
           Divider(color: c.cardBorder),
           const SizedBox(height: 7),
-          Text('تفاعل العملاء مع التذكير', style: TextStyle(
-            color: c.text, fontSize: 13, fontWeight: FontWeight.w900)),
+          Text('تفاعل العملاء مع التذكير',
+              style: TextStyle(
+                  color: c.text, fontSize: 13, fontWeight: FontWeight.w900)),
           const SizedBox(height: 9),
           Row(children: [
             _campaignMetric(c, 'وصل', stats?.deliveredCount),
@@ -430,40 +443,46 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
             stats == null
                 ? 'لا تتوفر إحصاءات فعلية قبل اتصال خدمة الإشعارات.'
                 : 'نسبة الفتح من الرسائل الواصلة: '
-                  '${stats.openedPercent?.toStringAsFixed(1) ?? '—'}%',
+                    '${stats.openedPercent?.toStringAsFixed(1) ?? '—'}%',
             style: TextStyle(color: c.muted, fontSize: 10),
           ),
           const SizedBox(height: 9),
-          Text('مزايا التذكير والفئات والتحليلات والتأكيد السريع '
-            'قابلة للتحكم في الباقات لاحقاً؛ لم تُحدد باقة أو تكلفة الآن.',
-            style: TextStyle(color: c.muted, fontSize: 10)),
+          Text(
+              'مزايا التذكير والفئات والتحليلات والتأكيد السريع '
+              'قابلة للتحكم في الباقات لاحقاً؛ لم تُحدد باقة أو تكلفة الآن.',
+              style: TextStyle(color: c.muted, fontSize: 10)),
         ],
       ),
     ));
   }
 
-  Widget _campaignMetric(
-      AppThemeColors c, String title, int? count) => Expanded(
-    child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-      decoration: BoxDecoration(
-        color: c.background,
-        border: Border.all(color: c.cardBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(children: [
-        Text(count?.toString() ?? '—', style: TextStyle(
-          color: c.petrol, fontWeight: FontWeight.w900, fontSize: 19)),
-        const SizedBox(height: 3),
-        Text(title, style: TextStyle(color: c.muted, fontSize: 10)),
-      ]),
-    ),
-  );
+  Widget _campaignMetric(AppThemeColors c, String title, int? count) =>
+      Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          decoration: BoxDecoration(
+            color: c.background,
+            border: Border.all(color: c.cardBorder),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(children: [
+            Text(count?.toString() ?? '—',
+                style: TextStyle(
+                    color: c.petrol,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 19)),
+            const SizedBox(height: 3),
+            Text(title, style: TextStyle(color: c.muted, fontSize: 10)),
+          ]),
+        ),
+      );
 
   Future<void> _selectDate() async {
     final newDate = await showDatePicker(
-      context: context, initialDate: widget.day,
-      firstDate: DateTime(2025), lastDate: DateTime(2100),
+      context: context,
+      initialDate: widget.day,
+      firstDate: DateTime(2025),
+      lastDate: DateTime(2100),
       helpText: 'اختر يوم الحجوزات والمبيعات',
     );
     if (mounted && newDate != null) {
@@ -478,7 +497,7 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
     try {
       final summary = ReservationsQuery.forDay(widget.bookings, widget.day);
       final bytes = await WorkerPreparationPdf.generate(
-        day: widget.day, storeName: widget.storeName, summary: summary);
+          day: widget.day, storeName: widget.storeName, summary: summary);
       if (share) {
         await WorkerPreparationPdf.share(bytes, widget.day);
       } else {
@@ -516,7 +535,10 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
       builder: (sheet) => SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            16, 8, 16, MediaQuery.viewInsetsOf(sheet).bottom + 20,
+            16,
+            8,
+            16,
+            MediaQuery.viewInsetsOf(sheet).bottom + 20,
           ),
           child: SingleChildScrollView(
             child: Column(
@@ -524,10 +546,11 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('مراجعة التحويل الجماعي إلى ديون',
-                  style: TextStyle(
-                    color: c.petrol, fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  )),
+                    style: TextStyle(
+                      color: c.petrol,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    )),
                 const SizedBox(height: 7),
                 Text(
                   'تم تحديد ${_selectedIds.length} حجز • '
@@ -548,25 +571,26 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text('عميل: ${_customerName(req.customerId)}',
+                              style: TextStyle(
+                                  color: c.text, fontWeight: FontWeight.w800)),
                           Text(
-                            'عميل: ${_customerName(req.customerId)}',
-                            style: TextStyle(color: c.text,
-                              fontWeight: FontWeight.w800)),
-                          Text(
-                            '${req.bookingIds.length} حجز • '
-                            '${FinanceDisplay.amount(req.amount)} '
-                            '${FinanceDisplay.currencyCode(req.currency)}',
-                            style: TextStyle(color: c.petrol,
-                              fontWeight: FontWeight.w900)),
+                              '${req.bookingIds.length} حجز • '
+                              '${FinanceDisplay.amount(req.amount)} '
+                              '${FinanceDisplay.currencyCode(req.currency)}',
+                              style: TextStyle(
+                                  color: c.petrol,
+                                  fontWeight: FontWeight.w900)),
                           Text('طلب دين مستقل بانتظار موافقة هذا العميل',
-                            style: TextStyle(color: c.muted, fontSize: 10)),
+                              style: TextStyle(color: c.muted, fontSize: 10)),
                         ],
                       ),
                     ),
                   ),
                 if (plan.skipped.isNotEmpty) ...[
-                  Text('حجوزات لم تُضمّن', style: TextStyle(
-                    color: c.danger, fontWeight: FontWeight.w900)),
+                  Text('حجوزات لم تُضمّن',
+                      style: TextStyle(
+                          color: c.danger, fontWeight: FontWeight.w900)),
                   for (final entry in plan.skipped.entries)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -592,7 +616,9 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
                     'خادمًا موثقًا، ومنع تكرار الحجز، وموافقة كل عميل '
                     'على طلبه. لن تُنشأ أي حركة مالية الآن.',
                     style: TextStyle(
-                      color: c.pendingText, fontSize: 12, height: 1.6,
+                      color: c.pendingText,
+                      fontSize: 12,
+                      height: 1.6,
                     ),
                   ),
                 ),
@@ -621,22 +647,24 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
       '${day.year}/${day.month.toString().padLeft(2, '0')}/'
       '${day.day.toString().padLeft(2, '0')}';
 
-  Widget _metric(AppThemeColors c, String value, String title) =>
-      Expanded(child: Container(
+  Widget _metric(AppThemeColors c, String value, String title) => Expanded(
+          child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 12),
         decoration: BoxDecoration(
-          color: c.background,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: c.cardBorder)),
+            color: c.background,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: c.cardBorder)),
         child: Column(
           children: [
-            Text(value, style: TextStyle(
-              color: c.petrol, fontSize: 20,
-              fontWeight: FontWeight.w900)),
+            Text(value,
+                style: TextStyle(
+                    color: c.petrol,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900)),
             const SizedBox(height: 3),
-            Text(title, style: TextStyle(
-              color: c.muted, fontSize: 10),
-              textAlign: TextAlign.center),
+            Text(title,
+                style: TextStyle(color: c.muted, fontSize: 10),
+                textAlign: TextAlign.center),
           ],
         ),
       ));
@@ -664,30 +692,24 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
             }
           }),
         ),
-        if (_freshBookingIds.contains(order.id)) ...[
-          MaqwatiPeekingMascot(
-            key: Key('booking_arrival_${order.id}'),
-            size: 49,
-          ),
-          const SizedBox(width: 6),
-        ],
-        Expanded(child: Column(
+        Expanded(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(order.customerName, style: TextStyle(
-              fontWeight: FontWeight.w900, color: c.text, fontSize: 13)),
+            Text(order.customerName,
+                style: TextStyle(
+                    fontWeight: FontWeight.w900, color: c.text, fontSize: 13)),
+            const SizedBox(height: 3),
+            Text('${order.item} • ${order.bundles} ربطة • ${order.pickupTime}',
+                style: TextStyle(color: c.muted, fontSize: 11)),
             const SizedBox(height: 3),
             Text(
-              '${order.item} • ${order.bundles} ربطة • ${order.pickupTime}',
-              style: TextStyle(color: c.muted, fontSize: 11)),
-            const SizedBox(height: 3),
-            Text(
-              amount == null
-                ? 'السعر غير محدد'
-                : '${FinanceDisplay.amount(amount)} '
-                  '${FinanceDisplay.currencyCode(order.currency)}'
-                  ' • ${order.settlement == BookingSettlement.paid ? 'مسدد خارج التطبيق' : order.settlement == BookingSettlement.unpaid ? 'غير مسدد' : 'التسوية غير محددة'}',
-              style: TextStyle(color: c.petrol, fontSize: 11)),
+                amount == null
+                    ? 'السعر غير محدد'
+                    : '${FinanceDisplay.amount(amount)} '
+                        '${FinanceDisplay.currencyCode(order.currency)}'
+                        ' • ${order.settlement == BookingSettlement.paid ? 'مسدد خارج التطبيق' : order.settlement == BookingSettlement.unpaid ? 'غير مسدد' : 'التسوية غير محددة'}',
+                style: TextStyle(color: c.petrol, fontSize: 11)),
           ],
         )),
         PopupMenuButton<ReservationStatus>(
@@ -700,12 +722,14 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
           child: Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: c.pale, borderRadius: BorderRadius.circular(12)),
+                color: c.pale, borderRadius: BorderRadius.circular(12)),
             child: Column(
               children: [
                 Text(order.status.label,
-                  style: TextStyle(color: c.petrol,
-                    fontWeight: FontWeight.w800, fontSize: 10)),
+                    style: TextStyle(
+                        color: c.petrol,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10)),
                 Icon(Icons.expand_more_rounded, color: c.petrol, size: 18),
               ],
             ),
@@ -726,8 +750,10 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
       movements: widget.state.movements.value,
       relationships: widget.state.relationships.value,
     );
-    final qualified = summary.orders.where((b) =>
-      _plan([b], {b.id}).includedBookings > 0).map((b) => b.id).toSet();
+    final qualified = summary.orders
+        .where((b) => _plan([b], {b.id}).includedBookings > 0)
+        .map((b) => b.id)
+        .toSet();
 
     return ListView(
       key: const Key('merchant_bookings_scroll'),
@@ -735,36 +761,39 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
       children: [
         Row(children: [
           IconButton(
-            key: const Key('bookings_back_to_space'),
-            tooltip: 'العودة إلى مساحتي',
-            onPressed: widget.onBack,
-            icon: Icon(Icons.arrow_forward_rounded, color: c.petrol)),
-          Expanded(child: Column(
+              key: const Key('bookings_back_to_space'),
+              tooltip: 'العودة إلى مساحتي',
+              onPressed: widget.onBack,
+              icon: Icon(Icons.arrow_forward_rounded, color: c.petrol)),
+          Expanded(
+              child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('إدارة الحجوزات', style: TextStyle(
-                fontSize: 19, fontWeight: FontWeight.w900, color: c.text)),
+              Text('إدارة الحجوزات',
+                  style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                      color: c.text)),
               Text('التجهيز وديون اليوم في كشف واحد',
-                style: TextStyle(fontSize: 11, color: c.muted)),
+                  style: TextStyle(fontSize: 11, color: c.muted)),
             ],
           )),
-          const MaqwatiPeekingMascot(
-            key: Key('bookings_header_mascot'),
-            animate: false,
-            size: 56,
-          ),
+          Icon(Icons.inventory_2_outlined, color: c.petrol, size: 29),
         ]),
         const SizedBox(height: 12),
-        AppSurface(child: Column(children: [
+        AppSurface(
+            child: Column(children: [
           Row(children: [
-            Expanded(child: OutlinedButton.icon(
+            Expanded(
+                child: OutlinedButton.icon(
               key: const Key('bookings_choose_date'),
               onPressed: _selectDate,
               icon: const Icon(Icons.calendar_month_outlined),
               label: Text(_date(day)),
             )),
             const SizedBox(width: 8),
-            Expanded(child: FilledButton.icon(
+            Expanded(
+                child: FilledButton.icon(
               key: const Key('bookings_add'),
               onPressed: widget.onAddBooking,
               icon: const Icon(Icons.add_rounded),
@@ -781,27 +810,35 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
           ]),
         ])),
         const SizedBox(height: 12),
-        AppSurface(child: Column(
+        AppSurface(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('كشف العمال', style: TextStyle(
-              color: c.petrol, fontSize: 16,
-              fontWeight: FontWeight.w900)),
+            Text('كشف العمال',
+                style: TextStyle(
+                    color: c.petrol,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900)),
             const SizedBox(height: 4),
-            Text('خط عربي كبير، وبيانات التجهيز فقط: الاسم، الصنف، العدد والوقت.',
-              style: TextStyle(color: c.muted, fontSize: 11)),
+            Text(
+                'خط عربي كبير، وبيانات التجهيز فقط: الاسم، الصنف، العدد والوقت.',
+                style: TextStyle(color: c.muted, fontSize: 11)),
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: FilledButton.icon(
+              Expanded(
+                  child: FilledButton.icon(
                 key: const Key('workers_share_pdf'),
-                onPressed: _exporting ? null : () => _workersReport(share: true),
+                onPressed:
+                    _exporting ? null : () => _workersReport(share: true),
                 icon: const Icon(Icons.share_outlined),
                 label: const Text('مشاركة مع العمال'),
               )),
               const SizedBox(width: 8),
-              Expanded(child: OutlinedButton.icon(
+              Expanded(
+                  child: OutlinedButton.icon(
                 key: const Key('workers_print_pdf'),
-                onPressed: _exporting ? null : () => _workersReport(share: false),
+                onPressed:
+                    _exporting ? null : () => _workersReport(share: false),
                 icon: const Icon(Icons.print_outlined),
                 label: const Text('طباعة الكشف'),
               )),
@@ -813,70 +850,88 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
         const SizedBox(height: 12),
         _reminderControls(c),
         const SizedBox(height: 12),
-        AppSurface(child: Column(
+        AppSurface(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('ديون اليوم', style: TextStyle(
-              color: c.petrol, fontSize: 16, fontWeight: FontWeight.w900)),
+            Text('ديون اليوم',
+                style: TextStyle(
+                    color: c.petrol,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900)),
             const SizedBox(height: 5),
-            Text('الديون التي وافق العميل على تسجيلها في هذا اليوم فقط؛ '
+            Text(
+                'الديون التي وافق العميل على تسجيلها في هذا اليوم فقط؛ '
                 'الحجوزات ليست ديوناً قبل الاعتماد.',
-              style: TextStyle(color: c.muted, fontSize: 11)),
+                style: TextStyle(color: c.muted, fontSize: 11)),
             const SizedBox(height: 9),
             for (final currency in CurrencyCode.values) ...[
               Row(children: [
                 Text(FinanceDisplay.currencyCode(currency),
-                  style: TextStyle(color: c.text,
-                      fontWeight: FontWeight.w800)),
+                    style:
+                        TextStyle(color: c.text, fontWeight: FontWeight.w800)),
                 const Spacer(),
-                Text(FinanceDisplay.amount(
-                  debts.approved[currency] ?? Decimal.zero),
-                  style: TextStyle(color: c.petrol, fontSize: 15,
-                    fontWeight: FontWeight.w900)),
+                Text(
+                    FinanceDisplay.amount(
+                        debts.approved[currency] ?? Decimal.zero),
+                    style: TextStyle(
+                        color: c.petrol,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900)),
               ]),
               const SizedBox(height: 3),
-              Text('طلبات معلقة: ${FinanceDisplay.amount(
-                debts.pending[currency] ?? Decimal.zero)}',
-                style: TextStyle(color: c.pendingText, fontSize: 10)),
+              Text(
+                  'طلبات معلقة: ${FinanceDisplay.amount(debts.pending[currency] ?? Decimal.zero)}',
+                  style: TextStyle(color: c.pendingText, fontSize: 10)),
               Divider(color: c.cardBorder, height: 13),
             ],
-            Text('المبالغ المعلقة والمرفوضة لا تُضاف إلى المديونية '
-                 'المعتمدة، ولا تُجمع العملات المختلفة.',
+            Text(
+                'المبالغ المعلقة والمرفوضة لا تُضاف إلى المديونية '
+                'المعتمدة، ولا تُجمع العملات المختلفة.',
                 style: TextStyle(color: c.muted, fontSize: 10)),
           ],
         )),
         const SizedBox(height: 12),
-        AppSurface(child: Column(
+        AppSurface(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Expanded(child: Text('حجوزات الفترة',
-                style: TextStyle(color: c.text,
-                  fontSize: 15, fontWeight: FontWeight.w900))),
+              Expanded(
+                  child: Text('حجوزات الفترة',
+                      style: TextStyle(
+                          color: c.text,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900))),
             ]),
             Wrap(spacing: 5, runSpacing: 0, children: [
               TextButton.icon(
                 key: const Key('bookings_select_all'),
-                onPressed: summary.orders.isEmpty ? null : () => setState(() {
-                  _selectedIds
-                    ..clear()
-                    ..addAll(summary.orders.map((order) => order.id));
-                }),
+                onPressed: summary.orders.isEmpty
+                    ? null
+                    : () => setState(() {
+                          _selectedIds
+                            ..clear()
+                            ..addAll(summary.orders.map((order) => order.id));
+                        }),
                 icon: const Icon(Icons.select_all_rounded, size: 17),
                 label: const Text('تحديد الكل'),
               ),
               TextButton(
                 key: const Key('bookings_select_all_eligible'),
-                onPressed: qualified.isEmpty ? null : () => setState(() {
-                  _selectedIds
-                    ..clear()
-                    ..addAll(qualified);
-                }),
+                onPressed: qualified.isEmpty
+                    ? null
+                    : () => setState(() {
+                          _selectedIds
+                            ..clear()
+                            ..addAll(qualified);
+                        }),
                 child: const Text('تحديد المؤهل'),
               ),
               TextButton(
                 key: const Key('bookings_clear_selection'),
-                onPressed: _selectedIds.isEmpty ? null
+                onPressed: _selectedIds.isEmpty
+                    ? null
                     : () => setState(() => _selectedIds.clear()),
                 child: const Text('إلغاء التحديد'),
               ),
@@ -886,25 +941,28 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Text('لا توجد حجوزات لهذا التاريخ.',
-                  style: TextStyle(color: c.muted)),
+                    style: TextStyle(color: c.muted)),
               ),
-            for (final order in summary.orders)
-              _bookingCard(c, order),
+            for (final order in summary.orders) _bookingCard(c, order),
             const SizedBox(height: 10),
-            SizedBox(width: double.infinity,
+            SizedBox(
+              width: double.infinity,
               child: FilledButton.icon(
                 key: const Key('bookings_batch_debt'),
                 onPressed: _selectedIds.isEmpty
-                    ? null : () => _reviewDebtConversion(summary.orders),
+                    ? null
+                    : () => _reviewDebtConversion(summary.orders),
                 icon: const Icon(Icons.fact_check_outlined),
-                label: Text('مراجعة طلب تحويل ${_selectedIds.length} حجز إلى ديون'),
+                label: Text(
+                    'مراجعة طلب تحويل ${_selectedIds.length} حجز إلى ديون'),
               ),
             ),
             const SizedBox(height: 8),
-            Text('اختيار الكل أو حجوزات أشخاص محددين لا ينشئ ديناً. '
+            Text(
+                'اختيار الكل أو حجوزات أشخاص محددين لا ينشئ ديناً. '
                 'يصدر التاجر طلب الدين فقط بعد فحص الأهلية، '
                 'ولا يعتمد إلا بعد موافقة كل عميل.',
-              style: TextStyle(color: c.muted, fontSize: 10)),
+                style: TextStyle(color: c.muted, fontSize: 10)),
           ],
         )),
       ],

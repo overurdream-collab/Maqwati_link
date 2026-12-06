@@ -114,7 +114,7 @@ const api=createServer(async(req,res)=>{
       const budget=financeLimiter.check(account.id,'write');
       if(!budget.allowed) return respond(res,429,{error:'Too many financial requests'},
         {'retry-after':String(budget.retryAfterSeconds)});
-      const body=await readBody(req,65536);
+      const body=await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : 65536);
       const result=await financeWrite({
         url:req.url,authorization:req.headers.authorization,account,body,
         idempotencyKey:req.headers['idempotency-key']
