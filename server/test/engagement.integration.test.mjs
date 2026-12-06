@@ -220,13 +220,21 @@ test(
       const hidden = await admin.engagement.reportData(survey.id);
       assert.equal(hidden.suppressed, true);
       assert.equal(hidden.participants, null);
+      const optionalOmitted = { ...answer };
+      delete optionalOmitted[q[4].id];
       for (const user of users.slice(1, 5)) {
         const own = { token: randomBytes(32).toString('base64url') };
         Object.assign(
           own,
-          await engage.grant(user, survey.id, { ...own, answers: answer }),
+          await engage.grant(user, survey.id, {
+            ...own,
+            answers: optionalOmitted,
+          }),
         );
-        await engage.respond(user, survey.id, { ...own, answers: answer });
+        await engage.respond(user, survey.id, {
+          ...own,
+          answers: optionalOmitted,
+        });
       }
       const report = await admin.engagement.reportData(survey.id);
       assert.equal(report.suppressed, false);
@@ -234,6 +242,9 @@ test(
       assert.equal(report.respondents, undefined);
       assert.equal(report.questions[0].options[0].count, 5);
       assert.equal(report.questions[2].average, 5);
+      assert.equal(report.questions[4].suppressed, true);
+      assert.equal(report.questions[4].answered, null);
+      assert.deepEqual(report.questions[4].texts, []);
       await assert.rejects(
         () =>
           admin.engagement.reportData(
@@ -249,6 +260,8 @@ test(
       ))
         csv += chunk;
       assert.match(csv, /'=HYPERLINK/);
+      assert.ok(!csv.includes('نص طويل آمن'));
+      assert.ok(csv.includes('حجبت نتائج السؤال لصغر العينة'));
       for (const user of users) assert.ok(!csv.includes(user.id));
       await engage.respond(users[0], survey.id, {
         ...cap,

@@ -2382,6 +2382,18 @@ async function surveyReport(id, filters = {}) {
     );
     for (const q of data.questions) {
       const box = el('section', 'question-card');
+      if (q.suppressed) {
+        box.append(
+          el('h3', '', q.label),
+          el(
+            'p',
+            'info-strip',
+            'حجبت نتائج هذا السؤال لأن عدد الإجابات أقل من حد الخصوصية.',
+          ),
+        );
+        nodes.push(box);
+        continue;
+      }
       box.append(
         el('h3', '', q.label),
         el('p', 'muted', 'إجابات: ' + q.answered),

@@ -904,6 +904,20 @@ export class EngagementService {
           [...values, q.id],
         )
       ).rows[0].count;
+      if (survey.anonymous && answered < settings.privacy_min_responses) {
+        output.push({
+          id: q.id,
+          label: q.label,
+          type: q.type,
+          suppressed: true,
+          answered: null,
+          average: null,
+          options: [],
+          texts: [],
+          text_total: 0,
+        });
+        continue;
+      }
       const texts = textType
         ? (
             await db.query(
@@ -1022,6 +1036,12 @@ export class EngagementService {
           .join(',') + '\r\n';
       } else
         for (const q of report.questions) {
+          if (q.suppressed) {
+            yield ['خصوصية', q.label, 'حجبت نتائج السؤال لصغر العينة', '']
+              .map(csvCell)
+              .join(',') + '\r\n';
+            continue;
+          }
           for (const row of q.options)
             yield ['نتائج', q.label, row.label, row.count]
               .map(csvCell)
