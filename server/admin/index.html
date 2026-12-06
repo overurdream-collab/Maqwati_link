@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#7939ea" />
+    <title>مقوتي لينك — لوحة الإدارة</title>
+    <link rel="stylesheet" href="/admin/style.css" />
+    <script src="/admin/app.js" defer></script>
+  </head>
+  <body>
+    <section id="login" class="login-screen" hidden>
+      <div class="login-intro">
+        <span class="brand-symbol">م</span
+        ><span class="eyebrow">MAQWATI LINK · CONTROL CENTER</span>
+        <h1>كل التفاصيل.<br /><em>في مكان واحد.</em></h1>
+        <p>
+          مساحة إدارة مقوتي لينك.<br />تابع أعمال المنصة، ونظّم خدمات التجار
+          بثقة.
+        </p>
+        <div class="intro-lines">
+          <span>إدارة موحّدة</span><span>قرارات موثّقة</span
+          ><span>رؤية أوضح</span>
+        </div>
+      </div>
+      <form id="login-form" class="login-card">
+        <span class="eyebrow">مرحبًا بعودتك</span>
+        <h2>الدخول إلى لوحة الإدارة</h2>
+        <p class="muted">استخدم حساب الإدارة المخصص لك.</p>
+        <label
+          >اسم المستخدم<input
+            name="username"
+            autocomplete="username"
+            dir="ltr"
+            required
+            maxlength="64"
+        /></label>
+        <label
+          >كلمة المرور<input
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            dir="ltr"
+            required
+            maxlength="128"
+        /></label>
+        <p id="login-error" class="error" role="alert"></p>
+        <button class="primary" type="submit">
+          تسجيل الدخول <span>←</span>
+        </button>
+        <small>هذه المساحة مخصصة للمسؤولين المخولين فقط.</small>
+      </form>
+    </section>
+
+    <div id="workspace" class="workspace" hidden>
+      <aside id="sidebar" class="sidebar">
+        <button
+          id="sidebar-close"
+          class="icon-button mobile-only sidebar-close"
+          aria-label="إغلاق القائمة"
+        >
+          ×
+        </button>
+        <a class="brand" href="#overview"
+          ><span class="brand-symbol">م</span
+          ><span>مقوتي لينك<small>لوحة الإدارة</small></span></a
+        >
+        <span class="nav-label">مساحة العمل</span>
+        <nav id="navigation" aria-label="أقسام لوحة الإدارة"></nav>
+        <div class="sidebar-bottom">
+          <span class="connection-dot"></span
+          ><span id="environment-label">مساحة إدارة خاصة</span
+          ><small>الحقوق المالية محفوظة دائمًا</small>
+        </div>
+      </aside>
+      <div class="main-wrap">
+        <header class="topbar">
+          <button
+            id="menu-toggle"
+            aria-controls="sidebar"
+            class="icon-button mobile-only"
+            aria-label="فتح القائمة"
+            aria-expanded="false"
+          >
+            ☰
+          </button>
+          <div class="breadcrumb">
+            مساحة العمل <span>/</span>
+            <strong id="breadcrumb">نظرة عامة</strong>
+          </div>
+          <div class="topbar-actions">
+            <span id="today" class="date-label"></span
+            ><button
+              id="refresh"
+              class="icon-button"
+              aria-label="تحديث البيانات"
+            >
+              ↻
+            </button>
+            <span class="divider"></span>
+            <div class="admin-avatar">A</div>
+            <div class="admin-name">
+              <strong id="admin-name"></strong><small>إدارة المنصة</small>
+            </div>
+            <button id="logout" class="quiet-button">خروج</button>
+          </div>
+        </header>
+        <main id="main-content" tabindex="-1">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow" id="page-eyebrow">لوحة المتابعة</span>
+              <h1 id="page-title">نظرة عامة</h1>
+              <p id="page-description"></p>
+            </div>
+            <div id="page-actions"></div>
+          </div>
+          <div id="page-error" class="error-banner" role="alert" hidden></div>
+          <section id="content" aria-live="polite"></section>
+          <footer>
+            <span>مقوتي لينك · لوحة الإدارة</span><span id="last-update"></span>
+          </footer>
+        </main>
+      </div>
+    </div>
+    <dialog id="modal">
+      <form id="modal-form">
+        <div class="modal-heading">
+          <h2 id="modal-title"></h2>
+          <button
+            type="button"
+            id="modal-close"
+            class="icon-button"
+            aria-label="إغلاق"
+          >
+            ×
+          </button>
+        </div>
+        <div id="modal-body"></div>
+        <p id="modal-error" class="error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="submit" id="modal-submit" class="primary">
+            حفظ التغييرات</button
+          ><button type="button" id="modal-cancel" class="secondary">
+            إلغاء
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

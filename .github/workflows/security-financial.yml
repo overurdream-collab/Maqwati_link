@@ -50,7 +50,7 @@ jobs:
       - name: Install isolated scanner
         run: python -m pip install semgrep==1.188.0
       - name: Community security rules (no source upload or metrics)
-        run: semgrep scan --config p/security-audit --config p/javascript --metrics=off --disable-version-check --error server/src
+        run: semgrep scan --config p/security-audit --config p/javascript --metrics=off --disable-version-check --error server/src server/admin/app.js
 
   dart-dependencies:
     runs-on: ubuntu-latest

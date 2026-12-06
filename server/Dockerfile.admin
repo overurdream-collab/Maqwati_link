@@ -1,0 +1,11 @@
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY server/src ./src
+COPY server/admin ./admin
+COPY assets/fonts/Cairo-Variable.ttf /assets/fonts/Cairo-Variable.ttf
+USER node
+EXPOSE 3010
+CMD ["node", "src/admin_server.mjs"]

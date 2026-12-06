@@ -661,7 +661,9 @@ class Fin08HttpClaimsGateway
           response.statusCode == 401
               ? 'انتهت جلسة الدخول. أعد تسجيل الدخول.'
               : response.statusCode == 403
-                  ? 'ليس لديك صلاحية تنفيذ هذا الإجراء.'
+                  ? decoded['error'] == 'service_unavailable'
+                      ? 'هذه الخدمة غير متاحة حاليًا. راجع حالة الخدمة أو الباقة.'
+                      : 'ليس لديك صلاحية تنفيذ هذا الإجراء.'
                   : response.statusCode == 409
                       ? 'يوجد تعارض في الطلب أو سبق اتخاذ قرار مختلف.'
                       : response.statusCode >= 500

@@ -1,0 +1,354 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { Pool } from 'pg';
+import { chromium } from 'playwright';
+import { hashAdminPassword } from '../../server/src/admin/auth.mjs';
+import { isolatedMigrations } from '../../server/scripts/isolated-migrations.mjs';
+import { fixtures } from './fixtures.mjs';
+
+const root = new URL('../../', import.meta.url);
+const output = new URL('../../.audit/admin-browser/', import.meta.url);
+mkdirSync(output, { recursive: true });
+const container = 'maqwati-admin-browser-' + randomUUID().slice(0, 8);
+const databasePassword = randomBytes(24).toString('base64url');
+const password = randomBytes(24).toString('base64url');
+function docker(...args) {
+  const result = spawnSync('docker', args, { encoding: 'utf8' });
+  if (result.status !== 0)
+    throw new Error('Disposable Docker operation failed: ' + result.stderr);
+  return result.stdout;
+}
+let started = false,
+  server,
+  browser,
+  finance,
+  identity;
+try {
+  docker(
+    'run',
+    '-d',
+    '--name',
+    container,
+    '-e',
+    `POSTGRES_PASSWORD=${databasePassword}`,
+    '-p',
+    '127.0.0.1::5432',
+    'postgres:16-alpine',
+  );
+  started = true;
+  let ready = false;
+  for (let index = 0; index < 60; index++) {
+    if (
+      spawnSync(
+        'docker',
+        ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
+        { stdio: 'ignore' },
+      ).status === 0
+    ) {
+      ready = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  if (!ready) throw new Error('Disposable PostgreSQL did not start');
+  const port = docker('port', container, '5432/tcp').trim().split(':').at(-1);
+  if (!/^\d+$/.test(port)) throw new Error('Invalid Docker port');
+  const url = (name) =>
+    `postgres://postgres:${databasePassword}@127.0.0.1:${port}/${name}`;
+  for (const name of ['finance', 'identity']) {
+    docker('exec', container, 'createdb', '-U', 'postgres', name);
+    const pool = new Pool({ connectionString: url(name) });
+    for (const migration of isolatedMigrations[name])
+      await pool.query(
+        readFileSync(new URL('server/sql/' + migration, root), 'utf8'),
+      );
+    if (name === 'finance') finance = pool;
+    else identity = pool;
+  }
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.ADMIN_BROWSER_EXECUTABLE
+      ? { executablePath: process.env.ADMIN_BROWSER_EXECUTABLE }
+      : {}),
+  });
+  const videoPage = await browser.newPage();
+  const videoBase64 = await videoPage.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 270;
+    const context = canvas.getContext('2d');
+    const stream = canvas.captureStream(10),
+      recorder = new MediaRecorder(stream, {
+        mimeType: 'video/webm;codecs=vp8',
+      }),
+      chunks = [];
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    const done = new Promise((resolve) => {
+      recorder.onstop = resolve;
+    });
+    recorder.start();
+    let frame = 0;
+    const timer = setInterval(() => {
+      context.fillStyle = frame++ % 2 ? '#7939ea' : '#328bf5';
+      context.fillRect(0, 0, 480, 270);
+      context.fillStyle = 'white';
+      context.font = '28px sans-serif';
+      context.fillText('Maqwati Studio', 125, 140);
+    }, 80);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    recorder.stop();
+    await done;
+    clearInterval(timer);
+    stream.getTracks().forEach((track) => track.stop());
+    return btoa(
+      String.fromCharCode(
+        ...new Uint8Array(
+          await new Blob(chunks, { type: 'video/webm' }).arrayBuffer(),
+        ),
+      ),
+    );
+  });
+  await videoPage.close();
+  const fixture = await fixtures(finance, identity, videoBase64);
+  const baseline = JSON.stringify((await fixture.admin.overview()).currencies);
+  const socket = createServer();
+  await new Promise((resolve) => socket.listen(0, '127.0.0.1', resolve));
+  const appPort = socket.address().port;
+  await new Promise((resolve) => socket.close(resolve));
+  const origin = `http://127.0.0.1:${appPort}`;
+  server = spawn(process.execPath, ['server/src/admin_server.mjs'], {
+    cwd: root,
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      ADMIN_FINANCE_DATABASE_URL: url('finance'),
+      ADMIN_IDENTITY_DATABASE_URL: url('identity'),
+      ADMIN_ENV_LABEL: 'بيئة اختبار · بيانات اصطناعية',
+      ADMIN_ORIGIN: origin,
+      ADMIN_PORT: String(appPort),
+      ADMIN_USERNAME: 'smoke-operator',
+      ADMIN_PASSWORD_HASH: hashAdminPassword(password),
+    },
+  });
+  for (let index = 0; index < 80; index++) {
+    if (server.exitCode !== null) throw new Error('Admin server did not start');
+    try {
+      if ((await fetch(origin + '/admin/')).ok) break;
+    } catch {
+      /* wait for the private test server */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    locale: 'ar',
+  });
+  const page = await context.newPage(),
+    errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(origin + '/admin/');
+  await page.locator('#login-form').waitFor({ state: 'visible' });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: fileURLToPath(new URL('login.png', output)),
+    fullPage: true,
+  });
+  await page.locator('#login-form [name=username]').fill('smoke-operator');
+  await page.locator('#login-form [name=password]').fill(password);
+  await page.locator('#login-form button').click();
+  async function loaded(title) {
+    await page.waitForFunction(
+      (title) =>
+        document.querySelector('#page-title').textContent === title &&
+        document.querySelector('#content').getAttribute('aria-busy') ===
+          'false',
+      title,
+    );
+    assert.equal(
+      await page.locator('#page-error').isVisible(),
+      false,
+      'UI must show real service data',
+    );
+  }
+  async function navigate(id, title) {
+    await page.locator(`#navigation a[href="#${id}"]`).click();
+    await loaded(title);
+  }
+  async function confirm(reason) {
+    await page.locator('#modal').waitFor({ state: 'visible' });
+    await page.locator('#modal [name=reason]').fill(reason);
+    await page.locator('#modal-submit').click();
+    await page.locator('#modal').waitFor({ state: 'hidden' });
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#content').getAttribute('aria-busy') ===
+        'false',
+    );
+  }
+  await loaded('نظرة عامة');
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(await page.locator('.stat-card').count(), 4);
+  await page.screenshot({
+    path: fileURLToPath(new URL('dashboard-desktop.png', output)),
+    fullPage: true,
+  });
+  await navigate('plans', 'الباقات');
+  await page.locator('#page-actions button').click();
+  await page.locator('#modal [name=name]').fill('باقة فحص المتصفح');
+  await page.locator('#modal [name=price]').fill('2450.0001');
+  await confirm('إنشاء باقة اختبار من المتصفح');
+  assert.ok(
+    (await fixture.admin.plans()).items.some(
+      (item) => item.name === 'باقة فحص المتصفح' && item.price === '2450.0001',
+    ),
+  );
+  await page.screenshot({
+    path: fileURLToPath(new URL('plans.png', output)),
+    fullPage: true,
+  });
+  await navigate('merchants', 'التجار');
+  await page
+    .locator('tbody tr')
+    .first()
+    .getByRole('button', { name: 'تفعيل باقة', exact: true })
+    .click();
+  await confirm('تفعيل باقة اختبار من المتصفح');
+  await navigate('subscriptions', 'الاشتراكات');
+  assert.ok(await page.locator('tbody tr').count());
+  await navigate('services', 'التحكم بالخدمات');
+  await page
+    .locator('.service-card')
+    .filter({ hasText: 'الحجوزات' })
+    .getByRole('button', { name: 'إيقاف الخدمة', exact: true })
+    .click();
+  await confirm('اختبار الإيقاف التجاري من المتصفح');
+  assert.equal(
+    (await fixture.store.bookings.settings(fixture.merchants[0])).enabled,
+    false,
+  );
+  await page.screenshot({
+    path: fileURLToPath(new URL('services.png', output)),
+    fullPage: true,
+  });
+  await page
+    .locator('.service-card')
+    .filter({ hasText: 'الحجوزات' })
+    .getByRole('button', { name: 'تفعيل الخدمة', exact: true })
+    .click();
+  await confirm('إعادة تفعيل الخدمة بعد الاختبار');
+  assert.equal(
+    (await fixture.store.bookings.settings(fixture.merchants[0])).enabled,
+    true,
+  );
+  await navigate('studio', 'استوديو التجار');
+  const photo = page
+    .locator('.media-card')
+    .filter({ hasText: 'صورة متجر السدر' });
+  await photo
+    .getByRole('button', { name: 'إخفاء الوسيط', exact: true })
+    .click();
+  await confirm('اختبار مراجعة صورة التاجر');
+  assert.equal(
+    (
+      await fixture.store.storefront.publicDetail(
+        fixture.customers[0],
+        fixture.merchants[0].id,
+      )
+    ).media.some((item) => item.id === 'photo-one'),
+    false,
+  );
+  await page
+    .locator('video')
+    .first()
+    .evaluate(async (video) => {
+      video.muted = true;
+      await video.play();
+    });
+  await page.waitForFunction(
+    () => document.querySelector('video').readyState >= 2,
+  );
+  await page.screenshot({
+    path: fileURLToPath(new URL('studio.png', output)),
+    fullPage: true,
+  });
+  for (const [id, title] of [
+    ['customers', 'العملاء'],
+    ['stores', 'المتاجر'],
+    ['bookings', 'الحجوزات'],
+    ['movements', 'السجل المالي'],
+    ['audit', 'سجل التدقيق'],
+  ])
+    await navigate(id, title);
+  assert.equal(
+    JSON.stringify((await fixture.admin.overview()).currencies),
+    baseline,
+    'Admin controls must not change ledger balances',
+  );
+  await navigate('overview', 'نظرة عامة');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+    'Mobile content must fit the viewport',
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#sidebar').getBoundingClientRect().left >=
+      innerWidth - 1,
+  );
+  await page.locator('#toast').waitFor({ state: 'hidden' });
+  await page.screenshot({
+    path: fileURLToPath(new URL('dashboard-mobile.png', output)),
+    fullPage: true,
+  });
+  await page.locator('#menu-toggle').click();
+  assert.equal(
+    await page.locator('#menu-toggle').getAttribute('aria-expanded'),
+    'true',
+  );
+  await page.locator('#sidebar-close').click();
+  assert.equal(
+    await page.locator('#menu-toggle').getAttribute('aria-expanded'),
+    'false',
+  );
+  await page.locator('#logout').click();
+  await page.locator('#login-form').waitFor({ state: 'visible' });
+  assert.equal(
+    (await context.request.get(origin + '/admin/api/overview')).status(),
+    401,
+  );
+  assert.deepEqual(errors, []);
+  const summary = {
+    sections: 11,
+    login_logout: true,
+    plan_price_exact: true,
+    assignment: true,
+    service_pause_enforced: true,
+    media_moderation_enforced: true,
+    video_playback: true,
+    ledger_unchanged: true,
+    mobile_layout: true,
+    javascript_errors: 0,
+  };
+  writeFileSync(
+    new URL('results.json', output),
+    JSON.stringify(summary, null, 2),
+  );
+  console.log(
+    'PASS: administrative browser acceptance, real PostgreSQL, pricing, subscriptions, services, studio, mobile and ledger isolation',
+  );
+} finally {
+  if (browser) await browser.close();
+  if (server && server.exitCode === null) {
+    server.kill('SIGTERM');
+    await new Promise((resolve) => server.once('exit', resolve));
+  }
+  await Promise.all([finance?.end(), identity?.end()]);
+  if (started) docker('rm', '-fv', container);
+}

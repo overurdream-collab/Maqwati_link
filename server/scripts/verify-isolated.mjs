@@ -15,16 +15,8 @@ function run(command, args, options = {}) {
   return result.stdout;
 }
 const docker = (...args) => run('docker', args);
-const files = {
-  finance: ['001_fin08.sql', '002_fin13_unified_ledger.sql', '003_fin15_amendments.sql',
-    '004_fin16_credit_limits.sql', '005_fin17_payment_allocations.sql',
-    '006_fin19_approved_movement_integrity.sql', '007_fin20_relationship_binding.sql',
-    '011_bookings.sql', '012_storefront.sql'],
-  // OTP HTTP tests use the identity test URL; co-location is test-only.
-  identity: ['008_p0_identity_accounts.sql', '009_p0_identity_sessions.sql',
-    '010_p0_identity_session_devices.sql', '009_fin25_gateway_isolated.sql', '010_fin25_otp_isolated.sql'],
-  gateway: ['009_fin25_gateway_isolated.sql', '010_fin25_otp_isolated.sql'],
-};
+import { isolatedMigrations as files } from './isolated-migrations.mjs';
+
 let started = false;
 try {
   docker('run', '-d', '--name', container, '-e', `POSTGRES_PASSWORD=${password}`,
@@ -32,7 +24,7 @@ try {
   started = true;
   let ready = false;
   for (let attempt = 0; attempt < 60; attempt++) {
-    if (spawnSync('docker', ['exec', container, 'pg_isready', '-U', 'postgres'], { stdio: 'ignore' }).status === 0) {
+    if (spawnSync('docker', ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'], { stdio: 'ignore' }).status === 0) {
       ready = true; break;
     }
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -67,5 +59,5 @@ try {
   if (totals('finance') !== totals('restored')) throw new Error('Restored ledger totals differ');
   console.log('PASS: isolated integration, direct-SQL integrity, gateway replay and finance backup/restore');
 } finally {
-  if (started) docker('rm', '-f', container);
+  if (started) docker('rm', '-fv', container);
 }

@@ -1,0 +1,38 @@
+name: Admin panel browser acceptance
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: qa/admin
+      - run: npx playwright install --with-deps chromium
+        working-directory: qa/admin
+      - name: Real isolated admin browser journey
+        run: npm test
+        working-directory: qa/admin
+      - name: Audit verification tool dependencies
+        run: npm audit --audit-level=moderate
+        working-directory: qa/admin
+      - name: Verify standalone admin image
+        run: docker build -f server/Dockerfile.admin -t maqwati-admin-ci:check .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: admin-panel-verification
+          path: .audit/admin-browser/
+          retention-days: 7

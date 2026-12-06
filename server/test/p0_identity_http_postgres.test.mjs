@@ -196,7 +196,8 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
     const untouchedHealth=await fetch(origin+'/healthz');
     assert.equal(untouchedHealth.status,200,'Rate limit must not disable health endpoint');
     const result=await pool.query(
-      'SELECT role, finance_provisioned_at IS NOT NULL AS done FROM identity_accounts ORDER BY role');
+      'SELECT role, finance_provisioned_at IS NOT NULL AS done FROM identity_accounts WHERE subject=ANY($1::uuid[]) ORDER BY role',
+      [[m.payload.account.id,c.payload.account.id]]);
     assert.equal(result.rowCount,2);
     assert.ok(result.rows.every(row=>row.done===true));
     assert.deepEqual(result.rows.map(row=>row.role),['customer','merchant']);

@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { requireCommercialService } from './commercial_policy.mjs';
+import { createHash, randomUUID } from 'node:crypto';
 import { ApiError, assertText, page } from './validation.mjs';
 
 const invalid = (message) => new ApiError(422, 'invalid_input', message);
@@ -204,7 +205,15 @@ export class StorefrontService {
   }
 
   async save(actor, body) {
+    await requireCommercialService(this.store.pool, actor.id, 'storefront');
     const value = normalizeStorefront(body);
+    const previous = await this.store.pool.query('SELECT banner_base64,media,ads FROM merchant_storefronts WHERE merchant_id=$1', [actor.id]);
+    const old = previous.rows[0];
+    if (value.bannerBase64 !== (old?.banner_base64 ?? null) ||
+        JSON.stringify(value.media) !== JSON.stringify(old?.media ?? []) ||
+        JSON.stringify(value.ads) !== JSON.stringify(old?.ads ?? [])) {
+      await requireCommercialService(this.store.pool, actor.id, 'media_upload');
+    }
     const { rows } = await this.store.pool.query(`
       INSERT INTO merchant_storefronts
         (merchant_id,store_name,governorate,market,location_url,is_open,
@@ -235,10 +244,18 @@ export class StorefrontService {
     const { rows } = await this.store.pool.query(`
       SELECT s.merchant_id, s.store_name, s.governorate, s.market, s.is_open,
              s.updated_at, mp.verified_display_name,
-             COALESCE(bs.enabled, false) AS accepts_bookings
+             (COALESCE(bs.enabled, false)
+               AND EXISTS(SELECT 1 FROM commercial_service_flags WHERE id='bookings' AND enabled)
+               AND (sub.merchant_id IS NULL OR sub.plan_snapshot->'services' ? 'bookings')) AS accepts_bookings
       FROM merchant_storefronts s
       JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
       LEFT JOIN merchant_booking_settings bs ON bs.merchant_id=s.merchant_id
+      LEFT JOIN admin_store_moderation am ON am.merchant_id=s.merchant_id
+      LEFT JOIN merchant_subscriptions sub ON sub.merchant_id=s.merchant_id
+      WHERE COALESCE(am.hidden,false)=false
+        AND EXISTS(SELECT 1 FROM commercial_service_flags WHERE id='storefront' AND enabled)
+        AND (sub.merchant_id IS NULL OR (sub.status='active' AND sub.ends_at>now()
+          AND sub.plan_snapshot->'services' ? 'storefront'))
       ORDER BY s.is_open DESC, s.updated_at DESC, s.merchant_id ASC
       LIMIT $1`,
       [n],
@@ -248,20 +265,33 @@ export class StorefrontService {
 
   async publicDetail(actor, merchantId) {
     const id = assertText(merchantId, 'merchant_id', 200);
+    await requireCommercialService(this.store.pool, id, 'storefront');
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
              s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_storefronts s
       JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
-      WHERE s.merchant_id=$1`,
+      WHERE s.merchant_id=$1 AND NOT EXISTS(SELECT 1 FROM admin_store_moderation
+        WHERE merchant_id=s.merchant_id AND hidden)`,
       [id],
     );
     if (!rows.length) throw notFound('Published storefront not found');
-    return storefrontJson(rows[0], rows[0].verified_display_name);
+    return this._visible(rows[0], rows[0].verified_display_name);
+  }
+
+  async _visible(row, name) {
+    const data = storefrontJson(row, name);
+    const result = await this.store.pool.query('SELECT item_key FROM admin_media_moderation WHERE merchant_id=$1 AND hidden', [row.merchant_id]);
+    const hidden = new Set(result.rows.map(item => item.item_key));
+    if (hidden.has('banner')) data.banner = null;
+    data.media = data.media.filter(item => !hidden.has('media:' + item.id));
+    data.ads = data.ads.filter(ad => !ad.image_base64 || !hidden.has('ad:' + createHash('sha256').update(ad.image_base64).digest('hex')));
+    return data;
   }
 
   async customer(actor, merchantId) {
+    await requireCommercialService(this.store.pool, merchantId, 'storefront');
     const relationship = await this.store.pool.query(`
       SELECT 1 FROM merchant_relationships
       WHERE merchant_id=$1 AND customer_id=$2 AND status='approved'
@@ -281,6 +311,6 @@ export class StorefrontService {
       [merchantId],
     );
     if (!rows.length) throw notFound('Merchant profile not found');
-    return storefrontJson(rows[0], rows[0].verified_display_name);
+    return this._visible(rows[0], rows[0].verified_display_name);
   }
 }
