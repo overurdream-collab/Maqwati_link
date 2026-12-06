@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ApiError, assertText } from './validation.mjs';
+import { ApiError, assertText, page } from './validation.mjs';
 
 const invalid = (message) => new ApiError(422, 'invalid_input', message);
 const notFound = (message = 'Not found') => new ApiError(404, 'not_found', message);
@@ -164,6 +164,18 @@ function storefrontJson(row, fallbackName) {
   };
 }
 
+function summaryJson(row) {
+  return {
+    merchant_id: row.merchant_id,
+    store_name: row.store_name || row.verified_display_name || '',
+    governorate: row.governorate || '',
+    market: row.market || '',
+    is_open: row.is_open === true,
+    accepts_bookings: row.accepts_bookings === true,
+    updated_at: row.updated_at ?? null,
+  };
+}
+
 export class StorefrontService {
   constructor(store) {
     this.store = store;
@@ -216,6 +228,37 @@ export class StorefrontService {
     );
     const profile = await this._profile(actor.id);
     return storefrontJson(rows[0], profile?.verified_display_name);
+  }
+
+  async listPublic(actor, { limit } = {}) {
+    const n = page(limit);
+    const { rows } = await this.store.pool.query(`
+      SELECT s.merchant_id, s.store_name, s.governorate, s.market, s.is_open,
+             s.updated_at, mp.verified_display_name,
+             COALESCE(bs.enabled, false) AS accepts_bookings
+      FROM merchant_storefronts s
+      JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
+      LEFT JOIN merchant_booking_settings bs ON bs.merchant_id=s.merchant_id
+      ORDER BY s.is_open DESC, s.updated_at DESC, s.merchant_id ASC
+      LIMIT $1`,
+      [n],
+    );
+    return { items: rows.map(summaryJson), next_cursor: null };
+  }
+
+  async publicDetail(actor, merchantId) {
+    const id = assertText(merchantId, 'merchant_id', 200);
+    const { rows } = await this.store.pool.query(`
+      SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
+             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             mp.merchant_id, mp.verified_display_name
+      FROM merchant_storefronts s
+      JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
+      WHERE s.merchant_id=$1`,
+      [id],
+    );
+    if (!rows.length) throw notFound('Published storefront not found');
+    return storefrontJson(rows[0], rows[0].verified_display_name);
   }
 
   async customer(actor, merchantId) {

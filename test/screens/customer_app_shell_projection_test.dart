@@ -60,6 +60,11 @@ class _FakeBookingGateway implements BookingGateway {
       BookingPage(records, null);
 
   @override
+  Future<List<StorefrontSummary>> customerPublicStores(
+          {int limit = 50}) async =>
+      const [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
@@ -82,6 +87,24 @@ class _FakeStorefrontGateway implements BookingGateway {
   @override
   Future<StorefrontRecord> customerMerchantStorefront(
           String merchantId) async =>
+      record;
+
+  @override
+  Future<List<StorefrontSummary>> customerPublicStores(
+          {int limit = 50}) async =>
+      [
+        StorefrontSummary(
+          merchantId: record.merchantId,
+          storeName: record.storeName,
+          governorate: record.governorate,
+          market: record.market,
+          isOpen: record.isOpen,
+          acceptsBookings: true,
+        ),
+      ];
+
+  @override
+  Future<StorefrontRecord> customerPublicStorefront(String merchantId) async =>
       record;
 
   @override
@@ -383,6 +406,100 @@ void main() {
         find.byKey(const Key('customer_store_media_media-1')), findsOneWidget);
     expect(find.text('إعلان الخادم'), findsOneWidget);
     expect(find.byKey(const Key('customer_store_open_map')), findsOneWidget);
+  });
+
+  testWidgets('customer discover loads published stores from the server',
+      (tester) async {
+    final gateway = _FakeStorefrontGateway(StorefrontRecord(
+      merchantId: 'm1',
+      storeName: 'متجر الدليل',
+      governorate: 'صنعاء',
+      market: 'سوق معين',
+      locationUrl: '',
+      isOpen: true,
+      ads: const [],
+      media: const [],
+    ));
+    final state = AppState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: CustomerAppShell(
+        isDark: false,
+        onToggleTheme: () {},
+        customerId: 'customer-1',
+        verifiedSession: true,
+        state: state,
+        bookingGateway: gateway,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('customer_nav_4')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('public_store_m1')), findsOneWidget);
+    expect(find.text('متجر الدليل'), findsOneWidget);
+  });
+
+  testWidgets('public store details loads published storefront from server',
+      (tester) async {
+    const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    final gateway = _FakeStorefrontGateway(StorefrontRecord(
+      merchantId: 'm1',
+      storeName: 'متجر من الخادم',
+      governorate: 'عدن',
+      market: 'المنصورة',
+      locationUrl: 'https://maps.example.com/public-store',
+      isOpen: true,
+      banner: const StorefrontBanner(mime: 'image/png', base64: png),
+      ads: const [StorefrontAd(title: 'إعلان المتجر', body: 'عرض منشور')],
+      media: const [
+        StorefrontMedia(
+          id: 'public-media-1',
+          kind: 'image',
+          mime: 'image/png',
+          caption: 'صورة المتجر',
+          dataBase64: png,
+        ),
+      ],
+    ));
+    final state = AppState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: CustomerPublicStoreDetailsScreen(
+        state: state,
+        customerId: 'customer-1',
+        bookingGateway: gateway,
+        store: const CustomerPublicStore(
+          merchantId: 'm1',
+          name: 'متجر قديم',
+          governorate: 'صنعاء',
+          market: 'سوق قديم',
+          isOpen: false,
+          acceptsBookings: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('متجر من الخادم'), findsWidgets);
+    expect(find.text('متجر قديم'), findsNothing);
+    expect(
+        find.byKey(const Key('customer_public_store_banner')), findsOneWidget);
+    final book = tester
+        .widget<FilledButton>(find.byKey(const Key('customer_store_book')));
+    expect(book.onPressed, isNotNull);
+
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('customer_store_media_public-media-1')),
+        findsOneWidget);
+    expect(find.text('إعلان المتجر'), findsOneWidget);
+    expect(find.byKey(const Key('customer_public_store_open_map')),
+        findsOneWidget);
   });
 
   testWidgets('merchant store shows banner, auto-debt, ads and location',

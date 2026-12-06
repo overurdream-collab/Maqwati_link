@@ -24,7 +24,9 @@ const store={
   storefront:{
     merchant:async(actor)=>({merchant_id:actor.id,store_name:'store',ads:[],media:[]}),
     save:async(actor,body)=>({merchant_id:actor.id,store_name:body.store_name||'',is_open:body.is_open===true,ads:body.ads||[],media:body.media||[]}),
-    customer:async(actor,merchantId)=>({merchant_id:merchantId,store_name:'store',customer:actor.id,ads:[],media:[]})
+    customer:async(actor,merchantId)=>({merchant_id:merchantId,store_name:'store',customer:actor.id,ads:[],media:[]}),
+    listPublic:async(actor,opts)=>({items:[{merchant_id:'merchant-A',store_name:'store',is_open:true,accepts_bookings:true}],next_cursor:null}),
+    publicDetail:async(actor,merchantId)=>({merchant_id:merchantId,store_name:'store',ads:[],media:[]})
   },
   bookings:{
     settings:async(actor)=>({merchant_id:actor.id,enabled:false}),
@@ -230,5 +232,27 @@ test('storefront reads/writes are role-scoped and never expose another merchant'
     const write = await request(base, '/v1/merchant/storefront',
       post({ store_name: 'spoofed' }));
     assert.equal(write.status, 403);
+  });
+});
+
+test('public store directory is customer-only and returns summaries', async () => {
+  await withApi(customer, async base => {
+    const list = await request(base, '/v1/customer/stores?limit=10');
+    assert.equal(list.status, 200);
+    const payload = await list.json();
+    assert.equal(payload.items[0].merchant_id, 'merchant-A');
+    assert.equal(payload.items[0].accepts_bookings, true);
+
+    const detail = await request(base, '/v1/customer/stores/merchant-A');
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).merchant_id, 'merchant-A');
+
+    const invalidLimit = await request(base, '/v1/customer/stores?limit=0');
+    assert.equal(invalidLimit.status, 422);
+  });
+  await withApi(merchant, async base => {
+    assert.equal((await request(base, '/v1/customer/stores')).status, 403);
+    assert.equal(
+      (await request(base, '/v1/customer/stores/merchant-A')).status, 403);
   });
 });

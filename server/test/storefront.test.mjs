@@ -90,3 +90,57 @@ test('storefront keeps the merchant id when no storefront row exists yet', async
   assert.ok(queries.some((sql) => sql.includes('mp.merchant_id')));
 });
 
+
+test('public storefront directory lists published stores with booking availability', async () => {
+  const calls = [];
+  const pool = {
+    query: async (sql, params) => {
+      calls.push({ sql, params });
+      return {
+        rows: [{
+          merchant_id: 'm1', store_name: '', governorate: 'صنعاء',
+          market: 'سوق معين', is_open: true, accepts_bookings: true,
+          updated_at: '2026-12-04T19:40:43.842Z', verified_display_name: 'متجر السدر',
+        }],
+      };
+    },
+  };
+  const service = new StorefrontService({ pool });
+  const result = await service.listPublic({ id: 'c1' }, { limit: 10 });
+  assert.equal(result.items[0].store_name, 'متجر السدر');
+  assert.equal(result.items[0].accepts_bookings, true);
+  assert.equal(result.next_cursor, null);
+  assert.deepEqual(calls[0].params, [10]);
+  assert.ok(calls[0].sql.includes('merchant_storefronts'));
+});
+
+test('public storefront detail returns published storefront without a relationship', async () => {
+  const pool = {
+    query: async (sql, params) => {
+      assert.ok(sql.includes('FROM merchant_storefronts s'));
+      assert.deepEqual(params, ['m1']);
+      return {
+        rows: [{
+          merchant_id: 'm1', verified_display_name: 'متجر السدر',
+          store_name: 'متجر مخصص', governorate: 'عدن', market: 'المنصورة',
+          location_url: 'https://maps.example.com/store', is_open: true,
+          banner_mime: null, banner_base64: null, ads: [], media: [],
+          updated_at: null,
+        }],
+      };
+    },
+  };
+  const service = new StorefrontService({ pool });
+  const detail = await service.publicDetail({ id: 'c1' }, 'm1');
+  assert.equal(detail.merchant_id, 'm1');
+  assert.equal(detail.store_name, 'متجر مخصص');
+  assert.equal(detail.location_url, 'https://maps.example.com/store');
+});
+
+test('public storefront detail hides unpublished stores', async () => {
+  const pool = { query: async () => ({ rows: [] }) };
+  const service = new StorefrontService({ pool });
+  await assert.rejects(service.publicDetail({ id: 'c1' }, 'm1'), {
+    status: 404,
+  });
+});

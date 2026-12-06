@@ -1,5 +1,5 @@
--- Public storefront data is published by the merchant and shown only to
--- customers with an approved relationship. It never affects financial state.
+-- Public storefront data is published by the merchant. Discovery exposes only
+-- storefront fields; financial and booking consent remain relationship-scoped.
 CREATE TABLE IF NOT EXISTS merchant_storefronts (
   merchant_id text PRIMARY KEY REFERENCES merchant_profiles(merchant_id) ON DELETE CASCADE,
   store_name text NOT NULL DEFAULT '' CHECK (length(store_name) <= 160),

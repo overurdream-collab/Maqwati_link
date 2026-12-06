@@ -12,6 +12,8 @@ const routeRole = [
   { pattern: /^\/v1\/merchant\/storefront$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/bookings$/, roles: ['merchant'] },
   { pattern: /^\/v1\/customer\/relationships$/, roles: ['customer'] },
+  { pattern: /^\/v1\/customer\/stores$/, roles: ['customer'] },
+  { pattern: /^\/v1\/customer\/stores\/[\w-]+$/, roles: ['customer'] },
   { pattern: /^\/v1\/customer\/merchants\/[\w-]+\/booking-settings$/, roles: ['customer'] },
   { pattern: /^\/v1\/customer\/merchants\/[\w-]+\/storefront$/, roles: ['customer'] },
   { pattern: /^\/v1\/customer\/bookings$/, roles: ['customer'] },
@@ -62,7 +64,9 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
       if(!type.toLowerCase().includes('application/json')) throw new IdentityError(502,'Invalid financial response');
       // Bound memory and output; never log or cache private financial records.
       const length=Number(result.headers.get('content-length'));
-      const responseLimit=path.pathname.endsWith('/storefront') ? 28_000_000 : 512_000;
+      const storefrontResponse=path.pathname.endsWith('/storefront') ||
+        /^\/v1\/customer\/stores\/[\w-]+$/.test(path.pathname);
+      const responseLimit=storefrontResponse ? 28_000_000 : 512_000;
       if(Number.isFinite(length) && length>responseLimit) throw new IdentityError(502,'Response too large');
       const reader=result.body?.getReader();
       if(!reader) throw new IdentityError(502,'Invalid financial response');
