@@ -1,5 +1,8 @@
+import { EngagementService } from '../engagement.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { ApiError } from '../validation.mjs';
+import { StaffService } from '../staff.mjs';
+import { planSettings, SubscriptionService } from '../subscriptions.mjs';
 import { COMMERCIAL_SERVICES } from '../commercial_policy.mjs';
 
 const bad = (message) => new ApiError(400, 'invalid_admin_input', message);
@@ -83,8 +86,60 @@ export class AdminService {
   constructor({ finance, identity }) {
     this.finance = finance;
     this.identity = identity;
+    this.engagement = new EngagementService({
+      pool: finance,
+      tx: (callback) => tx(finance, callback),
+    });
+    this.staff = new StaffService({
+      pool: finance,
+      tx: (callback) => tx(finance, callback),
+    });
+    this.billing = new SubscriptionService({
+      pool: finance,
+      tx: (callback) => tx(finance, callback),
+    });
   }
 
+  async syncCommercialProfiles(actor, body) {
+    text(body.reason, 3, 500);
+    return tx(this.finance, async (db) => {
+      const cutoff = new Date();
+      let cursor = '',
+        count = 0;
+      for (;;) {
+        const rows = (
+          await this.identity.query(
+            'SELECT subject::text,role,display_name,phone,created_at FROM identity_accounts WHERE finance_provisioned_at IS NOT NULL AND subject::text>$1 AND created_at<=$2 ORDER BY subject::text LIMIT 500',
+            [cursor, cutoff],
+          )
+        ).rows;
+        for (const row of rows)
+          await db.query(
+            'INSERT INTO subscription_account_profiles(subject,account_type,account_name,phone,registered_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(subject,account_type) DO UPDATE SET account_name=EXCLUDED.account_name,phone=COALESCE(subscription_account_profiles.phone,EXCLUDED.phone)',
+            [
+              row.subject,
+              row.role,
+              row.display_name,
+              row.phone,
+              row.created_at,
+            ],
+          );
+        count += rows.length;
+        if (rows.length < 500) break;
+        cursor = rows.at(-1).subject;
+      }
+      await audit(
+        db,
+        actor,
+        'commercial.profiles.synced',
+        'profiles',
+        null,
+        { count },
+        body.reason,
+      );
+      return { count };
+    });
+  }
   async overview() {
     const [finance, identities, currencies, activity] = await Promise.all([
       this.finance.query(`SELECT
@@ -155,7 +210,7 @@ export class AdminService {
     } else if (kind === 'movements') {
       result = await this.finance.query(
         `SELECT f.id,f.merchant_id,f.customer_id,f.currency,f.amount::text,f.type,f.posted_at,
-        mp.verified_display_name,count(*) OVER()::int AS total
+        mp.verified_display_name,f.executed_by,(SELECT sm.name FROM staff_memberships sm WHERE sm.merchant_id=f.merchant_id AND sm.employee_id=f.executed_by AND sm.accepted_at<=f.posted_at ORDER BY sm.accepted_at DESC LIMIT 1) AS executor_name,count(*) OVER()::int AS total
         FROM financial_movements f JOIN merchant_profiles mp ON mp.merchant_id=f.merchant_id
         WHERE mp.verified_display_name ILIKE $1 OR f.merchant_id ILIKE $1
         ORDER BY f.posted_at DESC,f.id LIMIT $2 OFFSET $3`,
@@ -176,11 +231,17 @@ export class AdminService {
       );
     } else if (kind === 'subscriptions') {
       result = await this.finance.query(
-        `SELECT sub.merchant_id,sub.plan_id,sub.plan_snapshot,sub.status,
-        sub.starts_at,sub.ends_at,sub.version,mp.verified_display_name,count(*) OVER()::int AS total
-        FROM merchant_subscriptions sub JOIN merchant_profiles mp ON mp.merchant_id=sub.merchant_id
-        WHERE mp.verified_display_name ILIKE $1 OR sub.merchant_id ILIKE $1
-        ORDER BY sub.updated_at DESC,sub.merchant_id LIMIT $2 OFFSET $3`,
+        `WITH subscriptions AS (
+        SELECT s.subject AS merchant_id,s.account_type,s.plan_snapshot,s.status,s.starts_at,s.ends_at,
+          CASE WHEN s.account_type='merchant' THEN COALESCE(m.version,s.version) ELSE s.version END AS version,
+          COALESCE(mp.verified_display_name,p.account_name,s.subject) AS verified_display_name
+        FROM account_subscriptions s LEFT JOIN merchant_subscriptions m ON m.merchant_id=s.subject AND s.account_type='merchant'
+        LEFT JOIN merchant_profiles mp ON mp.merchant_id=s.subject AND s.account_type='merchant'
+        LEFT JOIN subscription_account_profiles p ON p.subject=s.subject AND p.account_type=s.account_type
+        UNION ALL SELECT m.merchant_id,'merchant',m.plan_snapshot,m.status,m.starts_at,m.ends_at,m.version,mp.verified_display_name
+        FROM merchant_subscriptions m JOIN merchant_profiles mp ON mp.merchant_id=m.merchant_id
+        WHERE NOT EXISTS(SELECT 1 FROM account_subscriptions s WHERE s.subject=m.merchant_id AND s.account_type='merchant')
+      ) SELECT *,count(*) OVER()::int AS total FROM subscriptions WHERE verified_display_name ILIKE $1 OR merchant_id ILIKE $1 ORDER BY ends_at DESC,merchant_id LIMIT $2 OFFSET $3`,
         [search, limit, offset],
       );
     } else if (kind === 'audit') {
@@ -245,6 +306,7 @@ export class AdminService {
       body.services.some((s) => !COMMERCIAL_SERVICES.includes(s))
     )
       throw bad('تحقق من السعر والعملة ومدة الباقة والخدمات.');
+    const settings = planSettings(body);
     const enabled = boolean(body.enabled);
     return tx(this.finance, async (db) => {
       const before = id
@@ -277,6 +339,18 @@ export class AdminService {
           values,
         )
       ).rows[0];
+      await db.query(
+        'UPDATE commercial_plans SET account_type=$2,tier=$3,features=$4::jsonb,limits=$5::jsonb,staff_permissions=$6::jsonb WHERE id=$1',
+        [
+          planId,
+          settings.account_type,
+          settings.tier,
+          JSON.stringify(settings.features),
+          JSON.stringify(settings.limits),
+          JSON.stringify(settings.staff_permissions),
+        ],
+      );
+      Object.assign(after, settings);
       await audit(
         db,
         actor,
@@ -337,6 +411,8 @@ export class AdminService {
     });
   }
   async subscriptionStatus(actor, merchantId, body) {
+    if (body.account_type === 'customer')
+      return this.customerSubscriptionStatus(actor, merchantId, body);
     if (!['active', 'paused', 'cancelled'].includes(body.status))
       throw bad('حالة اشتراك غير صالحة.');
     return tx(this.finance, async (db) => {
@@ -356,11 +432,47 @@ export class AdminService {
           [merchantId, body.status],
         )
       ).rows[0];
+      await db.query(
+        "UPDATE account_subscriptions SET status=$2,version=version+1 WHERE subject=$1 AND account_type='merchant'",
+        [merchantId, body.status],
+      );
       await audit(
         db,
         actor,
         'subscription.status',
         merchantId,
+        before,
+        after,
+        body.reason,
+      );
+      return after;
+    });
+  }
+  async customerSubscriptionStatus(actor, subject, body) {
+    if (!['active', 'paused', 'cancelled'].includes(body.status))
+      throw bad('حالة غير صالحة.');
+    return tx(this.finance, async (db) => {
+      const before = (
+        await db.query(
+          "SELECT *,ends_at>now() AS current FROM account_subscriptions WHERE subject=$1 AND account_type='customer' FOR UPDATE",
+          [subject],
+        )
+      ).rows[0];
+      if (!before) throw absent();
+      if (before.version !== version(body.version)) throw conflict();
+      if (body.status === 'active' && !before.current)
+        throw bad('انتهت المدة. يلزم طلب تجديد معتمد.');
+      const after = (
+        await db.query(
+          "UPDATE account_subscriptions SET status=$2,version=version+1 WHERE subject=$1 AND account_type='customer' RETURNING *",
+          [subject, body.status],
+        )
+      ).rows[0];
+      await audit(
+        db,
+        actor,
+        'subscription.status',
+        subject,
         before,
         after,
         body.reason,

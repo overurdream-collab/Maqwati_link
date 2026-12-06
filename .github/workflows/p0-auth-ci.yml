@@ -219,6 +219,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f server/sql/008_p0_identity_accounts.sql
           psql -X -v ON_ERROR_STOP=1 -f server/sql/009_p0_identity_sessions.sql
           psql -X -v ON_ERROR_STOP=1 -f server/sql/010_p0_identity_session_devices.sql
+          psql -X -v ON_ERROR_STOP=1 -f server/sql/016_identity_commercial_profile.sql
       - name: Test phone constraint, duplicate protection, transaction rollback
         run: psql -X -v ON_ERROR_STOP=1 -f server/test/p0_identity_schema_checks.sql
       - uses: actions/setup-node@v4

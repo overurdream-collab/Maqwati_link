@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { reserveUsage } from './subscription_limits.mjs';
 import { requireCommercialService } from './commercial_policy.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { ApiError, assertText, page } from './validation.mjs';
@@ -182,8 +184,8 @@ export class StorefrontService {
     this.store = store;
   }
 
-  async _profile(merchantId) {
-    const { rows } = await this.store.pool.query(
+  async _profile(merchantId,db=this.store.pool) {
+    const { rows } = await db.query(
       'SELECT verified_display_name FROM merchant_profiles WHERE merchant_id=$1',
       [merchantId],
     );
@@ -204,17 +206,23 @@ export class StorefrontService {
     return storefrontJson(rows[0], rows[0].verified_display_name);
   }
 
-  async save(actor, body) {
-    await requireCommercialService(this.store.pool, actor.id, 'storefront');
+  async save(actor,body) {return this.store.tx(db=>this._save(actor,body,db));}
+  async _save(actor, body, db) {
+    await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`storefront:${actor.id}`]);
+    await requireCommercialService(db, actor.id, 'storefront');
     const value = normalizeStorefront(body);
-    const previous = await this.store.pool.query('SELECT banner_base64,media,ads FROM merchant_storefronts WHERE merchant_id=$1', [actor.id]);
+    const previous = await db.query('SELECT * FROM merchant_storefronts WHERE merchant_id=$1', [actor.id]);
     const old = previous.rows[0];
+    this.store.staff?.assertStoreMutation(old,value);
     if (value.bannerBase64 !== (old?.banner_base64 ?? null) ||
-        JSON.stringify(value.media) !== JSON.stringify(old?.media ?? []) ||
-        JSON.stringify(value.ads) !== JSON.stringify(old?.ads ?? [])) {
-      await requireCommercialService(this.store.pool, actor.id, 'media_upload');
+        !isDeepStrictEqual(value.media,old?.media??[]) ||
+        !isDeepStrictEqual(value.ads,old?.ads??[])) {
+      await requireCommercialService(db, actor.id, 'media_upload');
     }
-    const { rows } = await this.store.pool.query(`
+    const oldImages=new Set([...(old?.media??[]).filter(m=>m.kind==='image').map(m=>m.data_base64),...(old?.ads??[]).map(a=>a.image_base64).filter(Boolean)]);
+    const images=new Set([...value.media.filter(m=>m.kind==='image').map(m=>m.data_base64),...value.ads.map(a=>a.image_base64).filter(Boolean)]);
+    await reserveUsage(db,actor,'daily_images',[...images].filter(i=>!oldImages.has(i)).length);
+    const { rows } = await db.query(`
       INSERT INTO merchant_storefronts
         (merchant_id,store_name,governorate,market,location_url,is_open,
          banner_mime,banner_base64,ads,media,updated_at)
@@ -235,7 +243,8 @@ export class StorefrontService {
         value.locationUrl, value.isOpen, value.bannerMime, value.bannerBase64,
         JSON.stringify(value.ads), JSON.stringify(value.media)],
     );
-    const profile = await this._profile(actor.id);
+    if(this.store.audit)await this.store.audit(db,actor.id,'storefront',actor.id,'content.updated',{store_name:value.storeName,media_count:value.media.length,offers_count:value.ads.length});
+    const profile = await this._profile(actor.id,db);
     return storefrontJson(rows[0], profile?.verified_display_name);
   }
 
@@ -246,16 +255,19 @@ export class StorefrontService {
              s.updated_at, mp.verified_display_name,
              (COALESCE(bs.enabled, false)
                AND EXISTS(SELECT 1 FROM commercial_service_flags WHERE id='bookings' AND enabled)
-               AND (sub.merchant_id IS NULL OR sub.plan_snapshot->'services' ? 'bookings')) AS accepts_bookings
+               AND (sub.merchant_id IS NULL OR COALESCE(scheduled.plan_snapshot,sub.plan_snapshot)->'services' ? 'bookings')) AS accepts_bookings
       FROM merchant_storefronts s
       JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
       LEFT JOIN merchant_booking_settings bs ON bs.merchant_id=s.merchant_id
       LEFT JOIN admin_store_moderation am ON am.merchant_id=s.merchant_id
       LEFT JOIN merchant_subscriptions sub ON sub.merchant_id=s.merchant_id
+      LEFT JOIN LATERAL (SELECT p.plan_snapshot FROM effective_subscription_periods p WHERE p.subject=s.merchant_id AND p.account_type='merchant' AND p.starts_at<=now() AND p.ends_at>now() ORDER BY p.starts_at DESC,p.created_at DESC LIMIT 1) scheduled ON true
       WHERE COALESCE(am.hidden,false)=false
+        AND (sub.merchant_id IS NOT NULL OR NOT EXISTS(SELECT 1 FROM subscription_policy sp WHERE sp.require_subscription AND (sp.enforcement_since IS NULL OR EXISTS(SELECT 1 FROM subscription_account_profiles ap WHERE ap.subject=s.merchant_id AND ap.account_type='merchant' AND ap.registered_at>=sp.enforcement_since))))
         AND EXISTS(SELECT 1 FROM commercial_service_flags WHERE id='storefront' AND enabled)
         AND (sub.merchant_id IS NULL OR (sub.status='active' AND sub.ends_at>now()
-          AND sub.plan_snapshot->'services' ? 'storefront'))
+          AND COALESCE(scheduled.plan_snapshot,sub.plan_snapshot)->'services' ? 'storefront'
+          AND COALESCE((COALESCE(scheduled.plan_snapshot,sub.plan_snapshot)->'features'->>'store_visibility')::boolean,true)))
       ORDER BY s.is_open DESC, s.updated_at DESC, s.merchant_id ASC
       LIMIT $1`,
       [n],
@@ -277,6 +289,7 @@ export class StorefrontService {
       [id],
     );
     if (!rows.length) throw notFound('Published storefront not found');
+    await this.store.tx(db=>reserveUsage(db,{id:actor.id,role:'customer'},'browsed_stores',1,{token:id}));
     return this._visible(rows[0], rows[0].verified_display_name);
   }
 

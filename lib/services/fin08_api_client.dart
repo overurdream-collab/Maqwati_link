@@ -138,7 +138,9 @@ class Fin08MerchantClaim {
       this.description,
       this.type = MovementType.debt,
       this.relationshipId,
-      this.relationshipStatus});
+      this.relationshipStatus,
+      this.executedBy,
+      this.executorName});
   final String id;
   final String contactId;
   final Decimal amount;
@@ -149,6 +151,7 @@ class Fin08MerchantClaim {
   final MovementType type;
   final String? relationshipId;
   final String? relationshipStatus;
+  final String? executedBy, executorName;
 
   factory Fin08MerchantClaim.fromJson(Map<String, dynamic> json) =>
       Fin08MerchantClaim(
@@ -162,6 +165,8 @@ class Fin08MerchantClaim {
         type: _movementType(json['type']),
         relationshipId: json['relationship_id'] as String?,
         relationshipStatus: json['relationship_status'] as String?,
+        executedBy: json['executed_by'] as String?,
+        executorName: json['executor_name'] as String?,
       );
 }
 
@@ -597,7 +602,11 @@ class Fin08HttpClaimsGateway
       required this.client,
       required this.accessToken,
       this.onUnauthorized,
+      this.workspaceId,
       this.timeout = const Duration(seconds: 20)}) {
+    if (workspaceId != null &&
+        !RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(workspaceId!))
+      throw ArgumentError('Invalid workspace identifier');
     final secure = baseUri.scheme == 'https';
     final loopback = baseUri.scheme == 'http' &&
         (baseUri.host == '127.0.0.1' ||
@@ -612,6 +621,7 @@ class Fin08HttpClaimsGateway
     }
   }
 
+  final String? workspaceId;
   final Uri baseUri;
   final http.Client client;
   final Future<String> Function() accessToken;
@@ -629,7 +639,8 @@ class Fin08HttpClaimsGateway
     final uri = baseUri.resolve(path).replace(queryParameters: query);
     final headers = <String, String>{
       'authorization': 'Bearer $token',
-      'accept': 'application/json'
+      'accept': 'application/json',
+      if (workspaceId != null) 'x-merchant-workspace': workspaceId!
     };
     if (body != null) headers['content-type'] = 'application/json';
     if (idempotencyKey != null) headers['Idempotency-Key'] = idempotencyKey;
@@ -661,9 +672,13 @@ class Fin08HttpClaimsGateway
           response.statusCode == 401
               ? 'انتهت جلسة الدخول. أعد تسجيل الدخول.'
               : response.statusCode == 403
-                  ? decoded['error'] == 'service_unavailable'
-                      ? 'هذه الخدمة غير متاحة حاليًا. راجع حالة الخدمة أو الباقة.'
-                      : 'ليس لديك صلاحية تنفيذ هذا الإجراء.'
+                  ? decoded['error'] == 'subscription_limit'
+                      ? 'بلغت الحد المسموح في باقتك. يمكنك طلب الترقية.'
+                      : decoded['error'] == 'subscription_expired'
+                          ? 'انتهى الاشتراك أو أوقف. تبقى السجلات السابقة والقرارات العالقة متاحة.'
+                          : decoded['error'] == 'service_unavailable'
+                              ? 'هذه الخدمة غير متاحة حاليًا. راجع حالة الخدمة أو الباقة.'
+                              : 'ليس لديك صلاحية تنفيذ هذا الإجراء.'
                   : response.statusCode == 409
                       ? 'يوجد تعارض في الطلب أو سبق اتخاذ قرار مختلف.'
                       : response.statusCode >= 500
@@ -711,6 +726,67 @@ class Fin08HttpClaimsGateway
     }
     return _request(method, path,
         query: query, body: body, idempotencyKey: idempotencyKey);
+  }
+
+  Future<Map<String, dynamic>> staffReport(
+          {bool own = false, String? from, String? to}) =>
+      _request('GET', 'v1/merchant/reports/${own ? 'staff-self' : 'ledger'}',
+          query: {if (from != null) 'from': from, if (to != null) 'to': to});
+  Fin08HttpClaimsGateway forWorkspace(String merchantId) =>
+      Fin08HttpClaimsGateway(
+          baseUri: baseUri,
+          client: client,
+          accessToken: accessToken,
+          onUnauthorized: onUnauthorized,
+          timeout: timeout,
+          workspaceId: merchantId);
+  Future<Map<String, dynamic>> sendStaff(String method, String route,
+      {Object? body}) {
+    if (!['GET', 'POST'].contains(method) ||
+        !RegExp(r'^(mine|[a-fA-F0-9-]{36}/accept|members|members/[a-fA-F0-9-]{36}|roles|roles/[a-fA-F0-9-]{36}|activity)$')
+            .hasMatch(route)) throw ArgumentError('Invalid staff route');
+    final path = route == 'mine' || route.endsWith('/accept')
+        ? 'v1/staff/$route'
+        : route == 'members'
+            ? 'v1/merchant/staff'
+            : route.startsWith('members/')
+                ? 'v1/merchant/staff/${route.substring(8)}'
+                : 'v1/merchant/staff/$route';
+    return _request(method, path, body: body);
+  }
+
+  Future<Map<String, dynamic>> editStaffContact(String id, String name) {
+    if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(id))
+      throw ArgumentError('Invalid contact');
+    return _request('POST', 'v1/merchant/contacts/$id', body: {'name': name});
+  }
+
+  Future<Map<String, dynamic>> sendSubscription(String method, String route,
+      {Object? body, String? idempotencyKey}) {
+    if (!['GET', 'POST'].contains(method) ||
+        !RegExp(r'^(catalog|mine|trial|notifications|notifications/[a-fA-F0-9-]{36}/read|requests|requests/[a-fA-F0-9-]{36}/(proof|cancel))$')
+            .hasMatch(route)) throw ArgumentError('Invalid subscription route');
+    return _request(method, 'v1/subscriptions/$route',
+        body: body, idempotencyKey: idempotencyKey);
+  }
+
+  Future<Map<String, dynamic>> sendEngagement(String method, String route,
+      {Object? body, int? offset}) {
+    final get = RegExp(
+        r'^(settings|surveys|surveys/[a-fA-F0-9-]{36}|tickets|tickets/[a-fA-F0-9-]{36}|attachments/[a-fA-F0-9-]{36}|notifications)$');
+    final post = RegExp(
+        r'^(tickets|tickets/[a-fA-F0-9-]{36}/reply|surveys/[a-fA-F0-9-]{36}/(draft|grant|respond|response-access)|notifications/[a-fA-F0-9-]{36}/read)$');
+    if (!(method == 'GET'
+            ? get.hasMatch(route)
+            : method == 'POST' && post.hasMatch(route)) ||
+        (offset != null &&
+            (offset < 0 ||
+                offset > 100000 ||
+                !['surveys', 'tickets'].contains(route)))) {
+      throw ArgumentError('Invalid engagement route');
+    }
+    return _request(method, 'v1/engagement/$route',
+        body: body, query: offset == null ? null : {'offset': '$offset'});
   }
 
   Fin08Page<T> _parsePage<T>(

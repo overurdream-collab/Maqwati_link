@@ -29,6 +29,48 @@ const paths = {
   audit: 'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',
 };
 const sections = {
+  surveys: [
+    'الاستبيانات والآراء',
+    'قياس الرضا',
+    'أسئلة بإصدارات ثابتة وجمهور محدد ونتائج تحترم الخصوصية.',
+    'audit',
+  ],
+  feedback: [
+    'الاقتراحات والشكاوى',
+    'خدمة المستخدمين',
+    'متابعة المشاركات والردود والملاحظات الداخلية.',
+    'people',
+  ],
+  engagement_settings: [
+    'إعدادات المشاركة',
+    'الخصوصية والاستهداف',
+    'تفعيل القسم والمرفقات والتنبيهات وفهرس الجمهور.',
+    'settings',
+  ],
+  staff: [
+    'إدارة الموظفين',
+    'العضويات والأدوار',
+    'متابعة الموظفين وقوالب الصلاحيات دون مشاركة بيانات دخول المالك.',
+    'people',
+  ],
+  requests: [
+    'طلبات الاشتراك',
+    'مراجعة الإيداعات',
+    'لا تفعيل قبل التحقق الفعلي من وصول الإيداع.',
+    'finance',
+  ],
+  billing_settings: [
+    'إعدادات الاشتراكات',
+    'الحسابات والسياسات',
+    'حسابات الاستلام وسياسة التجديد والترقية.',
+    'settings',
+  ],
+  deposits: [
+    'الإيداعات',
+    'التحقق المالي',
+    'إيداعات متحقق منها واستخدامها في الطلبات.',
+    'finance',
+  ],
   overview: [
     'نظرة عامة',
     'لوحة المتابعة',
@@ -596,11 +638,7 @@ async function accounts(role) {
         date(row.created_at),
         actions(
           ...(role === 'merchant'
-            ? [
-                button('تفعيل باقة', () =>
-                  assignDialog(row.subject, row.display_name),
-                ),
-              ]
+            ? [button('طلبات الاشتراك', () => navigate('requests'))]
             : []),
           button(
             'إنهاء الجلسات',
@@ -620,45 +658,7 @@ async function accounts(role) {
   );
   return root;
 }
-async function assignDialog(merchantId, name) {
-  try {
-    const plans = (await api('plans')).items.filter((p) => p.enabled);
-    if (!plans.length) {
-      toast('أنشئ باقة مفعلة أولًا من قسم الباقات.');
-      navigate('plans');
-      return;
-    }
-    dialog(
-      'تفعيل باقة — ' + (name || merchantId),
-      [
-        el(
-          'p',
-          'modal-note',
-          'التفعيل إداري ولا يسجل دفعة مالية. تُحفظ نسخة إعدادات الباقة، وتبدأ مدتها من وقت التأكيد.',
-        ),
-        field('الباقة', 'plan_id', plans[0].id, {
-          tag: 'select',
-          items: plans.map((p) => [
-            p.id,
-            `${p.name} · ${money(p.price)} ${p.currency} · ${count(p.duration_days)} يوم`,
-          ]),
-        }),
-        field('سبب التفعيل أو التجديد', 'reason', '', {
-          tag: 'textarea',
-          max: 500,
-        }),
-      ],
-      (form) =>
-        api(`subscriptions/${encodeURIComponent(merchantId)}/assign`, {
-          plan_id: form.get('plan_id'),
-          reason: form.get('reason'),
-        }),
-      'تفعيل الباقة',
-    );
-  } catch (failure) {
-    toast(failure.message);
-  }
-}
+
 async function stores() {
   const data = await api('stores?' + query());
   const root = el('div');
@@ -784,7 +784,7 @@ async function genericList(kind) {
   const headers =
     kind === 'bookings'
       ? ['العميل والمتجر', 'الصنف', 'العدد', 'الموعد', 'الحالة']
-      : ['التاجر', 'نوع القيد', 'المبلغ', 'العملة', 'التاريخ'];
+      : ['التاجر', 'نوع القيد', 'المبلغ', 'العملة', 'التاريخ', 'منفذ العملية'];
   root.append(
     table(headers, data.items, (row) =>
       kind === 'bookings'
@@ -811,6 +811,7 @@ async function genericList(kind) {
             money(row.amount),
             row.currency,
             date(row.posted_at),
+            row.executor_name || row.executed_by || 'سجل سابق غير منسوب',
           ],
     ),
     pagination(data),
@@ -831,7 +832,7 @@ async function plans() {
     root.append(
       empty(
         'ابدأ بإنشاء أول باقة',
-        'حدد السعر والمدة والخدمات، ثم فعّلها للتجار من قسم التجار.',
+        'حدد السعر والمدة والحدود، ثم راجع طلبات الاشتراك والإيداع قبل التفعيل.',
       ),
     );
   const cards = el('div', 'cards-grid');
@@ -840,6 +841,7 @@ async function plans() {
       head = el('div', 'panel-head');
     head.append(
       el('h2', '', item.name),
+      tag(item.account_type === 'customer' ? 'عميل' : 'تاجر'),
       tag(
         item.enabled ? 'مفعلة' : 'غير مفعلة',
         item.enabled ? 'green' : 'gray',
@@ -858,7 +860,9 @@ async function plans() {
       el('p', 'muted', `مدة الباقة ${count(item.duration_days)} يوم`),
       features,
       actions(
-        button('تعديل الباقة', () => planDialog(item)),
+        ...(permitted('catalog.write')
+          ? [button('تعديل الباقة', () => planDialog(item))]
+          : []),
         tag(`نسخة ${count(item.version)}`, 'gray'),
       ),
     );
@@ -870,7 +874,22 @@ async function plans() {
 function planDialog(plan) {
   const fields = el('div', 'form-grid');
   fields.append(
-    field('السعر', 'price', plan?.price || '0', { dir: 'ltr', max: 21 }),
+    field('نوع الحساب', 'account_type', plan?.account_type || 'merchant', {
+      tag: 'select',
+      items: [
+        ['merchant', 'تاجر'],
+        ['customer', 'عميل'],
+      ],
+    }),
+    field('الفئة', 'tier', plan?.tier || 'basic', {
+      tag: 'select',
+      items: [
+        ['basic', 'الأساسية Basic'],
+        ['silver', 'الفضية Silver'],
+        ['gold', 'الذهبية Gold'],
+      ],
+    }),
+    field('السعر', 'price', plan?.price || '', { dir: 'ltr', max: 21 }),
     field('العملة', 'currency', plan?.currency || 'YER', {
       tag: 'select',
       items: [
@@ -879,7 +898,7 @@ function planDialog(plan) {
         ['USD', 'دولار أمريكي'],
       ],
     }),
-    field('المدة بالأيام', 'duration_days', plan?.duration_days || '30', {
+    field('المدة بالأيام', 'duration_days', plan?.duration_days || '', {
       type: 'number',
     }),
   );
@@ -893,6 +912,27 @@ function planDialog(plan) {
       field('اسم الباقة', 'name', plan?.name || '', { max: 100 }),
       fields,
       services,
+      ...planLimitFields(plan),
+      el('h3', '', 'صلاحيات الموظفين المتاحة للتاجر'),
+      ...Object.entries(staffPermissionLabels).map(([key, label]) =>
+        check(
+          label,
+          'staff_' + key,
+          plan?.staff_permissions?.includes(key) ?? false,
+        ),
+      ),
+      ...Object.entries(planFeatureLabels).map(([key, label]) =>
+        check(
+          label,
+          'feature_' + key,
+          plan?.features?.[key] ?? key === 'store_visibility',
+        ),
+      ),
+      el(
+        'p',
+        'muted',
+        'صلاحيات الموظفين تُطبّق في الخادم. خيارات مثل المساعد المالي تبقى إعدادات للميزات التي تتطلب استكمال وحداتها؛ لا تمنحها كميزة عاملة قبل تهيئة خدمتها.',
+      ),
       check('متاحة للتفعيل', 'enabled', plan?.enabled ?? true),
       field('سبب الإنشاء أو التعديل', 'reason', '', {
         tag: 'textarea',
@@ -901,6 +941,40 @@ function planDialog(plan) {
     ],
     (form) =>
       api('plans' + (plan ? '/' + plan.id : ''), {
+        staff_permissions:
+          form.get('account_type') === 'merchant'
+            ? Object.keys(staffPermissionLabels).filter((key) =>
+                form.has('staff_' + key),
+              )
+            : [],
+        account_type: form.get('account_type'),
+        tier: form.get('tier'),
+        limits: Object.fromEntries(
+          Object.keys(planLimitLabels)
+            .filter((k) =>
+              form.get('account_type') === 'merchant'
+                ? !['financial_merchants', 'browsed_stores'].includes(k)
+                : ![
+                    'customers',
+                    'daily_images',
+                    'active_staff',
+                    'total_staff',
+                    'custom_roles',
+                  ].includes(k),
+            )
+            .map((k) => [
+              k,
+              form.get('limit_' + k) === ''
+                ? null
+                : Number(form.get('limit_' + k)),
+            ]),
+        ),
+        features: Object.fromEntries(
+          Object.keys(planFeatureLabels).map((k) => [
+            k,
+            form.has('feature_' + k),
+          ]),
+        ),
         name: form.get('name'),
         price: form.get('price'),
         currency: form.get('currency'),
@@ -935,9 +1009,7 @@ async function subscriptions() {
             expired || row.status !== 'active' ? 'gray' : 'green',
           ),
           actions(
-            button('تجديد / تغيير', () =>
-              assignDialog(row.merchant_id, row.verified_display_name),
-            ),
+            button('تجديد / تغيير', () => navigate('requests')),
             ...(!expired
               ? [
                   button(
@@ -950,6 +1022,7 @@ async function subscriptions() {
                         {
                           status: row.status === 'active' ? 'paused' : 'active',
                           version: row.version,
+                          account_type: row.account_type || 'merchant',
                         },
                       ),
                     row.status === 'active'
@@ -1077,9 +1150,11 @@ async function render() {
     else link.removeAttribute('aria-current');
   }
   $('#page-actions').replaceChildren(
-    ...(page === 'plans'
-      ? [button('+ باقة جديدة', () => planDialog(), 'primary')]
-      : []),
+    ...(page === 'surveys' && permitted('surveys.manage')
+      ? [button('+ استبيان جديد', () => surveyDialog(), 'primary')]
+      : page === 'plans' && permitted('catalog.write')
+        ? [button('+ باقة جديدة', () => planDialog(), 'primary')]
+        : []),
   );
   $('#content').replaceChildren(el('div', 'loading'));
   $('#content').setAttribute('aria-busy', 'true');
@@ -1087,25 +1162,39 @@ async function render() {
   $('#refresh').disabled = true;
   try {
     const view =
-      page === 'overview'
-        ? await overview()
-        : page === 'merchants'
-          ? await accounts('merchant')
-          : page === 'customers'
-            ? await accounts('customer')
-            : page === 'stores'
-              ? await stores()
-              : page === 'studio'
-                ? await studio()
-                : page === 'plans'
-                  ? await plans()
-                  : page === 'subscriptions'
-                    ? await subscriptions()
-                    : page === 'services'
-                      ? await services()
-                      : page === 'audit'
-                        ? await audit()
-                        : await genericList(page);
+      page === 'surveys'
+        ? await surveysAdmin()
+        : page === 'feedback'
+          ? await feedbackAdmin()
+          : page === 'engagement_settings'
+            ? await engagementSettings()
+            : page === 'staff'
+              ? await staffAdmin()
+              : page === 'requests'
+                ? await billingRequests()
+                : page === 'billing_settings'
+                  ? await billingSettings()
+                  : page === 'deposits'
+                    ? await deposits()
+                    : page === 'overview'
+                      ? await overview()
+                      : page === 'merchants'
+                        ? await accounts('merchant')
+                        : page === 'customers'
+                          ? await accounts('customer')
+                          : page === 'stores'
+                            ? await stores()
+                            : page === 'studio'
+                              ? await studio()
+                              : page === 'plans' && permitted('catalog.write')
+                                ? await plans()
+                                : page === 'subscriptions'
+                                  ? await subscriptions()
+                                  : page === 'services'
+                                    ? await services()
+                                    : page === 'audit'
+                                      ? await audit()
+                                      : await genericList(page);
     if (serial !== state.serial || !state.session) return;
     $('#content').replaceChildren(view);
     $('#last-update').textContent =
@@ -1131,6 +1220,23 @@ async function render() {
 }
 function start(session) {
   state.session = session;
+  const permissions = session.permissions || [];
+  const allowed = (id) =>
+    permissions.includes('*') ||
+    (id === 'staff' && permissions.includes('staff.admin.read')) ||
+    (id === 'surveys' && permissions.includes('surveys.read')) ||
+    (id === 'feedback' && permissions.includes('feedback.read')) ||
+    (id === 'engagement_settings' && permissions.includes('engagement.read')) ||
+    (['requests', 'deposits', 'billing_settings'].includes(id)
+      ? permissions.includes('billing.read')
+      : id === 'plans'
+        ? permissions.includes('catalog.read')
+        : id === 'subscriptions'
+          ? permissions.includes('subscriptions.read')
+          : false);
+  for (const link of document.querySelectorAll('#navigation a'))
+    link.hidden = !allowed(link.hash.slice(1));
+
   $('#admin-name').textContent = session.username;
   $('#environment-label').textContent =
     session.environmentLabel || 'مساحة إدارة خاصة';
@@ -1139,6 +1245,8 @@ function start(session) {
   state.page = Object.hasOwn(sections, location.hash.slice(1))
     ? location.hash.slice(1)
     : 'overview';
+  if (!allowed(state.page))
+    state.page = Object.keys(sections).find(allowed) || 'requests';
   render();
 }
 for (const [id, section] of Object.entries(sections)) {
@@ -1238,3 +1346,1377 @@ api('session')
         failure.message.includes('تسجيل الدخول') ? '' : failure.message,
       );
   });
+
+const requestStatuses = {
+  new: 'جديد',
+  reviewing: 'قيد المراجعة',
+  verifying: 'التحقق من الإيداع',
+  clarification: 'يحتاج إلى توضيح',
+  active: 'معتمد ومفعل',
+  rejected: 'مرفوض',
+  cancelled: 'ملغي',
+};
+const permitted = (key) =>
+  state.session?.permissions?.some((p) => p === '*' || p === key);
+async function billingRequests() {
+  const data = await api('billing/requests?offset=' + state.offset),
+    root = el('div');
+  root.append(
+    el(
+      'p',
+      'info-strip',
+      'صورة الإيصال لا تثبت وصول الأموال. يلزم تسجيل إيداع متحقق منه، ثم اعتماده بصلاحية مستقلة.',
+    ),
+  );
+  const counts = el('div', 'plan-features');
+  for (const item of data.counts)
+    counts.append(tag(`${requestStatuses[item.status]}: ${count(item.count)}`));
+  root.append(counts);
+  root.append(
+    table(
+      ['الحساب والطلب', 'الباقة المثبتة', 'المرجع', 'الحالة', 'الإجراء'],
+      data.items,
+      (row) => [
+        nameCell(
+          row.account_name,
+          `${row.account_type === 'merchant' ? 'تاجر' : 'عميل'} · ${row.id}`,
+        ),
+        nameCell(
+          row.plan_snapshot.name,
+          `${money(row.plan_snapshot.price)} ${row.plan_snapshot.currency} · ${count(row.plan_snapshot.duration_days)} يوم`,
+        ),
+        row.reference || 'بلا مرجع: تحقق يدوي',
+        tag(requestStatuses[row.status]),
+        actions(button('تفاصيل ومراجعة', () => requestDialog(row))),
+      ],
+    ),
+    pagination(data),
+  );
+  return root;
+}
+async function requestDialog(row) {
+  const nodes = [
+    el(
+      'p',
+      'modal-note',
+      `الطلب ${row.id} · ${requestStatuses[row.status]} · تاريخ الإيداع ${date(row.deposit_date)}`,
+    ),
+  ];
+  nodes.push(el('p', '', row.user_message || 'لا توجد ملاحظة من المستخدم.'));
+  if (row.receipt_mime) {
+    const img = el('img');
+    img.src = `/admin/api/billing/requests/${row.id}/proof`;
+    img.alt = 'إيصال للمراجعة؛ ليس تأكيد وصول';
+    img.className = 'receipt-preview';
+    nodes.push(img);
+  }
+  const history = (await api(`billing/requests/${row.id}/proofs`)).items;
+  for (const proof of history) {
+    const link = el('a', 'text-link', 'إيصال سابق — ' + date(proof.created_at));
+    link.href = `/admin/api/billing/proofs/${proof.id}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    nodes.push(link);
+  }
+  if (row.admin_message) nodes.push(el('p', '', row.admin_message));
+  nodes.push(
+    el('pre', 'audit-json', JSON.stringify(row.plan_snapshot, null, 2)),
+  );
+  if (
+    ['active', 'rejected', 'cancelled'].includes(row.status) ||
+    !permitted('billing.review')
+  ) {
+    dialog('تفاصيل طلب الاشتراك', nodes, async () => ({}), 'إغلاق');
+    return;
+  }
+  nodes.push(
+    field('إجراء المراجعة', 'status', 'verifying', {
+      tag: 'select',
+      items: ['reviewing', 'verifying', 'clarification', 'rejected'].map(
+        (s) => [s, requestStatuses[s]],
+      ),
+    }),
+    field('سبب القرار / رسالة للمستخدم', 'reason', '', {
+      tag: 'textarea',
+      max: 500,
+    }),
+  );
+  const controls = el('div', 'form-grid');
+  if (permitted('billing.verify') && row.receipt_mime)
+    controls.append(
+      button('تسجيل إيداع متحقق منه', () => {
+        $('#modal').close();
+        verifyDialog(row);
+      }),
+    );
+  if (permitted('billing.activate') && row.receipt_mime)
+    controls.append(
+      button('اعتماد الإيداع وتفعيل الاشتراك', async () => {
+        $('#modal').close();
+        const items = (await api('billing/deposits')).items.filter(
+          (d) => d.status === 'verified' && d.verified_for_request === row.id,
+        );
+        if (!items.length) {
+          toast('سجّل إيداعًا متحققًا منه لهذا الطلب أولًا.');
+          return;
+        }
+        dialog(
+          'التفعيل بعد التحقق',
+          [
+            el(
+              'p',
+              'modal-note',
+              'سيُستهلك الإيداع مرة واحدة. التجديد يلتزم بسياسة المدة المعتمدة، والترقية لا تحتسب فرقًا ماليًا تلقائيًا.',
+            ),
+            field('الإيداع المتحقق منه', 'deposit_id', items[0].id, {
+              tag: 'select',
+              items: items.map((d) => [
+                d.id,
+                `${d.reference} · ${d.amount} ${d.currency}`,
+              ]),
+            }),
+            field('سبب الاعتماد', 'reason', '', { tag: 'textarea', max: 500 }),
+          ],
+          (form) =>
+            api(`billing/requests/${row.id}/approve`, {
+              deposit_id: form.get('deposit_id'),
+              version: row.version,
+              reason: form.get('reason'),
+            }),
+          'اعتماد وتفعيل',
+        );
+      }),
+    );
+  nodes.push(controls);
+  dialog(
+    'مراجعة طلب الاشتراك',
+    nodes,
+    (form) =>
+      api(`billing/requests/${row.id}/review`, {
+        status: form.get('status'),
+        version: row.version,
+        reason: form.get('reason'),
+      }),
+    'حفظ قرار المراجعة',
+  );
+}
+function verifyDialog(row) {
+  dialog(
+    'توثيق وصول الإيداع',
+    [
+      el(
+        'p',
+        'modal-note',
+        'تحقق من كشف البنك أو مزود الدفع خارج التطبيق أولًا. لا تعتمد على صورة الإيصال وحدها. المبلغ المتحقق يجب أن يغطي السعر بنفس العملة.',
+      ),
+      field(
+        'مرجع التحويل أو المرجع الداخلي الموثق',
+        'reference',
+        row.reference || '',
+        { max: 160 },
+      ),
+      check(
+        'سجل داخلي موثق لطلب بلا مرجع / تسوية يدوية',
+        'internal_reference',
+        !row.reference,
+      ),
+      field('المبلغ الذي وصل فعليًا', 'amount', '', { max: 21, dir: 'ltr' }),
+      field('العملة', 'currency', row.plan_snapshot.currency, {
+        tag: 'select',
+        items: [[row.plan_snapshot.currency, row.plan_snapshot.currency]],
+      }),
+      field(
+        'تاريخ الإيداع المتحقق منه',
+        'deposit_date',
+        row.deposit_date?.slice(0, 10) || '',
+        { type: 'date' },
+      ),
+      field('دليل التحقق: مرجع كشف الحساب أو السجل الداخلي', 'evidence', '', {
+        tag: 'textarea',
+        max: 500,
+      }),
+      field('سبب التسجيل', 'reason', '', { tag: 'textarea', max: 500 }),
+    ],
+    (form) =>
+      api(`billing/requests/${row.id}/verify-deposit`, {
+        reference: form.get('reference'),
+        internal_reference: form.has('internal_reference'),
+        amount: form.get('amount'),
+        currency: form.get('currency'),
+        deposit_date: form.get('deposit_date'),
+        evidence: form.get('evidence'),
+        reason: form.get('reason'),
+        version: row.version,
+      }),
+    'تسجيل إيداع متحقق منه',
+  );
+}
+async function deposits() {
+  const data = await api('billing/deposits'),
+    root = el('div');
+  root.append(
+    table(
+      ['مرجع الإيداع', 'المبلغ', 'الحالة', 'التحقق', 'طلب الاستخدام'],
+      data.items,
+      (d) => [
+        d.reference,
+        `${d.amount} ${d.currency}`,
+        tag(
+          d.status === 'used' ? 'مستخدم' : 'متحقق منه',
+          d.status === 'used' ? 'gray' : 'green',
+        ),
+        nameCell(d.verified_by, date(d.deposit_date)),
+        d.used_by_request || 'لم يستخدم',
+      ],
+    ),
+  );
+  return root;
+}
+async function billingSettings() {
+  const data = await api('billing/settings'),
+    root = el('div');
+  root.append(el('h2', '', 'الفترة التجريبية'));
+  for (const trial of data.trials || []) {
+    root.append(
+      el(
+        'p',
+        '',
+        `${trial.account_type === 'merchant' ? 'تاجر' : 'عميل'}: ${trial.enabled ? 'مفعلة' : 'معطلة'}`,
+      ),
+    );
+    if (permitted('billing.policy'))
+      root.append(
+        button(
+          'إعداد تجربة ' +
+            (trial.account_type === 'merchant' ? 'التاجر' : 'العميل'),
+          () => trialDialog(trial),
+        ),
+      );
+  }
+  root.append(
+    el(
+      'p',
+      'info-strip',
+      'لا توجد أسعار أو حسابات استلام افتراضية. اضبطها قبل إتاحة الاشتراك. الحدود محفوظة لكل نسخة باقة؛ تُضبط صلاحيات الموظفين من الباقة، وتدار الاستبيانات والآراء من أقسامها المستقلة.',
+    ),
+  );
+  root.append(
+    el('h2', '', 'سياسة المدة'),
+    el(
+      'p',
+      '',
+      `التجديد: ${data.policy.renewal_mode || 'غير مهيأ'}؛ الترقية: ${data.policy.upgrade_mode || 'غير مهيأ'}`,
+    ),
+  );
+  if (permitted('billing.policy'))
+    root.append(
+      button('ضبط سياسة المدة', () =>
+        dialog(
+          'سياسة التجديد والترقية',
+          [
+            field(
+              'التجديد',
+              'renewal_mode',
+              data.policy.renewal_mode || 'append',
+              {
+                tag: 'select',
+                items: [
+                  ['append', 'بعد نهاية الاشتراك الحالي'],
+                  ['replace', 'من وقت الاعتماد'],
+                ],
+              },
+            ),
+            field(
+              'الترقية',
+              'upgrade_mode',
+              data.policy.upgrade_mode || 'immediate',
+              {
+                tag: 'select',
+                items: [
+                  ['immediate', 'فور الاعتماد دون احتساب فرق تلقائي'],
+                  ['after_current', 'بعد نهاية الاشتراك الحالي'],
+                ],
+              },
+            ),
+            check(
+              'اشتراك مطلوب للعمليات الجديدة — لا يمس السجلات والقرارات العالقة',
+              'require_subscription',
+              data.policy.require_subscription,
+            ),
+            field(
+              'طبّق على الحسابات المسجلة منذ — فارغ يعني جميع الحسابات',
+              'enforcement_since',
+              dateTimeLocal(data.policy.enforcement_since),
+              { type: 'datetime-local', required: false },
+            ),
+            field(
+              'حد الطلبات المفتوحة لكل حساب — حماية من التكرار',
+              'max_pending_requests',
+              data.policy.max_pending_requests,
+              { type: 'number', min: 1, numberMax: 100 },
+            ),
+            field('سبب التغيير', 'reason', '', { tag: 'textarea', max: 500 }),
+          ],
+          (f) =>
+            api('billing/policy', {
+              max_pending_requests: Number(f.get('max_pending_requests')),
+              require_subscription: f.has('require_subscription'),
+              enforcement_since: f.get('enforcement_since')
+                ? new Date(f.get('enforcement_since')).toISOString()
+                : null,
+              renewal_mode: f.get('renewal_mode'),
+              upgrade_mode: f.get('upgrade_mode'),
+              version: data.policy.version,
+              reason: f.get('reason'),
+            }),
+        ),
+      ),
+    );
+  root.append(
+    el('h2', '', 'حسابات الإيداع'),
+    table(
+      ['المزود', 'الحساب المستلم', 'الاسم', 'تعليمات الدفع', 'الحالة'],
+      data.accounts,
+      (a) => [
+        a.provider,
+        a.recipient,
+        a.label,
+        a.instructions,
+        permitted('billing.accounts')
+          ? button(a.enabled ? 'إيقاف استقبال طلبات جديدة' : 'تفعيل', () =>
+              confirmAction(
+                'إتاحة حساب الإيداع',
+                'تظل الطلبات السابقة وإثباتاتها متاحة للمراجعة.',
+                `billing/payment-accounts/${a.id}/status`,
+                { enabled: !a.enabled, version: a.version },
+              ),
+            )
+          : tag(a.enabled ? 'مفعل' : 'معطل'),
+      ],
+    ),
+  );
+  if (permitted('billing.accounts'))
+    root.append(
+      button('إضافة حساب استلام', () =>
+        dialog(
+          'حساب إيداع جديد',
+          [
+            field('البنك أو مزود الدفع: معرف ثابت', 'provider', '', {
+              max: 100,
+            }),
+            field('الحساب المستلم / IBAN', 'recipient', '', { max: 200 }),
+            field('اسم يظهر للمستخدم', 'label', '', { max: 160 }),
+            field('تعليمات الدفع للمستخدم', 'instructions', '', {
+              tag: 'textarea',
+              max: 1000,
+            }),
+            field('سبب الإضافة', 'reason', '', { tag: 'textarea', max: 500 }),
+          ],
+          (f) =>
+            api('billing/payment-accounts', Object.fromEntries(f.entries())),
+        ),
+      ),
+    );
+  root.append(
+    el(
+      'p',
+      'muted',
+      'تُضبط أعداد الاستخدام والموظفين من نموذج تعديل الباقة. الحقل الفارغ يعني غير محدود؛ لا تفرض أعدادًا مقترحة تلقائيًا.',
+    ),
+  );
+  return root;
+}
+
+const planLimitLabels = {
+  customers: 'العملاء المسموح إضافتهم — للتاجر',
+  operations: 'العمليات خلال الدورة',
+  daily_images: 'صور العروض يوميًا — للتاجر',
+  active_staff: 'الموظفون النشطون — للتاجر',
+  total_staff: 'إجمالي الموظفين — للتاجر',
+  custom_roles: 'الأدوار المخصصة — للتاجر',
+  financial_merchants: 'التجار المرتبطون ماليًا — للعميل',
+  browsed_stores: 'متاجر التصفح العام خلال الدورة — للعميل',
+};
+const planFeatureLabels = {
+  store_visibility: 'ظهور المتجر',
+  analytics: 'التحليلات',
+  financial_assistant: 'المساعد المالي',
+  alerts: 'التنبيهات',
+  reports: 'التقارير',
+  marketing: 'التسويق',
+  advertising: 'الإعلانات',
+  customer_ratings: 'تقييم العملاء',
+  likes: 'الإعجاب',
+  ratings: 'التقييم',
+  sharing: 'المشاركة',
+  favorites: 'المفضلة',
+  following: 'المتابعة',
+};
+function planLimitFields(plan) {
+  return [
+    el('h3', '', 'حدود الاستخدام — اترك الحقل فارغًا لغير محدود'),
+    ...Object.entries(planLimitLabels).map(([key, label]) =>
+      field(label, 'limit_' + key, plan?.limits?.[key] ?? '', {
+        type: 'number',
+        min: 0,
+        numberMax: 2147483647,
+        required: false,
+      }),
+    ),
+  ];
+}
+
+async function trialDialog(trial) {
+  const plans = (await api('plans')).items.filter(
+    (p) => p.account_type === trial.account_type,
+  );
+  if (!plans.length) {
+    toast('أنشئ باقة تخص هذا النوع أولًا.');
+    return;
+  }
+  dialog(
+    'إعداد فترة التجربة',
+    [
+      check('تفعيل للمستخدمين الجدد المؤهلين', 'enabled', trial.enabled),
+      field('باقة ميزات التجربة', 'plan_id', trial.plan_id || plans[0].id, {
+        tag: 'select',
+        items: plans.map((p) => [p.id, p.name]),
+      }),
+      field('مدة التجربة بالأيام', 'duration_days', trial.duration_days ?? '', {
+        type: 'number',
+      }),
+      field(
+        'تاريخ ووقت بدء أهلية الحسابات الجديدة',
+        'eligible_since',
+        dateTimeLocal(trial.eligible_since),
+        { type: 'datetime-local' },
+      ),
+      field(
+        'التنبيه داخل التطبيق قبل النهاية بالساعات',
+        'reminder_hours',
+        trial.reminder_hours ?? '',
+        { type: 'number', min: 0, numberMax: 8760 },
+      ),
+      field(
+        'حد العمليات أثناء التجربة — فارغ يعني حد الباقة المختارة',
+        'operations',
+        trial.limits?.operations ?? '',
+        { type: 'number', min: 0, numberMax: 2147483647, required: false },
+      ),
+      ...(trial.account_type === 'merchant'
+        ? [
+            field(
+              'الموظفون النشطون أثناء التجربة — فارغ يعني حد الباقة',
+              'active_staff',
+              trial.limits?.active_staff ?? '',
+              {
+                type: 'number',
+                min: 0,
+                numberMax: 2147483647,
+                required: false,
+              },
+            ),
+          ]
+        : []),
+      field('سبب الإعداد', 'reason', '', { tag: 'textarea', max: 500 }),
+    ],
+    (f) =>
+      api('billing/trials', {
+        account_type: trial.account_type,
+        version: trial.version,
+        enabled: f.has('enabled'),
+        plan_id: f.get('plan_id'),
+        duration_days: Number(f.get('duration_days')),
+        eligible_since: new Date(f.get('eligible_since')).toISOString(),
+        reminder_hours: Number(f.get('reminder_hours')),
+        limits: Object.fromEntries(
+          ['operations', 'active_staff']
+            .filter((k) => f.get(k) !== null && f.get(k) !== '')
+            .map((k) => [k, Number(f.get(k))]),
+        ),
+        reason: f.get('reason'),
+      }),
+  );
+}
+
+const staffPermissionLabels = {
+  'clients.read': 'عرض العملاء',
+  'clients.create': 'إضافة عميل',
+  'clients.edit': 'تعديل اسم العميل',
+  'debts.create': 'إضافة دين',
+  'payments.create': 'تسجيل مبلغ مدفوع',
+  'operations.own.read': 'عرض عمليات الموظف فقط',
+  'operations.read': 'عرض جميع العمليات',
+  'balances.read': 'عرض الأرصدة',
+  'pending.read': 'عرض العالق',
+  'merchant.decisions': 'قرارات من جهة التاجر فقط',
+  'statements.read': 'عرض كشوف الحساب',
+  'statements.export': 'تصدير كشوف الحساب',
+  'reports.read': 'التقارير المالية',
+  'reports.own.read': 'ملخص عملياته المعتمدة فقط',
+  'store.read': 'عرض المتجر',
+  'store.edit': 'تعديل المتجر',
+  'offers.edit': 'إدارة العروض',
+  'media.edit': 'الصور والبانر',
+  'bookings.read': 'عرض الحجوزات',
+  'bookings.manage': 'إدارة الحجوزات',
+  'staff.read': 'عرض الموظفين',
+  'staff.manage': 'دعوة وتعطيل الموظفين',
+  'staff.permissions': 'تعديل صلاحيات الموظفين',
+  'staff.activity': 'نشاط الموظفين',
+};
+async function staffAdmin() {
+  const data = await api('staff'),
+    root = el('div');
+  root.append(
+    el(
+      'p',
+      'info-strip',
+      'تعديل القالب يؤثر على الاختيارات الجديدة، ولا يغير صلاحيات الموظفين الحاليين تلقائيًا. الباقة والتفويض الخاص بالعضوية يحددان الصلاحية الفعلية.',
+    ),
+  );
+  const totals = el('div', 'plan-features');
+  for (const entry of data.counts || [])
+    totals.append(
+      tag(
+        `${{ active: 'النشطون', invited: 'الدعوات', disabled: 'المعطلون', removed: 'أزيل ارتباطهم' }[entry.status]}: ${entry.count}`,
+      ),
+    );
+  root.append(totals);
+  root.append(
+    table(
+      ['الموظف', 'المتجر', 'الحالة', 'آخر نشاط', 'الصلاحيات', 'إجراءات'],
+      data.items,
+      (m) => [
+        nameCell(m.name, m.phone),
+        m.merchant_name,
+        tag(
+          {
+            active: 'نشط',
+            invited: 'مدعو',
+            disabled: 'معطل',
+            removed: 'أزيل الارتباط',
+          }[m.status],
+        ),
+        date(m.last_seen_at),
+        count(m.permissions.length),
+        permitted('staff.admin.write') &&
+        ['active', 'disabled'].includes(m.status) &&
+        m.employee_id
+          ? button(m.status === 'active' ? 'تعطيل' : 'إعادة تفعيل', () =>
+              confirmAction(
+                'حالة الموظف',
+                'تطبق العضوية الجديدة على كل طلب لاحق، وتبقى العمليات السابقة محفوظة.',
+                'staff/' + m.id + '/status',
+                {
+                  version: m.version,
+                  status: m.status === 'active' ? 'disabled' : 'active',
+                },
+              ),
+            )
+          : '—',
+      ],
+    ),
+  );
+  root.append(el('h2', '', 'الأدوار الجاهزة'));
+  for (const role of data.templates) {
+    const card = el('section', 'panel');
+    card.append(
+      el('h3', '', role.name),
+      el(
+        'p',
+        '',
+        role.permissions.map((p) => data.permission_labels[p]).join('، '),
+      ),
+    );
+    if (permitted('staff.admin.write'))
+      card.append(
+        button('تعديل القالب', () =>
+          dialog(
+            'تعديل قالب ' + role.name,
+            [
+              field('اسم الدور', 'name', role.name, { max: 160 }),
+              ...Object.entries(data.permission_labels).map(([p, label]) =>
+                check(label, p, role.permissions.includes(p)),
+              ),
+              field('سبب التعديل', 'reason', '', { tag: 'textarea', max: 500 }),
+            ],
+            (f) =>
+              api('staff/templates/' + role.id, {
+                name: f.get('name'),
+                permissions: Object.keys(data.permission_labels).filter((p) =>
+                  f.has(p),
+                ),
+                version: role.version,
+                reason: f.get('reason'),
+              }),
+          ),
+        ),
+      );
+    root.append(card);
+  }
+  return root;
+}
+
+const questionKinds = {
+  single: 'اختيار إجابة واحدة',
+  multiple: 'اختيار عدة إجابات',
+  rating: 'تقييم من 1 إلى 5',
+  short_text: 'إجابة نصية قصيرة',
+  long_text: 'إجابة نصية طويلة',
+  yes_no: 'نعم أو لا',
+  scale: 'مقياس رضا',
+};
+const surveyStates = {
+  draft: 'مسودة',
+  published: 'منشور',
+  paused: 'موقوف',
+  closed: 'مغلق',
+};
+const feedbackStates = {
+  new: 'جديد',
+  reviewing: 'قيد المراجعة',
+  in_progress: 'قيد التنفيذ',
+  done: 'تم التنفيذ',
+  rejected: 'مرفوض',
+  closed: 'مغلق',
+};
+function dateTimeLocal(value) {
+  if (!value) return '';
+  const dateValue = new Date(value);
+  return new Date(dateValue.getTime() - dateValue.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+}
+async function surveysAdmin() {
+  const data = await api('engagement/surveys?offset=' + state.offset),
+    root = el('div');
+  root.append(
+    el(
+      'p',
+      'info-strip',
+      'بعد بدء المسودات أو الإجابات يُقفل محتوى الاستبيان. استخدم إصدارًا جديدًا للتغيير الجوهري. نتائج المجهول لا تكشف هوية المشاركين أو الشرائح الصغيرة.',
+    ),
+  );
+  root.append(
+    table(
+      ['الاستبيان', 'الجمهور والخصوصية', 'الفترة', 'الحالة', 'الإجراء'],
+      data.items,
+      (s) => [
+        nameCell(s.title, 'إصدار ' + s.edition),
+        s.anonymous
+          ? 'مجهول · ' +
+            (s.audience.roles.length === 2
+              ? 'الجميع'
+              : s.audience.roles[0] === 'merchant'
+                ? 'تجار'
+                : 'عملاء')
+          : 'مرتبط بالحساب',
+        date(s.starts_at) + ' — ' + date(s.ends_at),
+        tag(surveyStates[s.status]),
+        actions(
+          button('تفاصيل وتعديل', async () =>
+            surveyDialog(await api('engagement/surveys/' + s.id)),
+          ),
+          ...(permitted('surveys.results')
+            ? [button('النتائج', () => surveyReport(s.id))]
+            : []),
+          ...(permitted('surveys.manage')
+            ? [
+                button('نسخة جديدة', () =>
+                  confirmAction(
+                    'إصدار جديد',
+                    'تظل الإجابات السابقة مع إصدارها، ويبدأ الإصدار الجديد مسودة.',
+                    `engagement/surveys/${s.id}/clone`,
+                    {},
+                  ),
+                ),
+                ...(!s.locked_at
+                  ? [button('صورة الاستبيان', () => surveyImageDialog(s))]
+                  : []),
+              ]
+            : []),
+        ),
+      ],
+    ),
+    pagination(data),
+  );
+  return root;
+}
+function newQuestion() {
+  return {
+    id: crypto.randomUUID(),
+    label: '',
+    type: 'single',
+    required: true,
+    min_value: null,
+    max_value: null,
+    max_choices: null,
+    options: [
+      { id: crypto.randomUUID(), label: '' },
+      { id: crypto.randomUUID(), label: '' },
+    ],
+  };
+}
+function surveyDialog(survey) {
+  const model = structuredClone(survey?.questions || [newQuestion()]),
+    locked = !!survey?.locked_at,
+    editor = el('div', 'survey-editor');
+  const readonly = !permitted('surveys.manage');
+  function draw() {
+    editor.replaceChildren();
+    for (const [index, q] of model.entries()) {
+      const card = el('fieldset', 'question-card');
+      card.disabled = locked || readonly;
+      card.append(el('legend', '', `السؤال ${index + 1}`));
+      const label = field('نص السؤال', 'question_' + q.id, q.label, {
+        max: 500,
+      });
+      label.querySelector('input').oninput = (e) => (q.label = e.target.value);
+      const type = field('نوع السؤال', 'type_' + q.id, q.type, {
+        tag: 'select',
+        items: Object.entries(questionKinds),
+      });
+      type.querySelector('select').onchange = (e) => {
+        q.type = e.target.value;
+        if (['single', 'multiple'].includes(q.type) && !q.options.length)
+          q.options = [
+            { id: crypto.randomUUID(), label: '' },
+            { id: crypto.randomUUID(), label: '' },
+          ];
+        draw();
+      };
+      const required = check('إجباري', 'required_' + q.id, q.required);
+      required.querySelector('input').onchange = (e) =>
+        (q.required = e.target.checked);
+      card.append(label, type, required);
+      if (['single', 'multiple'].includes(q.type)) {
+        const options = field(
+          'خيارات الإجابة — كل خيار في سطر',
+          'options_' + q.id,
+          q.options.map((o) => o.label).join('\n'),
+          { tag: 'textarea', max: 6000 },
+        );
+        options.querySelector('textarea').oninput = (e) => {
+          q.options = e.target.value.split('\n').map((label, i) => ({
+            id: q.options[i]?.id || crypto.randomUUID(),
+            label,
+          }));
+        };
+        card.append(options);
+        if (q.type === 'multiple') {
+          const max = field(
+            'أقصى عدد اختيارات — فارغ يعني جميع الخيارات',
+            'max_' + q.id,
+            q.max_choices ?? '',
+            { type: 'number', min: 1, numberMax: 30, required: false },
+          );
+          max.querySelector('input').oninput = (e) =>
+            (q.max_choices =
+              e.target.value === '' ? null : Number(e.target.value));
+          card.append(max);
+        }
+      }
+      if (q.type === 'scale') {
+        for (const [key, label] of [
+          ['min_value', 'أقل قيمة'],
+          ['max_value', 'أعلى قيمة'],
+        ]) {
+          const input = field(label, key + '_' + q.id, q[key] ?? '', {
+            type: 'number',
+            min: 0,
+            numberMax: 100,
+          });
+          input.querySelector('input').oninput = (e) =>
+            (q[key] = Number(e.target.value));
+          card.append(input);
+        }
+      }
+      card.append(
+        actions(
+          button('أعلى', () => {
+            if (index) {
+              [model[index - 1], model[index]] = [
+                model[index],
+                model[index - 1],
+              ];
+              draw();
+            }
+          }),
+          button('أسفل', () => {
+            if (index < model.length - 1) {
+              [model[index + 1], model[index]] = [
+                model[index],
+                model[index + 1],
+              ];
+              draw();
+            }
+          }),
+          button(
+            'حذف السؤال',
+            () => {
+              if (model.length > 1) {
+                model.splice(index, 1);
+                draw();
+              }
+            },
+            'danger-button small-button',
+          ),
+        ),
+      );
+      editor.append(card);
+    }
+  }
+  draw();
+  const audience = survey?.audience || {
+    roles: ['merchant', 'customer'],
+    tiers: [],
+    region: null,
+    activity: null,
+  };
+  const group = el('fieldset', 'form-grid');
+  group.disabled = locked || readonly;
+  group.append(
+    field('عنوان الاستبيان', 'title', survey?.title || '', { max: 160 }),
+    field('الوصف', 'description', survey?.description || '', {
+      tag: 'textarea',
+      max: 2000,
+      required: false,
+    }),
+    field(
+      'الجمهور',
+      'audience_role',
+      audience.roles.length === 2 ? 'all' : audience.roles[0],
+      {
+        tag: 'select',
+        items: [
+          ['all', 'الجميع'],
+          ['merchant', 'التجار فقط'],
+          ['customer', 'العملاء فقط'],
+        ],
+      },
+    ),
+    field('نشاط محدد — اختياري', 'activity', audience.activity || '', {
+      max: 160,
+      required: false,
+    }),
+    field('منطقة محددة — اختياري', 'region', audience.region || '', {
+      max: 160,
+      required: false,
+    }),
+    ...['basic', 'silver', 'gold'].map((t, i) =>
+      check(
+        ['الأساسية', 'الفضية', 'الذهبية'][i],
+        'audience_' + t,
+        audience.tiers.includes(t),
+      ),
+    ),
+    check(
+      'إجابات مجهولة دون ربطها باسم الحساب',
+      'anonymous',
+      survey?.anonymous ?? false,
+    ),
+    field('بداية الاستبيان', 'starts_at', dateTimeLocal(survey?.starts_at), {
+      type: 'datetime-local',
+    }),
+  );
+  const fields = [
+    ...(locked
+      ? [
+          el(
+            'p',
+            'info-strip',
+            'بدأت المشاركة؛ المحتوى والجمهور مقفلان. أنشئ إصدارًا جديدًا لتغيير الأسئلة.',
+          ),
+        ]
+      : []),
+    group,
+    editor,
+  ];
+  if (!locked && !readonly)
+    fields.push(
+      button('+ سؤال', () => {
+        if (model.length < 80) {
+          model.push(newQuestion());
+          draw();
+        }
+      }),
+    );
+  fields.push(
+    field('النهاية', 'ends_at', dateTimeLocal(survey?.ends_at), {
+      type: 'datetime-local',
+    }),
+    field('حالة النشر', 'status', survey?.status || 'draft', {
+      tag: 'select',
+      items: Object.entries(surveyStates),
+    }),
+    check(
+      'السماح بتعديل الإجابة قبل الإغلاق',
+      'allow_edit',
+      survey?.allow_edit ?? false,
+    ),
+    check('إشعار الجمهور عند النشر وفق الإعدادات', 'notify_audience', false),
+    field('سبب الإنشاء أو التعديل', 'reason', '', {
+      tag: 'textarea',
+      max: 500,
+    }),
+  );
+  const preview = el('p', 'muted');
+  if (!locked && !readonly)
+    fields.push(
+      button('حساب الجمهور', async () => {
+        try {
+          const f = new FormData($('#modal-form'));
+          preview.textContent =
+            'الحسابات المستهدفة: ' +
+            (
+              await api('engagement/audience-count', {
+                audience: audienceValue(f),
+              })
+            ).count;
+        } catch (e) {
+          toast(e.message);
+        }
+      }),
+      preview,
+    );
+  function audienceValue(f) {
+    return {
+      roles:
+        f.get('audience_role') === 'all'
+          ? ['merchant', 'customer']
+          : [f.get('audience_role')],
+      tiers: ['basic', 'silver', 'gold'].filter((t) => f.has('audience_' + t)),
+      region: f.get('region') || null,
+      activity: f.get('activity') || null,
+    };
+  }
+  dialog(
+    survey ? 'تفاصيل الاستبيان' : 'استبيان جديد',
+    fields,
+    readonly
+      ? null
+      : (f) =>
+          api('engagement/surveys' + (survey ? '/' + survey.id : ''), {
+            title: locked ? survey.title : f.get('title'),
+            description: locked ? survey.description : f.get('description'),
+            audience: locked ? audience : audienceValue(f),
+            anonymous: locked ? survey.anonymous : f.has('anonymous'),
+            starts_at: locked
+              ? survey.starts_at
+              : new Date(f.get('starts_at')).toISOString(),
+            ends_at: new Date(f.get('ends_at')).toISOString(),
+            status: f.get('status'),
+            allow_edit: f.has('allow_edit'),
+            notify_audience: f.has('notify_audience'),
+            questions: model,
+            reason: f.get('reason'),
+            ...(survey ? { version: survey.version } : {}),
+          }),
+  );
+}
+function imageUploadField() {
+  const wrapper = el('label', '', 'صورة PNG أو JPEG أو WebP — حتى 5 ميجابايت'),
+    input = el('input');
+  input.type = 'file';
+  input.name = 'image';
+  input.accept = 'image/png,image/jpeg,image/webp';
+  input.required = true;
+  wrapper.append(input);
+  return wrapper;
+}
+async function imagePayload(file) {
+  if (!(file instanceof File) || file.size > 5000000)
+    throw new Error('اختر صورة لا تتجاوز 5 ميجابايت.');
+  const base64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  return { attachment_mime: file.type, attachment_base64: base64 };
+}
+function surveyImageDialog(s) {
+  dialog(
+    'صورة الاستبيان',
+    [
+      imageUploadField(),
+      field('سبب تغيير الصورة', 'reason', '', { tag: 'textarea', max: 500 }),
+    ],
+    async (f) =>
+      api(`engagement/surveys/${s.id}/image`, {
+        ...(await imagePayload(f.get('image'))),
+        version: s.version,
+        reason: f.get('reason'),
+      }),
+  );
+}
+async function surveyReport(id, filters = {}) {
+  const query = new URLSearchParams(filters),
+    data = await api(`engagement/surveys/${id}/results?` + query),
+    nodes = [];
+  nodes.push(
+    el(
+      'p',
+      'modal-note',
+      data.survey.anonymous
+        ? 'نتائج مجهولة مجمعة فقط. لا تعرض هوية المشاركين ولا تفلتر إلى شرائح قد تكشفهم.'
+        : 'المشاركون وافقوا على ربط الإجابة بالحساب.',
+    ),
+  );
+  if (data.suppressed)
+    nodes.push(
+      el(
+        'p',
+        'info-strip',
+        `حجبت النتائج حتى يكتمل حد الخصوصية: ${data.minimum} مشاركين على الأقل.`,
+      ),
+    );
+  else {
+    nodes.push(
+      el(
+        'p',
+        '',
+        `المستهدفون: ${data.targeted} · المشاركون: ${data.participants} · المشاهدات: ${data.viewers} · المسودات: ${data.incomplete}`,
+      ),
+    );
+    for (const q of data.questions) {
+      const box = el('section', 'question-card');
+      box.append(
+        el('h3', '', q.label),
+        el('p', 'muted', 'إجابات: ' + q.answered),
+      );
+      if (q.average !== null)
+        box.append(
+          el('p', '', 'متوسط التقييم: ' + Number(q.average).toFixed(2)),
+        );
+      if (q.options.length)
+        box.append(
+          table(['الإجابة', 'العدد'], q.options, (o) => [
+            o.label,
+            count(o.count),
+          ]),
+        );
+      for (const answer of q.texts) box.append(el('p', 'answer-text', answer));
+      if (q.text_total > q.texts.length)
+        box.append(
+          el(
+            'p',
+            'muted',
+            `تعرض عينة من ${q.texts.length} إجابات نصية؛ يشمل التصدير جميع الإجابات النصية ضمن التصفية.`,
+          ),
+        );
+      nodes.push(box);
+    }
+    if (!data.survey.anonymous) {
+      nodes.push(
+        table(['المشارك', 'نوع الحساب', 'إجابته'], data.respondents, (r) => [
+          r.name || r.subject,
+          r.account_type === 'merchant' ? 'تاجر' : 'عميل',
+          button('عرض', async () => {
+            const answer = await api(
+              `engagement/surveys/${id}/responses/${r.response_id}`,
+            );
+            dialog(
+              'إجابة مرتبطة بالحساب',
+              answer.questions.map((q) =>
+                el(
+                  'p',
+                  'answer-text',
+                  q.label + ': ' + answerLabel(q, answer.answers[q.id]),
+                ),
+              ),
+              null,
+            );
+          }),
+        ]),
+      );
+    }
+  }
+  const exportLink = el('a', 'text-link', 'تصدير النتائج CSV');
+  exportLink.href = `/admin/api/engagement/surveys/${id}/export?` + query;
+  nodes.push(exportLink);
+  if (!data.survey.anonymous) {
+    const filterBox = el('div', 'form-grid');
+    filterBox.append(
+      field('نوع الحساب', 'report_role', filters.role || '', {
+        tag: 'select',
+        items: [
+          ['', 'الجميع'],
+          ['merchant', 'تجار'],
+          ['customer', 'عملاء'],
+        ],
+      }),
+      field('الباقة', 'report_tier', filters.tier || '', {
+        tag: 'select',
+        items: [
+          ['', 'كل الباقات'],
+          ['basic', 'الأساسية'],
+          ['silver', 'الفضية'],
+          ['gold', 'الذهبية'],
+        ],
+      }),
+      field('المنطقة', 'report_region', filters.region || '', {
+        max: 160,
+        required: false,
+      }),
+      field('النشاط', 'report_activity', filters.activity || '', {
+        max: 160,
+        required: false,
+      }),
+    );
+    nodes.push(
+      filterBox,
+      button('تطبيق التصفية', () => {
+        const f = new FormData($('#modal-form'));
+        $('#modal').close();
+        surveyReport(
+          id,
+          Object.fromEntries(
+            ['role', 'tier', 'region', 'activity']
+              .map((k) => [k, f.get('report_' + k)])
+              .filter(([, v]) => v),
+          ),
+        );
+      }),
+    );
+  }
+  dialog('نتائج ' + data.survey.title, nodes, null);
+}
+function answerLabel(q, value) {
+  if (value === undefined) return 'لم يجب';
+  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  if (Array.isArray(value))
+    return value
+      .map((v) => q.options.find((o) => o.id === v)?.label || v)
+      .join('، ');
+  return q.options.find((o) => o.id === value)?.label || String(value);
+}
+async function feedbackAdmin() {
+  const data = await api('engagement/tickets?offset=' + state.offset),
+    root = el('div');
+  const counters = el('div', 'plan-features');
+  for (const c of data.counts)
+    counters.append(
+      tag(
+        `${{ suggestion: 'اقتراح', complaint: 'شكوى', note: 'ملاحظة' }[c.kind]} · ${feedbackStates[c.status]}: ${c.count}`,
+      ),
+    );
+  root.append(
+    counters,
+    el(
+      'p',
+      'muted',
+      `متوسط أول رد ظاهر للمستخدم: ${data.average_response_hours === null ? 'لا توجد ردود بعد' : Number(data.average_response_hours).toFixed(1) + ' ساعة'}`,
+    ),
+  );
+  root.append(
+    el(
+      'p',
+      'muted',
+      `متوسط المعالجة للمشاركات المحسومة: ${data.average_resolution_hours == null ? 'لا توجد مشاركات محسومة بعد' : Number(data.average_resolution_hours).toFixed(1) + ' ساعة'}`,
+    ),
+  );
+  const topics = el('div', 'plan-features');
+  for (const entry of data.by_category || [])
+    topics.append(tag(`${entry.category}: ${entry.count}`));
+  for (const entry of data.by_account_type || [])
+    topics.append(
+      tag(
+        `${entry.account_type === 'merchant' ? 'التجار' : 'العملاء'}: ${entry.count}`,
+      ),
+    );
+  root.append(topics);
+  root.append(
+    table(
+      ['المشاركة', 'صاحبها', 'الحالة', 'المسؤول', 'الإجراء'],
+      data.items,
+      (t) => [
+        nameCell(t.title, t.category),
+        t.anonymous ? 'مجهول' : t.account_name || t.subject,
+        tag(feedbackStates[t.status]),
+        t.assigned_to || 'غير مسندة',
+        button('فتح ومتابعة', () => ticketDialog(t.id)),
+      ],
+    ),
+    pagination(data),
+  );
+  return root;
+}
+async function ticketDialog(id) {
+  const data = await api('engagement/tickets/' + id),
+    operators = (await api('engagement/assignees')).items,
+    nodes = [
+      el(
+        'p',
+        'modal-note',
+        data.anonymous ? 'مشاركة مجهولة؛ لا تعرض هوية صاحبها.' : data.subject,
+      ),
+      el('h3', '', data.title),
+      el('p', 'answer-text', data.description),
+    ];
+  for (const a of data.attachments) {
+    const img = el('img', 'receipt-preview');
+    img.src = '/admin/api/engagement/attachments/' + a.id;
+    img.alt = 'مرفق المشاركة بعد إزالة البيانات الوصفية';
+    nodes.push(img);
+  }
+  for (const message of data.messages) {
+    const card = el(
+      'section',
+      message.internal ? 'internal-note question-card' : 'question-card',
+    );
+    card.append(
+      el(
+        'strong',
+        '',
+        message.internal
+          ? 'ملاحظة داخلية — لا تظهر للمستخدم'
+          : message.author_type === 'admin'
+            ? 'رد الإدارة'
+            : 'توضيح المستخدم',
+      ),
+      el('p', 'answer-text', message.body),
+    );
+    nodes.push(card);
+  }
+  if (!permitted('feedback.manage')) {
+    dialog('تفاصيل المشاركة', nodes, null);
+    return;
+  }
+  nodes.push(
+    field('الحالة', 'status', data.status, {
+      tag: 'select',
+      items: Object.entries(feedbackStates),
+    }),
+    field('المسؤول', 'assigned_to', data.assigned_to || '', {
+      tag: 'select',
+      required: false,
+      items: [
+        ['', 'غير مسندة'],
+        ...operators.map((o) => [o.username, o.username]),
+      ],
+    }),
+    field('رد أو ملاحظة', 'message', '', {
+      tag: 'textarea',
+      max: 4000,
+      required: false,
+    }),
+    check('ملاحظة داخلية فقط — لا ترسل للمستخدم', 'internal', false),
+    field('سبب الإجراء', 'reason', '', { tag: 'textarea', max: 500 }),
+  );
+  dialog('معالجة المشاركة', nodes, (f) =>
+    api('engagement/tickets/' + id, {
+      version: data.version,
+      status: f.get('status'),
+      assigned_to: f.get('assigned_to') || null,
+      message: f.get('message'),
+      internal: f.has('internal'),
+      reason: f.get('reason'),
+    }),
+  );
+}
+async function engagementSettings() {
+  const s = await api('engagement/settings'),
+    root = el('div');
+  root.append(
+    el(
+      'p',
+      'info-strip',
+      'فعّل القسم بعد ضبط مفتاح الخصوصية الدائم على خادم التطبيق. لا يوضع مفتاح الخصوصية في واجهة الأدمن. تزيل المنصة بيانات الموقع والوصفية من الصور، لكن المحتوى الظاهر الذي يكتبه أو يرفقه المستخدم قد يكشف هويته.',
+    ),
+  );
+  root.append(
+    el(
+      'p',
+      '',
+      `القسم: ${s.enabled ? 'مفعل' : 'معطل'} · المرفقات: ${s.attachments_enabled ? 'مسموحة' : 'غير مسموحة'} · حد خصوصية النتائج المجهولة: ${s.privacy_min_responses}`,
+    ),
+  );
+  if (permitted('engagement.configure')) {
+    root.append(
+      button('إعدادات المشاركة', () =>
+        dialog(
+          'الخصوصية والتشغيل',
+          [
+            check('تفعيل القسم', 'enabled', s.enabled),
+            check(
+              'السماح بمرفقات الصور',
+              'attachments_enabled',
+              s.attachments_enabled,
+            ),
+            check(
+              'تنبيه الجمهور عند نشر استبيان باختيار الناشر',
+              'survey_notifications_enabled',
+              s.survey_notifications_enabled,
+            ),
+            check(
+              'تنبيهات الاقتراحات والشكاوى',
+              'feedback_notifications_enabled',
+              s.feedback_notifications_enabled,
+            ),
+            field(
+              'أقل عدد لإظهار النتائج المجهولة — لا يقل عن 5',
+              'privacy_min_responses',
+              s.privacy_min_responses,
+              { type: 'number', min: 5, numberMax: 1000 },
+            ),
+            field('سبب الإعداد', 'reason', '', { tag: 'textarea', max: 500 }),
+          ],
+          (f) =>
+            api('engagement/settings', {
+              version: s.version,
+              enabled: f.has('enabled'),
+              attachments_enabled: f.has('attachments_enabled'),
+              survey_notifications_enabled: f.has(
+                'survey_notifications_enabled',
+              ),
+              feedback_notifications_enabled: f.has(
+                'feedback_notifications_enabled',
+              ),
+              privacy_min_responses: Number(f.get('privacy_min_responses')),
+              reason: f.get('reason'),
+            }),
+        ),
+      ),
+    );
+    root.append(
+      button('تحديث فهرس الحسابات الموثقة', () =>
+        confirmAction(
+          'مزامنة الجمهور',
+          'ينقل الاسم والهاتف ونوع الحساب وتاريخ التسجيل الموثق من خدمة الهوية إلى فهرس المنصة الخاص. لا ينشئ علاقة مالية أو قيدًا.',
+          'engagement/profiles-sync',
+          {},
+        ),
+      ),
+    );
+    root.append(
+      button('تحديد نشاط أو منطقة حساب', () =>
+        dialog(
+          'بيانات الاستهداف',
+          [
+            field('معرف الحساب الموثق', 'subject', '', { max: 200 }),
+            field('نوع الحساب', 'account_type', 'merchant', {
+              tag: 'select',
+              items: [
+                ['merchant', 'تاجر'],
+                ['customer', 'عميل'],
+              ],
+            }),
+            field('النشاط — اختياري', 'activity', '', {
+              max: 160,
+              required: false,
+            }),
+            field('المنطقة — اختياري', 'region', '', {
+              max: 160,
+              required: false,
+            }),
+            field('سبب التحديث', 'reason', '', { tag: 'textarea', max: 500 }),
+          ],
+          (f) => api('engagement/segments', Object.fromEntries(f.entries())),
+        ),
+      ),
+    );
+  }
+  return root;
+}

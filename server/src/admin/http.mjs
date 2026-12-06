@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { requireAdminPermission } from './permissions.mjs';
 import { ApiError } from '../validation.mjs';
 
 export function validateAdminOrigin(value) {
@@ -32,7 +33,7 @@ const security = {
 };
 const error = (status, message) =>
   new ApiError(status, 'admin_request', message);
-async function body(req) {
+async function body(req, limit = 8192) {
   if (
     (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() !==
     'application/json'
@@ -42,7 +43,7 @@ async function body(req) {
   const parts = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 8192) throw error(413, 'حجم الطلب كبير.');
+    if (size > limit) throw error(413, 'حجم الطلب كبير.');
     parts.push(chunk);
   }
   let value;
@@ -131,17 +132,22 @@ export function createAdminHandler({
         res.setHeader('set-cookie', cookie(session.id));
         json(200, {
           username: session.username,
+          permissions: session.permissions,
+          role: session.role,
           csrf: session.csrf,
           environmentLabel,
         });
         return;
       }
       const session = auth.authenticate(req.headers.cookie);
+      requireAdminPermission(session, req.method, path);
       if (req.method === 'POST')
         auth.requireCsrf(session, req.headers['x-admin-csrf']);
       if (path === '/admin/api/session' && req.method === 'GET') {
         json(200, {
           username: session.username,
+          permissions: session.permissions,
+          role: session.role,
           csrf: session.csrf,
           environmentLabel,
         });
@@ -164,6 +170,331 @@ export function createAdminHandler({
       if (path === '/admin/api/services' && req.method === 'GET') {
         json(200, await service.services());
         return;
+      }
+      if (path.startsWith('/admin/api/engagement/')) {
+        const base = '/admin/api/engagement/';
+        if (req.method === 'GET' && path === base + 'settings') {
+          json(200, await service.engagement.settings());
+          return;
+        }
+        if (req.method === 'GET' && path === base + 'surveys') {
+          json(200, await service.engagement.surveys(url.searchParams));
+          return;
+        }
+        if (req.method === 'GET' && path === base + 'tickets') {
+          json(200, await service.engagement.adminTickets(url.searchParams));
+          return;
+        }
+        if (req.method === 'GET' && path === base + 'assignees') {
+          json(200, {
+            items: auth
+              .operators()
+              .filter(
+                (u) =>
+                  u.permissions.includes('*') ||
+                  u.permissions.includes('feedback.manage'),
+              )
+              .map(({ username, role }) => ({ username, role })),
+          });
+          return;
+        }
+        const survey = path.match(
+          /^\/admin\/api\/engagement\/surveys\/([a-f0-9-]{36})(?:\/(clone|image|results|export))?$/i,
+        );
+        const response = path.match(
+          /^\/admin\/api\/engagement\/surveys\/([a-f0-9-]{36})\/responses\/([a-f0-9-]{36})$/i,
+        );
+        if (req.method === 'GET' && response) {
+          json(
+            200,
+            await service.engagement.namedResponse(response[1], response[2]),
+          );
+          return;
+        }
+        if (req.method === 'GET' && survey) {
+          if (!survey[2]) {
+            json(200, await service.engagement.survey(survey[1]));
+            return;
+          }
+          if (survey[2] === 'image') {
+            const image = await service.engagement.adminSurveyImage(survey[1]);
+            res.writeHead(200, {
+              'content-type': image.mime,
+              'content-length': image.data.length,
+            });
+            res.end(image.data);
+            return;
+          }
+          if (survey[2] === 'results') {
+            json(
+              200,
+              await service.engagement.reportData(survey[1], url.searchParams),
+            );
+            return;
+          }
+          if (survey[2] === 'export') {
+            const iterator = service.engagement.exportSurvey(
+              survey[1],
+              url.searchParams,
+            );
+            const first = await iterator.next();
+            res.writeHead(200, {
+              'content-type': 'text/csv; charset=utf-8',
+              'content-disposition': `attachment; filename="survey-${survey[1]}.csv"`,
+            });
+            try {
+              const write = async (chunk) => {
+                if (res.destroyed) return false;
+                if (res.write(chunk)) return true;
+                return new Promise((resolve) => {
+                  const clear = () => {
+                    res.off('drain', drained);
+                    res.off('close', closed);
+                  };
+                  const drained = () => {
+                    clear();
+                    resolve(true);
+                  };
+                  const closed = () => {
+                    clear();
+                    resolve(false);
+                  };
+                  res.once('drain', drained);
+                  res.once('close', closed);
+                });
+              };
+              if (!first.done) await write(first.value);
+              for await (const chunk of iterator) {
+                if (!(await write(chunk))) break;
+              }
+              if (!res.destroyed) res.end();
+            } finally {
+              await iterator.return();
+            }
+            return;
+          }
+        }
+        const ticket = path.match(
+          /^\/admin\/api\/engagement\/tickets\/([a-f0-9-]{36})$/i,
+        );
+        if (req.method === 'GET' && ticket) {
+          json(200, await service.engagement.adminTicket(ticket[1]));
+          return;
+        }
+        const attachment = path.match(
+          /^\/admin\/api\/engagement\/attachments\/([a-f0-9-]{36})$/i,
+        );
+        if (req.method === 'GET' && attachment) {
+          const file = await service.engagement.attachment(attachment[1]);
+          res.writeHead(200, {
+            'content-type': file.mime,
+            'content-length': file.data.length,
+          });
+          res.end(file.data);
+          return;
+        }
+        if (req.method === 'POST') {
+          const data = await body(
+              req,
+              survey?.[2] === 'image' ? 6800000 : 262144,
+            ),
+            actor = session.username;
+          if (path === base + 'settings') {
+            json(200, await service.engagement.configure(actor, data));
+            return;
+          }
+          if (path === base + 'profiles-sync') {
+            json(200, await service.syncCommercialProfiles(actor, data));
+            return;
+          }
+          if (path === base + 'segments') {
+            json(200, await service.engagement.segment(actor, data));
+            return;
+          }
+          if (path === base + 'audience-count') {
+            const { audience } = await import('../engagement_validation.mjs');
+            json(200, {
+              count: await service.engagement.targetCount(
+                audience(data.audience),
+              ),
+            });
+            return;
+          }
+          if (path === base + 'surveys' || (survey && !survey[2])) {
+            json(
+              200,
+              await service.engagement.saveSurvey(actor, data, survey?.[1]),
+            );
+            return;
+          }
+          if (survey?.[2] === 'clone') {
+            json(
+              200,
+              await service.engagement.cloneSurvey(actor, survey[1], data),
+            );
+            return;
+          }
+          if (survey?.[2] === 'image') {
+            json(
+              200,
+              await service.engagement.surveyImage(actor, survey[1], data),
+            );
+            return;
+          }
+          if (ticket) {
+            json(
+              200,
+              await service.engagement.ticketAction(actor, ticket[1], data, {
+                assignees: auth
+                  .operators()
+                  .filter(
+                    (u) =>
+                      u.permissions.includes('*') ||
+                      u.permissions.includes('feedback.manage'),
+                  )
+                  .map((u) => u.username),
+              }),
+            );
+            return;
+          }
+        }
+      }
+      if (path === '/admin/api/staff' && req.method === 'GET') {
+        json(200, await service.staff.adminList());
+        return;
+      }
+      const staffStatus = path.match(
+        /^\/admin\/api\/staff\/([a-f0-9-]{36})\/status$/i,
+      );
+      if (staffStatus && req.method === 'POST') {
+        json(
+          200,
+          await service.staff.adminStatus(
+            session.username,
+            staffStatus[1],
+            await body(req),
+          ),
+        );
+        return;
+      }
+      const template = path.match(
+        /^\/admin\/api\/staff\/templates\/([a-z_]+)$/,
+      );
+      if (template && req.method === 'POST') {
+        json(
+          200,
+          await service.staff.template(
+            session.username,
+            template[1],
+            await body(req),
+          ),
+        );
+        return;
+      }
+      if (path.startsWith('/admin/api/billing/')) {
+        const base = '/admin/api/billing/';
+        if (req.method === 'GET' && path === base + 'requests') {
+          const data = await service.billing.list(url.searchParams);
+          const names = await service.identity.query(
+            'SELECT subject::text,role,display_name FROM identity_accounts WHERE subject::text=ANY($1::text[])',
+            [data.items.map((r) => r.subject)],
+          );
+          for (const row of data.items)
+            row.account_name =
+              names.rows.find(
+                (a) => a.subject === row.subject && a.role === row.account_type,
+              )?.display_name ?? row.subject;
+          json(200, data);
+          return;
+        }
+        if (req.method === 'GET' && path === base + 'settings') {
+          json(200, await service.billing.settings());
+          return;
+        }
+        if (req.method === 'GET' && path === base + 'deposits') {
+          json(200, await service.billing.deposits());
+          return;
+        }
+        const proofHistory = path.match(
+          /^\/admin\/api\/billing\/requests\/([a-f0-9-]{36})\/proofs$/i,
+        );
+        if (req.method === 'GET' && proofHistory) {
+          json(200, await service.billing.proofHistory(proofHistory[1]));
+          return;
+        }
+        const historicalProof = path.match(
+          /^\/admin\/api\/billing\/proofs\/([a-f0-9-]{36})$/i,
+        );
+        if (req.method === 'GET' && historicalProof) {
+          const image = await service.billing.historicalProof(
+            historicalProof[1],
+          );
+          res.writeHead(200, {
+            'content-type': image.mime,
+            'content-length': image.data.length,
+          });
+          res.end(image.data);
+          return;
+        }
+        const proof = path.match(
+          /^\/admin\/api\/billing\/requests\/([a-f0-9-]{36})\/proof$/i,
+        );
+        if (req.method === 'GET' && proof) {
+          const image = await service.billing.proof(proof[1]);
+          res.writeHead(200, {
+            'content-type': image.mime,
+            'content-length': image.data.length,
+          });
+          res.end(image.data);
+          return;
+        }
+        if (req.method === 'POST') {
+          const data = await body(req);
+          if (path === base + 'trials') {
+            json(
+              200,
+              await service.billing.configureTrial(session.username, data),
+            );
+            return;
+          }
+          if (path === base + 'policy') {
+            json(200, await service.billing.policy(session.username, data));
+            return;
+          }
+          const accountStatus = path.match(
+            /^\/admin\/api\/billing\/payment-accounts\/([a-f0-9-]{36})\/status$/i,
+          );
+          if (accountStatus) {
+            json(
+              200,
+              await service.billing.paymentAccountStatus(
+                session.username,
+                accountStatus[1],
+                data,
+              ),
+            );
+            return;
+          }
+          if (path === base + 'payment-accounts') {
+            json(
+              200,
+              await service.billing.paymentAccount(session.username, data),
+            );
+            return;
+          }
+          const action = path.match(
+            /^\/admin\/api\/billing\/requests\/([a-f0-9-]{36})\/(review|verify-deposit|approve)$/i,
+          );
+          if (action) {
+            json(
+              200,
+              await service.billing[
+                action[2] === 'verify-deposit' ? 'verifyDeposit' : action[2]
+              ](session.username, action[1], data),
+            );
+            return;
+          }
+        }
       }
       const list = path.match(
         /^\/admin\/api\/(accounts|stores|bookings|movements|studio|subscriptions|audit)$/,
@@ -223,6 +554,11 @@ export function createAdminHandler({
         const actor = session.username;
         const plan = path.match(/^\/admin\/api\/plans(?:\/([a-f0-9-]{36}))?$/i);
         if (plan) {
+          if (
+            !['merchant', 'customer'].includes(data.account_type) ||
+            !['basic', 'silver', 'gold'].includes(data.tier)
+          )
+            throw error(422, 'اختر نوع الحساب وفئة الباقة.');
           json(200, await service.savePlan(actor, data, plan[1]));
           return;
         }
@@ -268,6 +604,8 @@ export function createAdminHandler({
         const subscription = path.match(
           /^\/admin\/api\/subscriptions\/([^/]+)\/(assign|status)$/,
         );
+        if (subscription?.[2] === 'assign')
+          throw error(410, 'يجب تفعيل الاشتراك من طلب موثق وإيداع متحقق منه.');
         if (subscription) {
           json(
             200,
@@ -288,6 +626,10 @@ export function createAdminHandler({
       }
       throw error(404, 'المسار غير متاح.');
     } catch (failure) {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
       const status =
         failure instanceof ApiError
           ? failure.status

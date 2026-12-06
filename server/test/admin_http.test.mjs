@@ -173,3 +173,20 @@ test('admin HTTP isolates authentication, rejects cross-origin/CSRF and serves o
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('independent admin roles cannot inherit deposit approval or unrelated ledger permissions',async()=>{
+  const {requireAdminPermission}=await import('../src/admin/permissions.mjs');
+  const password='isolated-role-test-only';
+  const auth=createAdminAuth({accounts:[{username:'packages-admin',passwordHash:hashAdminPassword(password),role:'package_manager'},{username:'bank-verifier',passwordHash:hashAdminPassword(password),role:'finance_verifier'}]});
+  const packages=auth.login({username:'packages-admin',password},'role-test-one');
+  const finance=auth.login({username:'bank-verifier',password},'role-test-two');
+  assert.notEqual(packages.id,finance.id);
+  assert.doesNotThrow(()=>requireAdminPermission(packages,'POST','/admin/api/plans'));
+  assert.throws(()=>requireAdminPermission(packages,'POST','/admin/api/billing/requests/test/approve'),{status:403});
+  assert.throws(()=>requireAdminPermission(packages,'POST','/admin/api/billing/requests/test/verify-deposit'),{status:403});
+  assert.doesNotThrow(()=>requireAdminPermission(finance,'POST','/admin/api/billing/requests/test/verify-deposit'));
+  assert.doesNotThrow(()=>requireAdminPermission(finance,'POST','/admin/api/billing/requests/test/approve'));
+  assert.throws(()=>requireAdminPermission(finance,'POST','/admin/api/plans'),{status:403});
+  assert.throws(()=>requireAdminPermission(finance,'GET','/admin/api/movements'),{status:403});
+  assert.throws(()=>requireAdminPermission(finance,'POST','/admin/api/billing/payment-accounts'),{status:403});
+});

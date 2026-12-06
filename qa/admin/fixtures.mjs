@@ -7,6 +7,7 @@ import { AdminService } from '../../server/src/admin/service.mjs';
 export async function fixtures(finance, identity, videoBase64) {
   const store = new Fin08Store(finance, {
     cursorSecret: randomBytes(32).toString('base64url'),
+    privacySecret: randomBytes(32).toString('hex'),
   });
   const admin = new AdminService({ finance, identity });
   const issuer = { id: 'synthetic-browser-issuer', role: 'identity_service' };
@@ -164,5 +165,37 @@ export async function fixtures(finance, identity, videoBase64) {
     enabled: true,
     reason: 'بيانات اختبار معزولة',
   });
-  return { store, admin, merchants, customers };
+  const bank = await admin.billing.paymentAccount('smoke-operator', {
+    provider: 'synthetic-bank',
+    recipient: 'ISOLATED-TEST-ACCOUNT',
+    label: 'حساب اختبار فقط',
+    instructions: 'بيانات اصطناعية؛ لا تحوّل أموالًا إلى هذا الحساب',
+    reason: 'تهيئة اختبار معزول',
+  });
+  await admin.billing.policy('smoke-operator', {
+    version: (await admin.billing.settings()).policy.version,
+    renewal_mode: 'append',
+    upgrade_mode: 'immediate',
+    reason: 'تهيئة سياسة الاختبار المعزول',
+  });
+  await admin.syncCommercialProfiles('smoke-operator', {
+    reason: 'تهيئة ملفات اختبار معزولة',
+  });
+  await admin.engagement.configure('smoke-operator', {
+    ...(await admin.engagement.settings()),
+    enabled: true,
+    attachments_enabled: true,
+    survey_notifications_enabled: true,
+    feedback_notifications_enabled: true,
+    privacy_min_responses: 5,
+    reason: 'تهيئة اختبار المشاركة',
+  });
+  const ticket = await store.engagement.createTicket(customers[0], {
+    kind: 'complaint',
+    anonymous: true,
+    title: 'اختبار متابعة شكوى',
+    description: 'بيانات اصطناعية لفحص الردود والصلاحيات',
+    category: 'فحص المتصفح',
+  });
+  return { store, admin, merchants, customers, bank, ticket };
 }

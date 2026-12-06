@@ -20,6 +20,7 @@ export function createFinanceProvisioner({ fetchImpl, settings }) {
     const payload = customer
       ? {customer_id:account.subject,phone,proof_reference:account.finance_proof_reference}
       : {merchant_id:account.subject,verified_display_name:account.display_name};
+    if(account.created_at){payload.registered_at=new Date(account.created_at).toISOString();payload.account_name=account.display_name??null;payload.phone=phone;}
     const token = signIdentityJwt({privateKey,issuer,audience,
       subject:'maqwati-identity-service',role:'identity_service',lifetimeSeconds:60});
     const controller = new AbortController();

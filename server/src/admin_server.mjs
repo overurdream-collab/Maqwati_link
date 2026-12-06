@@ -8,8 +8,6 @@ for (const key of [
   'ADMIN_FINANCE_DATABASE_URL',
   'ADMIN_IDENTITY_DATABASE_URL',
   'ADMIN_ORIGIN',
-  'ADMIN_USERNAME',
-  'ADMIN_PASSWORD_HASH',
 ]) {
   if (!process.env[key])
     throw new Error('Missing administrative configuration: ' + key);
@@ -34,6 +32,9 @@ const service = new AdminService({ finance, identity });
 const auth = createAdminAuth({
   username: process.env.ADMIN_USERNAME,
   passwordHash: process.env.ADMIN_PASSWORD_HASH,
+  accounts: process.env.ADMIN_ACCOUNTS_JSON
+    ? JSON.parse(process.env.ADMIN_ACCOUNTS_JSON)
+    : undefined,
 });
 const port = Number(process.env.ADMIN_PORT ?? 3010);
 if (!Number.isInteger(port) || port < 1 || port > 65535)

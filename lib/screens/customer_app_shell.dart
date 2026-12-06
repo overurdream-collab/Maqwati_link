@@ -1,3 +1,7 @@
+import 'engagement_screens.dart';
+import 'staff_screens.dart';
+import '../widgets/notifications/subscription_notifications_host.dart';
+import 'subscriptions_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -301,6 +305,21 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       context,
       accountName: profile?.name ?? widget.customerName,
       roleLabel: 'العميل',
+      onOpenWorkspaces: widget.claimsGateway is Fin08HttpClaimsGateway
+          ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => StaffHubScreen(
+                  gateway: widget.claimsGateway as Fin08HttpClaimsGateway)))
+          : null,
+      onOpenEngagement: widget.claimsGateway is Fin08HttpClaimsGateway
+          ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => EngagementHubScreen(
+                  gateway: widget.claimsGateway as Fin08HttpClaimsGateway)))
+          : null,
+      onOpenSubscriptions: widget.claimsGateway is Fin08HttpClaimsGateway
+          ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => SubscriptionsScreen(
+                  gateway: widget.claimsGateway as Fin08HttpClaimsGateway)))
+          : null,
       phone: profile?.phone,
       address: addressValue is String ? addressValue : null,
       onChangeTheme: widget.onToggleTheme,
@@ -341,7 +360,13 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SubscriptionNotificationsHost(
+      gateway: widget.claimsGateway is Fin08HttpClaimsGateway
+          ? widget.claimsGateway as Fin08HttpClaimsGateway
+          : null,
+      child: _buildWorkspace(context));
+
+  Widget _buildWorkspace(BuildContext context) {
     return Scaffold(
       backgroundColor: context.colors.background,
       body: SafeArea(

@@ -10,6 +10,9 @@ export const isolatedMigrations = {
     '011_bookings.sql',
     '012_storefront.sql',
     '014_admin_commercial.sql',
+    '015_subscription_requests.sql',
+    '017_staff_workspaces.sql',
+    '018_engagement.sql',
   ],
   // OTP HTTP tests use the identity test URL; co-location is test-only.
   identity: [
@@ -17,6 +20,7 @@ export const isolatedMigrations = {
     '009_p0_identity_sessions.sql',
     '010_p0_identity_session_devices.sql',
     '013_admin_identity.sql',
+    '016_identity_commercial_profile.sql',
     '009_fin25_gateway_isolated.sql',
     '010_fin25_otp_isolated.sql',
   ],

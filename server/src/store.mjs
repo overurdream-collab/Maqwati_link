@@ -1,3 +1,8 @@
+import { EngagementService } from './engagement.mjs';
+import { StaffService } from './staff.mjs';
+import { actorContext } from './actor_context.mjs';
+import { reserveUsage } from './subscription_limits.mjs';
+import { SubscriptionService } from './subscriptions.mjs';
 import { randomUUID } from 'node:crypto';
 import { listMerchantContacts, listMerchantContactClaims } from './merchant_read.mjs';
 import { listCustomerRelationships } from './customer_relationships.mjs';
@@ -26,9 +31,14 @@ const verifiedJoin = `
        WHERE e.normalized_phone = c.normalized_phone AND e.revoked_at IS NULL) = 1`;
 
 export class Fin08Store {
-  constructor(pool, { cursorSecret, now }) {
+  constructor(pool, { cursorSecret, now,privacySecret }) {
     if (!cursorSecret || cursorSecret.length < 32) throw new Error('CURSOR_SECRET must have at least 32 characters');
     this.pool = pool;
+    if(privacySecret!==undefined&&!/^[a-f0-9]{64}$/i.test(privacySecret))throw new Error('ENGAGEMENT_PRIVACY_KEY must be 32 random bytes in hexadecimal');
+    this.privacySecret=privacySecret;
+    this.engagement=new EngagementService(this);
+    this.subscriptions = new SubscriptionService(this);
+    this.staff = new StaffService(this);
     this.cursorSecret = cursorSecret;
     this.now = typeof now === 'function' ? now : () => new Date();
     this.ledger = new FinancialLedgerService(this);
@@ -43,7 +53,11 @@ export class Fin08Store {
     const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
+      const context=actorContext.getStore();
+      if(context?.staff)await this.staff.recheck(c,context);
+      if(context?.principalId)await c.query("SELECT set_config('maqwati.executor',$1,true)",[context.principalId]);
       const out = await fn(c);
+      if(context?.staff)await c.query('INSERT INTO staff_activity(id,merchant_id,membership_id,actor_id,method,route,outcome) VALUES($1,$2,$3,$4,$5,$6,$7)',[randomUUID(),context.ownerId,context.staff.id,context.principalId,context.method,context.path,'completed_transaction']);
       await c.query('COMMIT');
       return out;
     } catch (err) {
@@ -67,7 +81,14 @@ export class Fin08Store {
   async audit(c, actorId, entityType, entityId, action, metadata = {}) {
     await c.query(`INSERT INTO fin08_audit_events
       (id,actor_id,entity_type,entity_id,action,metadata) VALUES($1,$2,$3,$4,$5,$6::jsonb)`,
-      [randomUUID(), actorId, entityType, String(entityId), action, JSON.stringify(metadata)]);
+      [randomUUID(), actorContext.getStore()?.principalId??actorId, entityType, String(entityId), action, JSON.stringify(metadata)]);
+  }
+  async subscriptionProfile(db,subject,role,body){
+    if(body.registered_at===undefined)return;
+    const date=new Date(body.registered_at);
+    if(Number.isNaN(date.getTime())||date.getTime()>Date.now()+60000)throw new ApiError(422,'invalid_input','Invalid registration timestamp');
+    const name=body.account_name==null?null:assertText(body.account_name,'account_name',160);
+    await db.query('INSERT INTO subscription_account_profiles(subject,account_type,account_name,registered_at,phone) VALUES($1,$2,$3,$4,$5) ON CONFLICT(subject,account_type) DO UPDATE SET phone=COALESCE(subscription_account_profiles.phone,EXCLUDED.phone)',[subject,role,name,date,body.phone?normalizePhone(body.phone):null]);
   }
   async onboardMerchant(actor, body) {
     const merchantId = assertText(body.merchant_id, 'merchant_id', 200);
@@ -76,9 +97,14 @@ export class Fin08Store {
     return this.tx(async c => {
       await c.query(`INSERT INTO merchant_profiles(merchant_id,verified_display_name) VALUES($1,$2)
         ON CONFLICT (merchant_id) DO UPDATE SET verified_display_name=EXCLUDED.verified_display_name`,[merchantId,name]);
+      await this.subscriptionProfile(c,merchantId,'merchant',body);
       await this.audit(c, actor.id, 'merchant', merchantId, 'verified_profile_upserted');
       return { merchant_id: merchantId, verified_display_name: name };
     });
+  }
+  async editContact(actor,id,body){
+    const name=assertText(body.name,'name',160);if(name.length<2)throw new ApiError(422,'invalid_input','Contact name too short');
+    return this.tx(async db=>{const before=(await db.query('SELECT id,display_name FROM merchant_contacts WHERE id=$1 AND merchant_id=$2 FOR UPDATE',[uuid(id,'contact_id'),actor.id])).rows[0];if(!before)throw missing();await db.query('UPDATE merchant_contacts SET display_name=$3 WHERE id=$1 AND merchant_id=$2',[id,actor.id,name]);await this.audit(db,actor.id,'merchant_contact',id,'name.updated',{before:before.display_name,after:name});return {id,name};});
   }
   async createContact(actor, body) {
     const displayName = assertText(body.name, 'name', 160);
@@ -86,6 +112,7 @@ export class Fin08Store {
     const phone = normalizePhone(body.phone);
     return this.tx(async c => {
       await this.lockPhone(c,phone);
+      await reserveUsage(c,actor,'customers',1,{stock:true});
       const id = randomUUID();
       const {rows} = await c.query(`INSERT INTO merchant_contacts(id,merchant_id,display_name,normalized_phone)
         VALUES($1,$2,$3,$4) RETURNING id,display_name AS name,normalized_phone AS phone,created_at`,[id,actor.id,displayName,phone]);
@@ -187,6 +214,7 @@ export class Fin08Store {
           }
         }
       }
+      await reserveUsage(c,actor,'operations');
       const id = randomUUID();
       const {rows} = await c.query(`INSERT INTO merchant_claims(id,merchant_id,contact_id,amount,currency,description,idempotency_key,request_digest,operation_type)
         VALUES($1,$2,$3,$4::numeric,$5,$6,$7,$8,$9)
@@ -217,6 +245,7 @@ export class Fin08Store {
         const prior = await c.query('SELECT customer_id,normalized_phone FROM customer_phone_evidence WHERE proof_reference=$1',[proofRef]);
         if (!prior.rowCount || prior.rows[0].customer_id!==customerId || prior.rows[0].normalized_phone!==phone) throw conflict('Proof reference already assigned');
       } else await this.audit(c,actor.id,'phone_proof',proofRef,'verified_evidence_added',{customer_id:customerId});
+      await this.subscriptionProfile(c,customerId,'customer',body);
       await this.reconcilePhone(c,phone);
       const owners = await c.query(`SELECT COUNT(DISTINCT customer_id)::int AS count FROM customer_phone_evidence
         WHERE normalized_phone=$1 AND revoked_at IS NULL`,[phone]);
@@ -341,6 +370,10 @@ export class Fin08Store {
         WHERE c.merchant_id=$1 AND c.id=$2 FOR UPDATE OF c`,[actor.id,contactId]);
       if (!rows.length) throw missing();
       const customerId=rows[0].customer_id;
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`quota:customer:${customerId}`]);
+      const existing=await c.query('SELECT id,status,contact_id FROM merchant_relationships WHERE merchant_id=$1 AND customer_id=$2',[actor.id,customerId]);
+      if(existing.rowCount){if(existing.rows[0].status==='pending'&&existing.rows[0].contact_id===contactId)return {relationship_id:existing.rows[0].id,status:'pending',replayed:true};throw conflict('Relationship already exists for this customer');}
+      await reserveUsage(c,{id:customerId,role:'customer'},'financial_merchants',1,{stock:true});
       const saved=await c.query(`INSERT INTO merchant_relationships(id,merchant_id,customer_id,contact_id)
         VALUES($1,$2,$3,$4) ON CONFLICT(merchant_id,customer_id) DO NOTHING RETURNING id,status`,[randomUUID(),actor.id,customerId,contactId]);
       if (!saved.rowCount) {

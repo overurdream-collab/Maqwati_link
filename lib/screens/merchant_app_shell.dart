@@ -1,3 +1,7 @@
+import 'engagement_screens.dart';
+import 'staff_screens.dart';
+import '../widgets/notifications/subscription_notifications_host.dart';
+import 'subscriptions_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_models.dart';
@@ -256,13 +260,39 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
         context,
         accountName: widget.accountName,
         roleLabel: 'تاجر',
+        onOpenWorkspaces: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => StaffHubScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
+        onOpenStaff: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => MerchantStaffScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
+        onOpenEngagement: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => EngagementHubScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
+        onOpenSubscriptions: widget.gateway is Fin08HttpClaimsGateway
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => SubscriptionsScreen(
+                    gateway: widget.gateway as Fin08HttpClaimsGateway)))
+            : null,
         onChangeTheme: widget.onToggleTheme,
         onOpenFin08: widget.onOpenFin08,
         onLogout: widget.onLogout,
       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SubscriptionNotificationsHost(
+      gateway: widget.gateway is Fin08HttpClaimsGateway
+          ? widget.gateway as Fin08HttpClaimsGateway
+          : null,
+      child: _buildWorkspace(context));
+
+  Widget _buildWorkspace(BuildContext context) {
     final c = context.colors;
     final projection = _projection;
     final verifiedCustomerMatches =

@@ -183,6 +183,16 @@ try {
     await page.locator('#modal').waitFor({ state: 'visible' });
     await page.locator('#modal [name=reason]').fill(reason);
     await page.locator('#modal-submit').click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('#modal').open ||
+        document.querySelector('#modal-error').textContent.trim().length > 0,
+    );
+    assert.equal(
+      await page.locator('#modal-error').textContent(),
+      '',
+      'Administrative save must succeed',
+    );
     await page.locator('#modal').waitFor({ state: 'hidden' });
     await page.waitForFunction(
       () =>
@@ -201,6 +211,7 @@ try {
   await page.locator('#page-actions button').click();
   await page.locator('#modal [name=name]').fill('باقة فحص المتصفح');
   await page.locator('#modal [name=price]').fill('2450.0001');
+  await page.locator('#modal [name=duration_days]').fill('30');
   await confirm('إنشاء باقة اختبار من المتصفح');
   assert.ok(
     (await fixture.admin.plans()).items.some(
@@ -211,13 +222,58 @@ try {
     path: fileURLToPath(new URL('plans.png', output)),
     fullPage: true,
   });
-  await navigate('merchants', 'التجار');
+  const chosen = (await fixture.admin.plans()).items.find(
+    (p) => p.name === 'باقة فحص المتصفح',
+  );
+  const owner = fixture.merchants[0];
+  let request = await fixture.store.subscriptions.create(
+    owner,
+    { plan_id: chosen.id, payment_account_id: fixture.bank.id },
+    randomUUID(),
+  );
+  request = await fixture.store.subscriptions.submit(owner, request.id, {
+    version: request.version,
+    reference: 'BROWSER-VERIFIED-TRANSFER',
+    deposit_date: new Date().toISOString().slice(0, 10),
+    receipt_mime: 'image/png',
+    receipt_base64:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jr1cAAAAASUVORK5CYII=',
+  });
+  await navigate('requests', 'طلبات الاشتراك');
   await page
-    .locator('tbody tr')
+    .getByRole('button', { name: 'تفاصيل ومراجعة', exact: true })
     .first()
-    .getByRole('button', { name: 'تفعيل باقة', exact: true })
     .click();
-  await confirm('تفعيل باقة اختبار من المتصفح');
+  await page
+    .getByRole('button', { name: 'تسجيل إيداع متحقق منه', exact: true })
+    .click();
+  await page.locator('#modal [name=amount]').fill('2450.0001');
+  await page
+    .locator('#modal [name=evidence]')
+    .fill('مطابقة كشف بنك اصطناعي منفصلة عن الإيصال');
+  await confirm('تسجيل وصول إيداع اصطناعي موثق');
+  await page
+    .getByRole('button', { name: 'تفاصيل ومراجعة', exact: true })
+    .first()
+    .click();
+  await page
+    .getByRole('button', {
+      name: 'اعتماد الإيداع وتفعيل الاشتراك',
+      exact: true,
+    })
+    .click();
+  await confirm('اعتماد طلب الاشتراك من المتصفح بعد التحقق');
+  assert.equal(
+    (await fixture.store.subscriptions.mine(owner)).requests.find(
+      (r) => r.id === request.id,
+    ).status,
+    'active',
+  );
+  await page.screenshot({
+    path: fileURLToPath(new URL('subscription-requests.png', output)),
+    fullPage: true,
+  });
+  await navigate('merchants', 'التجار');
   await navigate('subscriptions', 'الاشتراكات');
   assert.ok(await page.locator('tbody tr').count());
   await navigate('services', 'التحكم بالخدمات');
@@ -282,8 +338,65 @@ try {
     ['bookings', 'الحجوزات'],
     ['movements', 'السجل المالي'],
     ['audit', 'سجل التدقيق'],
+    ['billing_settings', 'إعدادات الاشتراكات'],
+    ['deposits', 'الإيداعات'],
+    ['staff', 'إدارة الموظفين'],
+    ['engagement_settings', 'إعدادات المشاركة'],
   ])
     await navigate(id, title);
+  await navigate('surveys', 'الاستبيانات والآراء');
+  await page.locator('#page-actions button').click();
+  await page.locator('#modal [name=title]').fill('استبيان من المتصفح');
+  await page.locator('#modal [name^=question_]').fill('هل الخدمة واضحة؟');
+  await page.locator('#modal [name^=type_]').selectOption('yes_no');
+  const local = (date) =>
+    new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  await page
+    .locator('#modal [name=starts_at]')
+    .fill(local(new Date(Date.now() - 60000)));
+  await page
+    .locator('#modal [name=ends_at]')
+    .fill(local(new Date(Date.now() + 86400000)));
+  await page.locator('#modal [name=status]').selectOption('published');
+  await confirm('إنشاء استبيان اصطناعي من المتصفح');
+  const survey = (
+    await fixture.admin.engagement.surveys(new URLSearchParams())
+  ).items.find((s) => s.title === 'استبيان من المتصفح');
+  assert.ok(survey);
+  const detailed = await fixture.store.engagement.detail(
+    fixture.customers[0],
+    survey.id,
+  );
+  await fixture.store.engagement.respond(fixture.customers[0], survey.id, {
+    answers: { [detailed.questions[0].id]: true },
+  });
+  await page.screenshot({
+    path: fileURLToPath(new URL('surveys.png', output)),
+    fullPage: true,
+  });
+  await navigate('feedback', 'الاقتراحات والشكاوى');
+  await page
+    .getByRole('button', { name: 'فتح ومتابعة', exact: true })
+    .first()
+    .click();
+  await page
+    .locator('#modal [name=message]')
+    .fill('رد اصطناعي من لوحة الإدارة');
+  await confirm('اختبار الرد على شكوى من المتصفح');
+  assert.ok(
+    (
+      await fixture.store.engagement.ticket(
+        fixture.customers[0],
+        fixture.ticket.id,
+      )
+    ).messages.some((m) => m.body === 'رد اصطناعي من لوحة الإدارة'),
+  );
+  await page.screenshot({
+    path: fileURLToPath(new URL('feedback.png', output)),
+    fullPage: true,
+  });
   assert.equal(
     JSON.stringify((await fixture.admin.overview()).currencies),
     baseline,
@@ -325,7 +438,8 @@ try {
   );
   assert.deepEqual(errors, []);
   const summary = {
-    sections: 11,
+    sections: 14,
+    deposit_verification_and_atomic_activation: true,
     login_logout: true,
     plan_price_exact: true,
     assignment: true,

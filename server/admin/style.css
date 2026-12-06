@@ -1287,3 +1287,35 @@ footer {
     box-shadow: none;
   }
 }
+.receipt-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: 12px;
+  margin: 16px auto;
+}
+
+.question-card {
+  border: 1px solid var(--border, #e0e3f9);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 16px 0;
+  min-width: 0;
+}
+.question-card legend {
+  font-weight: 800;
+  padding: 0 8px;
+}
+.survey-editor {
+  display: grid;
+  gap: 10px;
+}
+.answer-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.internal-note {
+  background: #fff5dc;
+  border-color: #eed594;
+}

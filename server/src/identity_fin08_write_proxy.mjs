@@ -1,9 +1,20 @@
+import { COMMERCIAL_ERRORS } from './commercial_errors.mjs';
 // Explicit allowlist for authenticated financial mutations. No arbitrary URL,
 // method, query or header forwarding is possible from the public edge.
 import { IdentityError } from './identity_logic.mjs';
 
 const ID = '[a-f0-9-]{36}';
 const routeRole = [
+  {pattern:/^\/v1\/engagement\/tickets$/,roles:['merchant','customer']},
+  {pattern:/^\/v1\/engagement\/tickets\/[a-f0-9-]{36}\/reply$/i,roles:['merchant','customer']},
+  {pattern:/^\/v1\/engagement\/surveys\/[a-f0-9-]{36}\/(draft|grant|respond|response-access)$/i,roles:['merchant','customer']},
+  {pattern:/^\/v1\/engagement\/notifications\/[a-f0-9-]{36}\/read$/i,roles:['merchant','customer']},
+  {pattern:/^\/v1\/staff\/[a-f0-9-]{36}\/accept$/i,roles:['merchant','customer']},
+  {pattern:/^\/v1\/merchant\/staff(?:\/(?:activity|roles|[a-f0-9-]{36}|roles\/[a-f0-9-]{36}))?$/i,roles:['merchant']},
+  {pattern:/^\/v1\/merchant\/contacts\/[a-f0-9-]{36}$/i,roles:['merchant']},
+  {pattern:/^\/v1\/subscriptions\/notifications\/[a-f0-9-]{36}\/read$/i,roles:['merchant','customer']},
+  {pattern:/^\/v1\/subscriptions\/(requests|trial)$/,roles:['merchant','customer']},
+  {pattern:/^\/v1\/subscriptions\/requests\/[a-f0-9-]{36}\/(proof|cancel)$/i,roles:['merchant','customer']},
   { pattern: /^\/v1\/merchant\/contacts$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/claims$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/relationship-requests$/, roles: ['merchant'] },
@@ -37,25 +48,26 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
       base.search || base.hash || base.pathname !== '/') {
     throw new TypeError('Invalid private FIN08 origin');
   }
-  return async function writeFinance({ url, authorization, account, body, idempotencyKey }) {
+  return async function writeFinance({ url, authorization, account, body, idempotencyKey, workspace }) {
     const path = new URL(url, 'http://localhost');
     if (path.search) throw new IdentityError(400, 'Invalid query');
     const match = routeRole.find(item => item.pattern.test(path.pathname));
     if (!match) throw new IdentityError(404, 'Not found');
-    if (!account || !match.roles.includes(account.role)) throw new IdentityError(403, 'Role not allowed');
+    if(workspace!==undefined&&(typeof workspace!=='string'||!/^[a-f0-9-]{36}$/i.test(workspace)))throw new IdentityError(400,'Invalid workspace');
+    if (!account || (!match.roles.includes(account.role)&&!(workspace&&match.roles.includes('merchant')&&['merchant','customer'].includes(account.role)))) throw new IdentityError(403, 'Role not allowed');
     if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
       throw new IdentityError(401, 'Authentication required');
     }
     if (typeof body !== 'string' || body.length === 0) throw new IdentityError(400, 'Invalid JSON');
     const requestLimit = path.pathname === '/v1/merchant/storefront'
-      ? 28_000_000 : MAX_REQUEST_BYTES;
+      ? 28_000_000 : path.pathname.startsWith('/v1/engagement/')?6_800_000 : /^\/v1\/subscriptions\/requests\/[a-f0-9-]{36}\/proof$/i.test(path.pathname) ? 6_800_000 : MAX_REQUEST_BYTES;
     if (Buffer.byteLength(body, 'utf8') > requestLimit) throw new IdentityError(413, 'Request too large');
     let parsed;
     try { parsed = JSON.parse(body); } catch { throw new IdentityError(400, 'Invalid JSON'); }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new IdentityError(400, 'Invalid JSON');
     }
-    const headers = { authorization, accept: 'application/json', 'content-type': 'application/json' };
+    const headers = { ...(workspace?{'x-merchant-workspace':workspace}:{}),authorization, accept: 'application/json', 'content-type': 'application/json' };
     if (idempotencyKey !== undefined) {
       if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(idempotencyKey)) {
         throw new IdentityError(400, 'Invalid idempotency key');
@@ -69,7 +81,7 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
       const result = await fetchImpl(target, {
         method: 'POST', headers, body, redirect: 'error', signal: abort.signal,
       });
-      if (result.status === 401 || result.status === 403) {
+      if (result.status === 401 || result.status === 403&&!((result.headers.get('content-type')||'').toLowerCase().includes('application/json'))) {
         throw new IdentityError(result.status, 'FIN08 access denied');
       }
       if (result.status >= 500) throw new IdentityError(503, 'Financial service unavailable');
@@ -101,6 +113,7 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
       if (!data || typeof data !== 'object' || Array.isArray(data)) {
         throw new IdentityError(502, 'Invalid financial response');
       }
+      if(result.status===403){if(Object.hasOwn(COMMERCIAL_ERRORS,data.error))return {status:403,data:{error:data.error,message:COMMERCIAL_ERRORS[data.error]}};throw new IdentityError(403,'FIN08 access denied');}
       if (result.status >= 400 && result.status < 500) {
         const safe = { error: typeof data.error === 'string' ? data.error : 'request_failed' };
         if (typeof data.message === 'string') safe.message = data.message;
