@@ -1,0 +1,95 @@
+{
+  "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+  "repository": "overurdream-collab/Maqwati_link",
+  "runs": [
+    {
+      "id": 47748267793,
+      "name": "FIN25 Docker Compose config",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267793"
+    },
+    {
+      "id": 47748267878,
+      "name": "FIN25 PostgreSQL isolated integration",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267878"
+    },
+    {
+      "id": 47748267832,
+      "name": "FIN19 Ledger Integrity",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267832"
+    },
+    {
+      "id": 47748267794,
+      "name": "Security and isolated financial acceptance",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267794"
+    },
+    {
+      "id": 47748267810,
+      "name": "FIN-08 Backend Contract and PostgreSQL Integration",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267810"
+    },
+    {
+      "id": 47748267813,
+      "name": "CodeQL JavaScript security",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267813"
+    },
+    {
+      "id": 47748267856,
+      "name": "Admin panel browser acceptance",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267856"
+    },
+    {
+      "id": 47748267795,
+      "name": "P0 auth integration safety checks",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267795"
+    },
+    {
+      "id": 47748267797,
+      "name": "Flutter UI and financial regression",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47748267797"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 16028659331,
+      "name": "qat-link-android-debug-apk",
+      "size_in_bytes": 98040599,
+      "url": "https://api.github.com/repos/overurdream-collab/Maqwati_link/actions/artifacts/16028659331",
+      "archive_download_url": "https://api.github.com/repos/overurdream-collab/Maqwati_link/actions/artifacts/16028659331/zip",
+      "expired": false,
+      "created_at": "2026-12-07T04:24:09Z",
+      "expires_at": "2026-12-14T04:24:03Z",
+      "updated_at": "2026-12-07T04:24:09Z",
+      "digest": "sha256:6f13ed5fb446c89eaba0c49adab191928154ac5adbf2d7f11f525bc0d6785cad",
+      "workflow_run": {
+        "id": 47748267797,
+        "repository_id": 1485419428,
+        "head_repository_id": 1485419428,
+        "head_branch": "fix/financial-cycle-sync-scale",
+        "head_sha": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368"
+      }
+    }
+  ],
+  "limitations": [
+    "Build verification artifact; no Android runtime or real SMS/Telegram delivery established.",
+    "The default Flutter workflow supplies no MAQWATI_API_BASE_URL; its debug APK is not a configured pilot release.",
+    "Evidence belongs only to the source_commit above; later documentation commits have separate checks."
+  ]
+}

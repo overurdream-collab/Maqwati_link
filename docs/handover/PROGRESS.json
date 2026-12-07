@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "updated_on": "2026-12-07",
+  "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+  "branch": "fix/financial-cycle-sync-scale",
+  "pull_request": "https://github.com/overurdream-collab/Maqwati_link/pull/2",
+  "phase": "cloud_verified_native_pilot_pending",
+  "production_deployment_performed": false,
+  "note": "Source results are pinned to source_commit; later documentation revisions have their own Git history and CI. A linked file is evidence location, not proof by itself.",
+  "steps": [
+    {
+      "id": "FC01",
+      "title": "قرارات المالك للدورة المالية",
+      "status": "documented",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/financial-cycle/DECISIONS_AR.md"
+      ],
+      "next_action": "التزم بالقرارات، واسأل عن أي قاعدة تجارية جديدة غير محسومة."
+    },
+    {
+      "id": "FC02",
+      "title": "المصدر المالي والإسقاطات والصلاحيات",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "server/test/financial_cycle.integration.test.mjs",
+        "docs/financial-cycle/REPORT_AR.md"
+      ],
+      "next_action": "حافظ على المصدر المعتمد والحمايات والعملات عند أي تعديل."
+    },
+    {
+      "id": "FC03",
+      "title": "الحفظ المشفر وإعادة الإرسال",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "test/services/financial_vault_test.dart",
+        "test/services/financial_offline_gateway_test.dart"
+      ],
+      "next_action": "أكمل قتل عملية Android وإعادة فتحها دون شبكة في P03."
+    },
+    {
+      "id": "FC04",
+      "title": "المزامنة والصفحات والكشف الأصلي",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "test/services/financial_records_pager_test.dart",
+        "docs/financial-cycle/benchmarks/ui-2026-12-07.json"
+      ],
+      "next_action": "قس الأداء على الهاتف والشبكة المحدودين في P04."
+    },
+    {
+      "id": "FC05",
+      "title": "مراقبة تيليجرام وحجب البيانات",
+      "status": "implemented_pending_live",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "server/test/operational_monitoring.test.mjs",
+        "deploy/monitoring/README_AR.md"
+      ],
+      "next_action": "اضبط القيم الخاصة على الخادم واختبر الوصول الفعلي في P05."
+    },
+    {
+      "id": "FC06",
+      "title": "الدورة الفعلية عبر الهوية والمال",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "server/test/phase_one_e2e.integration.test.mjs",
+        "docs/financial-cycle/REPORT_AR.md"
+      ],
+      "next_action": "أكمل SMS فعليًا على بيئة التجربة في P02."
+    },
+    {
+      "id": "FC07",
+      "title": "أحد عشر سيناريو متصفح مستقل",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/financial-cycle/benchmarks/ui-2026-12-07.json",
+        "qa/financial/smoke.mjs"
+      ],
+      "next_action": "لا تستبدل بها اختبار التطبيق الأصلي على جهازين."
+    },
+    {
+      "id": "FC08",
+      "title": "اختبار مليوني قيد والتنافس",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/financial-cycle/benchmarks/scale-2026-12-07.json",
+        "server/scripts/financial-scale.mjs"
+      ],
+      "next_action": "قس بيئة النشر الفعلية ولا تنسب نتيجة RAM إلى قرص الإنتاج."
+    },
+    {
+      "id": "FC09",
+      "title": "CI والبناء والتسليم للمراجعة",
+      "status": "delivered",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/handover/evidence/ci-ec206700.json"
+      ],
+      "next_action": "راجع PR #2 وبوابات القبول؛ APK الافتراضي غير مهيأ لتجربة دخول."
+    },
+    {
+      "id": "DOC01",
+      "title": "تنظيم التوثيق والتسليم المستمر",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-02-handover.md",
+      "evidence": [
+        "scripts/check_handover_docs.py",
+        ".github/scripts/check_feature_docs.py",
+        "docs/handover/evidence/documentation-validation.json"
+      ],
+      "next_action": "احفظ خطوة التسليم في PR #2، ثم استكمل أول بند قبول مفتوح بسجل جديد ونتيجة فعلية."
+    },
+    {
+      "id": "P01",
+      "title": "تشغيل Android على جهازين",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "جهز APK مهيأ وسجل SHA والجهاز والتوقيع ونتائج الرحلة."
+    },
+    {
+      "id": "P02",
+      "title": "SMS فعلي وجلسات",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اختبر حسابي تجربة دون وضع الهاتف أو الرمز في السجل العام."
+    },
+    {
+      "id": "P03",
+      "title": "استمرارية أصلية دون إنترنت",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اقتل العملية وأعد الفتح ثم الشبكة وأثبت مصدرًا واحدًا لكل عملية."
+    },
+    {
+      "id": "P04",
+      "title": "أداء الهاتف والشبكة",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "قس الحفظ والمزامنة والذاكرة والإطارات على الجهاز المقصود."
+    },
+    {
+      "id": "P05",
+      "title": "تيليجرام حي",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اختبر وصول رسالة وعطل اصطناعي وعودة الخدمة وإعادة المحاولة."
+    },
+    {
+      "id": "P06",
+      "title": "بيئة النشر والاستعادة",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "وثق الترحيلات وHTTPS والصلاحيات والنسخ والاستعادة وخطة الرجوع."
+    },
+    {
+      "id": "P07",
+      "title": "اعتماد التجربة المحدودة",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اعرض أدلة P01–P06 على المالك وحدد مجموعة التجربة وخدماتها."
+    }
+  ],
+  "ci_evidence": "docs/handover/evidence/ci-ec206700.json"
+}
