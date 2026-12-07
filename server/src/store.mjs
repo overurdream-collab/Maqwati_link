@@ -1,13 +1,14 @@
+import { FinancialCycleService } from './financial_cycle.mjs';
 import { EngagementService } from './engagement.mjs';
 import { StaffService } from './staff.mjs';
 import { actorContext } from './actor_context.mjs';
 import { reserveUsage } from './subscription_limits.mjs';
 import { SubscriptionService } from './subscriptions.mjs';
-import { randomUUID } from 'node:crypto';
+import { randomUUID,createHash } from 'node:crypto';
 import { listMerchantContacts, listMerchantContactClaims } from './merchant_read.mjs';
 import { listCustomerRelationships } from './customer_relationships.mjs';
 import { listMerchantRelationships } from './merchant_relationships.mjs';
-import { FinancialLedgerService } from './ledger.mjs';
+import { FinancialLedgerService,occurredAt } from './ledger.mjs';
 import { Fin14BatchService } from './batch.mjs';
 import { Fin15AmendmentService } from './amendments.mjs';
 import { Fin16CreditService } from './credit_limits.mjs';
@@ -34,6 +35,7 @@ export class Fin08Store {
   constructor(pool, { cursorSecret, now,privacySecret }) {
     if (!cursorSecret || cursorSecret.length < 32) throw new Error('CURSOR_SECRET must have at least 32 characters');
     this.pool = pool;
+    this.financialCycle=new FinancialCycleService(this);
     if(privacySecret!==undefined&&!/^[a-f0-9]{64}$/i.test(privacySecret))throw new Error('ENGAGEMENT_PRIVACY_KEY must be 32 random bytes in hexadecimal');
     this.privacySecret=privacySecret;
     this.engagement=new EngagementService(this);
@@ -49,10 +51,10 @@ export class Fin08Store {
     this.bookings = new BookingService(this);
     this.storefront = new StorefrontService(this);
   }
-  async tx(fn) {
+  async tx(fn, {repeatableRead=false}={}) {
     const c = await this.pool.connect();
     try {
-      await c.query('BEGIN');
+      await c.query(repeatableRead?'BEGIN ISOLATION LEVEL REPEATABLE READ':'BEGIN');
       const context=actorContext.getStore();
       if(context?.staff)await this.staff.recheck(c,context);
       if(context?.principalId)await c.query("SELECT set_config('maqwati.executor',$1,true)",[context.principalId]);
@@ -74,7 +76,12 @@ export class Fin08Store {
       [`fin08-phone:${phone}`]);
   }
   async lockRelationshipPair(c, merchantId, customerId) {
-    // Same serializable guard whether the relationship row exists yet or not.
+    // Phone ownership and pair consent use the same lock order in every write.
+    // This prevents a concurrent proof revocation racing a financial posting.
+    const phones=(await c.query(`SELECT DISTINCT c.normalized_phone FROM merchant_contacts c
+      JOIN merchant_relationships r ON r.contact_id=c.id AND r.merchant_id=c.merchant_id
+      WHERE r.merchant_id=$1 AND r.customer_id=$2 ORDER BY c.normalized_phone`,[merchantId,customerId])).rows;
+    for(const row of phones)await this.lockPhone(c,row.normalized_phone);
     await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',
       [`fin08:${merchantId}:${customerId}`]);
   }
@@ -112,8 +119,14 @@ export class Fin08Store {
     const phone = normalizePhone(body.phone);
     return this.tx(async c => {
       await this.lockPhone(c,phone);
+      if(body.client_contact_id!=null){
+        const localId=uuid(body.client_contact_id,'client_contact_id');
+        const existing=(await c.query('SELECT id,display_name AS name,normalized_phone AS phone,created_at FROM merchant_contacts WHERE merchant_id=$1 AND (id=$2 OR normalized_phone=$3)',[actor.id,localId,phone])).rows;
+        const byId=existing.find(r=>r.id===localId);if(byId&&byId.phone!==phone)throw conflict('Client contact identity reused with a different phone');
+        if(existing.length)return {...existing[0],replayed:true};
+      }
       await reserveUsage(c,actor,'customers',1,{stock:true});
-      const id = randomUUID();
+      const id = body.client_contact_id==null?randomUUID():uuid(body.client_contact_id,'client_contact_id');
       const {rows} = await c.query(`INSERT INTO merchant_contacts(id,merchant_id,display_name,normalized_phone)
         VALUES($1,$2,$3,$4) RETURNING id,display_name AS name,normalized_phone AS phone,created_at`,[id,actor.id,displayName,phone]);
       await this.reconcilePhone(c, phone);
@@ -121,7 +134,7 @@ export class Fin08Store {
       return rows[0];
     });
   }
-  async reconcilePhone(c, phone) {
+  async reconcilePhone(c, phone, {requestMerchant,requestCustomer}={}) {
     // An owner change is NEVER automatic. Refresh a stale proof only when the
     // same verified customer remains the sole current owner of this number.
     await c.query(`INSERT INTO verified_contact_links(merchant_id,contact_id,customer_id,proof_reference)
@@ -139,9 +152,9 @@ export class Fin08Store {
             WHERE old.proof_reference=verified_contact_links.proof_reference
               AND old.revoked_at IS NULL
           )`,[phone]);
-    await this.queueVerifiedRelationships(c,phone);
+    await this.queueVerifiedRelationships(c,phone,{requestMerchant,requestCustomer});
   }
-  async queueVerifiedRelationships(c, phone) {
+  async queueVerifiedRelationships(c, phone, {requestMerchant,requestCustomer}={}) {
     // Merchant's saved contact is its unilateral invitation; verification
     // creates a PENDING relationship request automatically, never approval.
     // No invitation is created for disputed phone ownership.
@@ -158,13 +171,13 @@ export class Fin08Store {
              WHERE owner.normalized_phone=$1 AND owner.revoked_at IS NULL)=1`,[phone]);
     for(const row of rows){
       const saved=await c.query(`INSERT INTO merchant_relationships
-        (id,merchant_id,customer_id,contact_id)
-        VALUES($1,$2,$3,$4)
+        (id,merchant_id,customer_id,contact_id,created_by_role)
+        VALUES($1,$2,$3,$4,$5)
         ON CONFLICT (merchant_id,customer_id) DO NOTHING RETURNING id`,
-        [randomUUID(),row.merchant_id,row.customer_id,row.contact_id]);
+        [randomUUID(),row.merchant_id,row.customer_id,row.contact_id,row.merchant_id===requestMerchant&&row.customer_id===requestCustomer?'customer':'merchant']);
       if(saved.rowCount){
         await this.audit(c,row.merchant_id,'relationship',saved.rows[0].id,
-          'merchant_private_contact_invitation_delivered_pending');
+          row.merchant_id===requestMerchant&&row.customer_id===requestCustomer?'customer_requested_relationship':'merchant_private_contact_invitation_delivered_pending');
       }
     }
   }
@@ -177,8 +190,12 @@ export class Fin08Store {
     if(type !== 'debt' && type !== 'payment') throw new ApiError(422,'invalid_input','type must be debt or payment');
     const description = body.description == null ? null : assertText(body.description, 'description', 500);
     const key = idempotencyKey(requestKey);
-    const hash = claimDigest({contactId,amount,currency:unit,description,type});
+    const recorded=occurredAt(body.occurred_at);
+    const clientId=body.client_operation_id==null?null:uuid(body.client_operation_id,'client_operation_id');
+    const originalHash=claimDigest({contactId,amount,currency:unit,description,type});
+    const hash=recorded||clientId?createHash('sha256').update(JSON.stringify([originalHash,recorded,clientId])).digest('hex'):originalHash;
     return this.tx(async c => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',[`financial-request:claim:${actor.id}:${key}`]);
       const contact = await c.query('SELECT id FROM merchant_contacts WHERE id=$1 AND merchant_id=$2',[contactId,actor.id]);
       if (!contact.rowCount) throw missing();
       // Idempotency replay must remain valid even if a later credit policy
@@ -192,7 +209,7 @@ export class Fin08Store {
         const {request_digest:omitted,...claim}=prior.rows[0];
         return {claim,replayed:true};
       }
-      let creditWarning=null;
+      let creditWarning=null,delegation=null;
       if(type==='debt'){
         // Prevent bypassing the policy by calling the legacy merchant-claims
         // endpoint after a relationship is approved. Pending/outside-app
@@ -211,17 +228,24 @@ export class Fin08Store {
             'SELECT id,status FROM merchant_relationships WHERE id=$1 FOR UPDATE',[rel.id]);
           if(latest.rows[0]?.status==='approved'){
             creditWarning=await this.credit.evaluateNewDebt(c,rel.id,unit,amount);
+            const policy=(await c.query('SELECT version FROM relationship_auto_approval_policies WHERE relationship_id=$1 AND enabled AND effective_at<=COALESCE($2::timestamptz,clock_timestamp())',[rel.id,recorded])).rows[0];
+            if(policy)delegation={customer:rel.customer_id,version:policy.version};
           }
         }
       }
       await reserveUsage(c,actor,'operations');
-      const id = randomUUID();
-      const {rows} = await c.query(`INSERT INTO merchant_claims(id,merchant_id,contact_id,amount,currency,description,idempotency_key,request_digest,operation_type)
-        VALUES($1,$2,$3,$4::numeric,$5,$6,$7,$8,$9)
+      const id = clientId??randomUUID();
+      const {rows} = await c.query(`INSERT INTO merchant_claims(id,merchant_id,contact_id,amount,currency,description,idempotency_key,request_digest,operation_type,occurred_at)
+        VALUES($1,$2,$3,$4::numeric,$5,$6,$7,$8,$9,COALESCE($10::timestamptz,clock_timestamp()))
         ON CONFLICT (merchant_id,idempotency_key) DO NOTHING
-        RETURNING id,contact_id,amount::text,currency,description,operation_type AS type,created_at,occurred_at`,[id,actor.id,contactId,amount,unit,description,key,hash,type]);
+        RETURNING id,contact_id,amount::text,currency,description,operation_type AS type,created_at,occurred_at`,[id,actor.id,contactId,amount,unit,description,key,hash,type,recorded]);
       if (rows.length) {
         await this.audit(c,actor.id,'merchant_claim',id,type==='payment'?'created_unacknowledged_payment':'created_unacknowledged_debt');
+        if(delegation){
+          await c.query("INSERT INTO customer_claim_decisions(claim_id,merchant_id,customer_id,decision,approval_method,auto_policy_version) VALUES($1,$2,$3,'accept','delegated_policy',$4)",[id,actor.id,delegation.customer,delegation.version]);
+          await this.postClaim(c,id,actor.id);
+          await this.audit(c,actor.id,'merchant_claim',id,'new_debt_approved_by_existing_customer_policy',{auto_policy_version:delegation.version,customer_id:delegation.customer});
+        }
         return {claim:rows[0],replayed:false,credit_warning:creditWarning};
       }
       const replay = await c.query(`SELECT id,contact_id,amount::text,currency,description,operation_type AS type,created_at,occurred_at,request_digest
@@ -357,7 +381,7 @@ export class Fin08Store {
       if (!r.rowCount) {
         const prior=await c.query('SELECT decision,customer_id FROM customer_claim_decisions WHERE claim_id=$1',[id]);
         if (!prior.rowCount || prior.rows[0].customer_id!==actor.id || prior.rows[0].decision!==selected) throw conflict('Claim already has a different decision');
-      } else await this.audit(c,actor.id,'merchant_claim',id,`customer_${selected}`);
+      } else await this.audit(c,actor.id,'merchant_claim',id,`${actor.role}_${selected}`);
       const posted=selected==='accept' ? await this.postClaim(c,id,actor.id) : false;
       return {claim_id:id,decision:selected,ledger_posted:posted,recorded: Boolean(r.rowCount)};
     });
@@ -393,14 +417,17 @@ export class Fin08Store {
     const id=uuid(relationshipId,'relationship_id');
     const selected=decision(body.decision);
     return this.tx(async c=>{
-      const pair=await c.query('SELECT merchant_id,customer_id FROM merchant_relationships WHERE id=$1 AND customer_id=$2',[id,actor.id]);
+      const ownerColumn=actor.role==='merchant'?'merchant_id':'customer_id';
+      if(!['merchant','customer'].includes(actor.role))throw missing();
+      const pair=await c.query('SELECT merchant_id,customer_id FROM merchant_relationships WHERE id=$1 AND '+ownerColumn+'=$2',[id,actor.id]);
       if (!pair.rowCount) throw missing();
-      await this.lockRelationshipPair(c,pair.rows[0].merchant_id,actor.id);
+      await this.lockRelationshipPair(c,pair.rows[0].merchant_id,pair.rows[0].customer_id);
       const rel=await c.query(`SELECT r.* FROM merchant_relationships r
         JOIN merchant_contacts c ON c.id=r.contact_id AND c.merchant_id=r.merchant_id
-        ${verifiedJoin} WHERE r.id=$1 AND r.customer_id=$2 FOR UPDATE OF r`,[id,actor.id]);
+        ${verifiedJoin} WHERE r.id=$1 AND r.${ownerColumn}=$2 FOR UPDATE OF r`,[id,actor.id]);
       if (!rel.rowCount) throw missing();
       const current=rel.rows[0];
+      if(current.created_by_role===actor.role)throw new ApiError(403,'forbidden','الموافقة مطلوبة من الطرف الآخر الذي لم يبدأ الارتباط.');
       const wanted=selected==='accept'?'approved':'rejected';
       if (current.status!== 'pending' && current.status!==wanted) throw conflict('Relationship has already been decided differently');
       if (current.status==='pending') {
@@ -411,7 +438,7 @@ export class Fin08Store {
       if (wanted==='approved') {
         const claimed=await c.query(`SELECT cl.id,cl.operation_type FROM merchant_claims cl
           JOIN customer_claim_decisions d ON d.claim_id=cl.id AND d.decision='accept'
-          WHERE cl.merchant_id=$1 AND d.customer_id=$2 AND cl.superseded_by_claim_id IS NULL`,[current.merchant_id,actor.id]);
+          WHERE cl.merchant_id=$1 AND d.customer_id=$2 AND cl.superseded_by_claim_id IS NULL`,[current.merchant_id,current.customer_id]);
         for(const claim of claimed.rows) if(await this.postClaim(c,claim.id,actor.id)) {
           posted++;
           if(claim.operation_type==='debt')postedDebts++;

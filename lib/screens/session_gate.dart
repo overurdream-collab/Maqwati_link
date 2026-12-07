@@ -9,7 +9,8 @@ import 'login_screen.dart';
 import 'role_home_screen.dart';
 
 /// Shows login immediately, then restores a previously stored session only
-/// after the issuer confirms the token via `/v1/identity/me`.
+/// after issuer confirmation, or a transport outage for this saved identity.
+/// An explicit authentication denial never enables offline restoration.
 class SessionGate extends StatefulWidget {
   const SessionGate({
     super.key,
@@ -72,7 +73,12 @@ class _SessionGateState extends State<SessionGate> {
         refreshToken: stored.refreshToken,
       );
       _activate(session);
-    } on IdentitySessionException {
+    } on IdentitySessionException catch (failure) {
+      if (failure.networkUnavailable) {
+        _activate(stored);
+        return;
+      }
+      if (failure.statusCode != 401 && failure.statusCode != 403) return;
       final refreshToken = stored.refreshToken;
       if (refreshToken == null) {
         await _store.clear();
@@ -88,8 +94,11 @@ class _SessionGateState extends State<SessionGate> {
         );
         await _store.write(session);
         _activate(session);
-      } on IdentitySessionException {
-        await _store.clear();
+      } on IdentitySessionException catch (failure) {
+        // A known authentication rejection cannot become offline authorization.
+        // Retain storage on an outage, but require successful refresh to reopen.
+        if (failure.statusCode == 401 || failure.statusCode == 403)
+          await _store.clear();
       }
     }
   }

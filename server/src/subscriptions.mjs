@@ -1,3 +1,4 @@
+import {assertReceiptImage} from './receipt_image.mjs';
 import { businessDate } from './business_date.mjs';
 import { STAFF_PERMISSIONS } from './staff_permissions.mjs';
 import {
@@ -383,6 +384,7 @@ export class SubscriptionService {
     const image = receipt(body),
       ref = reference(body.reference),
       depositDate = day(body.deposit_date);
+    await assertReceiptImage(image);
     return this.store.tx(async (db) => {
       const row = (
         await db.query(

@@ -1,3 +1,4 @@
+import { readPaymentEvidence } from './payment_evidence.mjs';
 import { actorContext } from './actor_context.mjs';
 import { createServer } from 'node:http';
 import { ApiError, page } from './validation.mjs';
@@ -26,10 +27,12 @@ function requireParticipant(actor){
     throw new ApiError(403,'forbidden','Financial participant role required');
   }
 }
-export function createApi({store,verify}) {
+export function createApi({store,verify,monitor}) {
   if(typeof verify!=='function') throw new Error('Verified authentication provider required');
   const handler=async (req,res)=>{
     try{
+      monitor?.observe(req,res);
+      if(req.url==='/readyz' && req.method==='GET'){try{await store.pool.query('SELECT version FROM financial_account_clocks LIMIT 0');if(monitor)await store.pool.query('SELECT id FROM operational_incidents LIMIT 0');return json(res,200,{status:'ready'});}catch{return json(res,503,{status:'unavailable'});}}
       if(req.url==='/healthz' && req.method==='GET') return json(res,200,{status:'ok',verified_auth:'required'});
       if(!req.url || req.url.length>2048) throw new ApiError(400,'bad_url','Invalid URL');
       const url=new URL(req.url,'http://localhost');
@@ -40,9 +43,30 @@ export function createApi({store,verify}) {
       if(method==='POST' && req.headers['content-type']?.split(';')[0].trim()!=='application/json')
         throw new ApiError(415,'unsupported_media','Expected application/json');
       const body=method==='POST'
-        ? await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : path.startsWith('/v1/engagement/')?6_800_000 : /^\/v1\/subscriptions\/requests\/[\w-]+\/proof$/.test(path) ? 6_800_000 : 16384)
+        ? await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : (path.startsWith('/v1/engagement/')||/^\/v1\/relationships\/[a-f0-9-]{36}\/operations$/i.test(path))?6_800_000 : /^\/v1\/subscriptions\/requests\/[\w-]+\/proof$/.test(path) ? 6_800_000 : 16384)
         : {};
       if(req.headers['x-merchant-workspace'])actor=await store.staff.resolve(actor,req.headers['x-merchant-workspace'],method,path,body);
+      const paymentEvidenceRoute=path.match(/^\/v1\/relationships\/([a-f0-9-]{36})\/operations\/([a-f0-9-]{36})\/evidence$/i);
+      if(method==='GET'&&paymentEvidenceRoute){requireParticipant(actor);return json(res,200,await readPaymentEvidence(store,actor,paymentEvidenceRoute[1],paymentEvidenceRoute[2]));}
+      if(method==='POST'&&path==='/v1/diagnostics/events'){requireParticipant(actor);if(!monitor)throw new ApiError(503,'diagnostics_unconfigured','Diagnostics are not configured');return json(res,202,await monitor.clientEvent(actor,body));}
+      if(path.startsWith('/v1/financial/')){
+        requireParticipant(actor);
+        if(method==='POST'&&path==='/v1/financial/relationships/request')return json(res,200,await store.financialCycle.requestRelationship(actor,body));
+        const linkDecision=path.match(/^\/v1\/financial\/relationships\/([a-f0-9-]{36})\/decision$/i);
+        if(method==='POST'&&linkDecision)return json(res,200,await store.decideRelationship(actor,linkDecision[1],body));
+        if(method==='GET'){
+          if(path==='/v1/financial/snapshot')return json(res,200,await store.financialCycle.snapshot(actor,url.searchParams));
+          if(path==='/v1/financial/queue')return json(res,200,await store.financialCycle.queue(actor,url.searchParams));
+          if(path==='/v1/financial/records')return json(res,200,await store.financialCycle.records(actor,url.searchParams));
+          if(path==='/v1/financial/statement')return json(res,200,await store.financialCycle.statement(actor,url.searchParams));
+          if(path==='/v1/financial/contacts')return json(res,200,await store.financialCycle.contacts(actor,url.searchParams));
+          if(path==='/v1/financial/changes'){
+            const abort=new AbortController();res.once('close',()=>{if(!res.writableEnded)abort.abort();});
+            const data=await store.financialCycle.changes(actor,url.searchParams,abort.signal);
+            if(!abort.signal.aborted)return json(res,200,data);return;
+          }
+        }
+      }
       if(path.startsWith('/v1/engagement/')){
         requireParticipant(actor);
         const base='/v1/engagement/';
@@ -243,7 +267,7 @@ export function createApi({store,verify}) {
       const statement=path.match(/^\/v1\/relationships\/([\w-]+)\/statement$/);
       if(method==='GET' && statement){
         requireParticipant(actor);return json(res,200,await store.ledger.statement(actor,statement[1],{
-          currency:url.searchParams.get('currency'),from:url.searchParams.get('from'),to:url.searchParams.get('to')}));
+          currency:url.searchParams.get('currency'),from:url.searchParams.get('from'),to:url.searchParams.get('to'),cursor:url.searchParams.get('cursor'),version:url.searchParams.get('version'),limit:url.searchParams.get('limit')??100}));
       }
       const customerPolicy=path.match(/^\/v1\/customer\/relationships\/([\w-]+)\/auto-approval$/);
       if(method==='POST' && customerPolicy){

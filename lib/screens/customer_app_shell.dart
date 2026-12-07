@@ -1,3 +1,8 @@
+import '../services/financial_records_pager.dart';
+import '../widgets/notifications/maqwati_notifications_sheet.dart';
+import '../widgets/financial_offline_banner.dart';
+import '../widgets/financial_queue_preview.dart';
+import '../services/financial_sync.dart';
 import 'engagement_screens.dart';
 import 'staff_screens.dart';
 import '../widgets/notifications/subscription_notifications_host.dart';
@@ -82,6 +87,7 @@ class CustomerAppShell extends StatefulWidget {
 class _CustomerAppShellState extends State<CustomerAppShell> {
   late final AppState _state = widget.state ?? AppState();
   late final bool _ownsState = widget.state == null;
+  FinancialSyncController? _cycle;
   int _selectedIndex = 0;
 
   bool get _canViewPrivateData =>
@@ -103,6 +109,16 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
   void initState() {
     super.initState();
     _ensureVerifiedCustomerInState();
+    if (_ownsState &&
+        _canViewPrivateData &&
+        widget.claimsGateway is Fin08HttpClaimsGateway) {
+      _cycle = FinancialSyncController(
+          gateway: widget.claimsGateway as Fin08HttpClaimsGateway,
+          state: _state,
+          subject: widget.customerId!,
+          merchant: false);
+      _cycle!.addListener(_applyCycle);
+    }
     if (_ownsState && _canViewPrivateData && widget.claimsGateway != null) {
       _loadProjection();
     }
@@ -132,6 +148,18 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
     ]);
   }
 
+  void _applyCycle() {
+    if (!mounted || _cycle == null) return;
+    setState(() {
+      _merchantNames = Map.unmodifiable({
+        ...widget.merchantNames,
+        for (final c in _cycle!.contacts.values)
+          c['merchant_id'] as String: c['merchant_name'] as String
+      });
+      _loadError = _cycle!.error;
+    });
+  }
+
   Future<void> _loadProjection() async {
     final gateway = widget.claimsGateway;
     final customerId = widget.customerId;
@@ -142,6 +170,11 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       _loadError = null;
     });
     try {
+      if (_cycle != null) {
+        await _cycle!.start();
+        _applyCycle();
+        return;
+      }
       final projection = await Fin08CustomerProjectionLoader(
         customerId: customerId,
         claimsGateway: gateway,
@@ -253,39 +286,21 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
 
   @override
   void dispose() {
+    _cycle?.removeListener(_applyCycle);
+    _cycle?.dispose();
     if (_ownsState) _state.dispose();
     super.dispose();
   }
 
   void _notifications() {
-    final c = context.colors;
     showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: c.card,
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('التنبيهات',
-                    style: TextStyle(
-                        color: c.petrol,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 18)),
-                const SizedBox(height: 8),
-                Text(
-                    _canViewPrivateData
-                        ? 'ستظهر هنا تنبيهات الحساب والطلبات من الخادم عند ربط خدمة الإشعارات.'
-                        : 'معاينة فقط. إشعارات الحساب تتطلب تسجيل دخول موثقاً.',
-                    style: TextStyle(color: c.muted, fontSize: 12)),
-                const SizedBox(height: 18),
-              ]),
-        ),
-      ),
-    );
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (_) => ValueListenableBuilder<Map<String, dynamic>>(
+            valueListenable: _state.financialPreview,
+            builder: (context, data, _) => MaqwatiNotificationsSheet(
+                events: financialNotificationEvents(data))));
   }
 
   void _settings() {
@@ -379,6 +394,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
             onThemeTap: widget.onToggleTheme,
           ),
           if (!_canViewPrivateData) const _PreviewNotice(),
+          FinancialOfflineBanner(state: _state),
           if (_loading) const LinearProgressIndicator(minHeight: 2),
           if (_loadError != null)
             _CustomerProjectionError(
@@ -752,7 +768,8 @@ class CustomerHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([state.movements, state.relationships]),
+        animation: Listenable.merge(
+            [state.movements, state.relationships, state.financialTotals]),
         builder: (context, _) {
           final c = context.colors;
           final id = customerId;
@@ -784,6 +801,8 @@ class CustomerHomeScreen extends StatelessWidget {
                 const SizedBox(height: 9),
                 _CustomerCurrencyPager(state: state, customerId: id),
                 const SizedBox(height: 14),
+                if (state.financialGateway != null)
+                  FinancialQueuePreview(state: state),
                 _CustomerActionCard(
                   icon: Icons.fact_check_outlined,
                   title: 'تحتاج إلى مراجعتك',
@@ -999,7 +1018,8 @@ class _CustomerBalanceCard extends StatelessWidget {
   final bool showcase;
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([state.movements, state.relationships]),
+        animation: Listenable.merge(
+            [state.movements, state.relationships, state.financialTotals]),
         builder: (context, _) {
           final c = context.colors;
           final id = customerId;
@@ -1021,22 +1041,28 @@ class _CustomerBalanceCard extends StatelessWidget {
                   r.id == m.relationshipId &&
                   r.status == RelationshipStatus.approved))
               .toList();
-          final debt = id == null
-              ? Decimal.zero
-              : MovementCalculator.approvedDebts(approvedRelationshipMovements,
-                  customerId: id, currency: currency);
-          final payment = id == null
-              ? Decimal.zero
-              : MovementCalculator.approvedPayments(
-                  approvedRelationshipMovements,
-                  customerId: id,
-                  currency: currency);
+          final authoritative = state.serverTotals(currency, peer: merchantId);
+          final debt = authoritative?.approvedDebts ??
+              (id == null
+                  ? Decimal.zero
+                  : MovementCalculator.approvedDebts(
+                      approvedRelationshipMovements,
+                      customerId: id,
+                      currency: currency));
+          final payment = authoritative?.approvedPayments ??
+              (id == null
+                  ? Decimal.zero
+                  : MovementCalculator.approvedPayments(
+                      approvedRelationshipMovements,
+                      customerId: id,
+                      currency: currency));
           final balance = debt - payment;
           // Pending claims remain visible even while the relationship itself is pending.
-          final pending = id == null
-              ? Decimal.zero
-              : MovementCalculator.pendingTotal(customerMovements,
-                  customerId: id, currency: currency);
+          final pending = authoritative?.pendingDebts ??
+              (id == null
+                  ? Decimal.zero
+                  : MovementCalculator.pendingTotal(customerMovements,
+                      customerId: id, currency: currency));
           if (showcase) {
             return Container(
               key: Key('customer_balance_${currency.name}'),
@@ -1250,13 +1276,21 @@ class CustomerMovementsScreen extends StatefulWidget {
 }
 
 class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
+  FinancialRecordsPager? _pager;
+  @override
+  void initState(){super.initState();if(widget.state.financialGateway!=null){_pager=FinancialRecordsPager(widget.state);_pager!.addListener(_pageChanged);}}
+  void _pageChanged(){if(mounted)setState((){});}
+  @override
+  void dispose(){_pager?.removeListener(_pageChanged);_pager?.dispose();super.dispose();}
   CurrencyCode? _currency;
   MovementStatus? _status;
   MovementType? _type;
   String _query = '';
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
+  Widget build(BuildContext context) {
+    _pager?.filters({if(_currency!=null)'currency':_currency!.name.toUpperCase(),if(_status!=null)'status':_status==MovementStatus.cancelled?'superseded':_status!.name,if(_type!=null)'type':_type!.name,if(_query.isNotEmpty)'search':_query});
+    return AnimatedBuilder(
         animation: Listenable.merge(
             [widget.state.movements, widget.state.relationships]),
         builder: (context, _) {
@@ -1264,12 +1298,12 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
           final id = widget.customerId;
           final source = id == null
               ? <MovementModel>[]
-              : widget.state.movements.value
+              : (_pager?.visibleRows ?? widget.state.movements.value)
                   .where((m) => m.customerId == id)
                   .toList()
             ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
           final rows = source.where((m) {
-            final name = widget.merchantNames[m.merchantId] ?? '';
+            final name = (_pager?.merchantNames[m.merchantId] ?? widget.merchantNames[m.merchantId]) ?? '';
             return (_currency == null || m.currency == _currency) &&
                 (_status == null || m.status == _status) &&
                 (_type == null || m.type == _type) &&
@@ -1292,6 +1326,8 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
               children: [
                 const AppSectionTitle(title: 'سجل الحركة'),
+                if(_pager!=null&&(!_pager!.hasLoaded||_pager!.busy))const LinearProgressIndicator(),
+                if(_pager?.error!=null)Text(_pager!.error.toString(),style:TextStyle(color:c.danger)),
                 const SizedBox(height: 4),
                 Text('حركات العلاقة المعتمدة والمعلقة، دون جمع العملات.',
                     style: TextStyle(color: c.muted, fontSize: 11)),
@@ -1347,7 +1383,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                             setState(() => _status = MovementStatus.rejected)),
                   ]),
                   const SizedBox(height: 11),
-                  for (final unit in summaryCurrencies)
+                  if(_pager==null||_pager!.hasLoaded)for (final unit in summaryCurrencies)
                     Padding(
                         padding: const EdgeInsets.only(bottom: 7),
                         child: AppSurface(
@@ -1362,7 +1398,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                                           fontSize: 10))),
                               _AmountSummaryRow(
                                   label: 'ديون معتمدة',
-                                  value: source
+                                  value: _pager?.totals[unit]?.approvedDebts ?? source
                                       .where((m) =>
                                           m.currency == unit &&
                                           m.status == MovementStatus.approved &&
@@ -1372,7 +1408,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                                   currency: unit),
                               _AmountSummaryRow(
                                   label: 'دفعات معتمدة',
-                                  value: source
+                                  value: _pager?.totals[unit]?.approvedPayments ?? source
                                       .where((m) =>
                                           m.currency == unit &&
                                           m.status == MovementStatus.approved &&
@@ -1382,7 +1418,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                                   currency: unit),
                               _AmountSummaryRow(
                                   label: 'حركات معلقة — خارج الرصيد',
-                                  value: source
+                                  value: _pager?.totals[unit]?.pending ?? source
                                       .where((m) =>
                                           m.currency == unit &&
                                           m.status == MovementStatus.pending)
@@ -1408,7 +1444,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                     _CustomerMovementCard(
                         movement: movement,
                         merchantName:
-                            widget.merchantNames[movement.merchantId] ??
+                            _pager?.merchantNames[movement.merchantId] ?? widget.merchantNames[movement.merchantId] ??
                                 'التاجر'),
                   for (final relationId in reviewRelationships)
                     OutlinedButton.icon(
@@ -1418,6 +1454,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                       label: Text(
                           'مراجعة دفتر ${widget.merchantNames[source.firstWhere((m) => m.relationshipId == relationId).merchantId] ?? 'التاجر'}'),
                     ),
+                  if(_pager?.cursor!=null)TextButton(onPressed:_pager!.busy?null:()=>_pager!.load(more:true),child:const Text('تحميل المزيد من الحركات')),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                       key: const Key('customer_open_claims_from_movements'),
@@ -1435,6 +1472,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
               : RefreshIndicator(onRefresh: refresh, child: content);
         },
       );
+  }
 }
 
 class _CustomerMovementCard extends StatelessWidget {
@@ -1448,9 +1486,9 @@ class _CustomerMovementCard extends StatelessWidget {
     final state = switch (movement.status) {
       MovementStatus.approved => ('معتمدة', c.success),
       MovementStatus.pending => (
-          movement.createdByRole == ParticipantRole.merchant
+          movement.pendingExplanation ?? (movement.createdByRole == ParticipantRole.merchant
               ? 'تحتاج موافقتك'
-              : 'بانتظار التاجر',
+              : 'بانتظار التاجر'),
           c.pendingText
         ),
       MovementStatus.rejected => ('مرفوضة', c.danger),
@@ -2504,7 +2542,8 @@ class CustomerMerchantAccountScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(merchantName)),
         body: AnimatedBuilder(
-            animation: Listenable.merge([state.movements, state.relationships]),
+            animation: Listenable.merge(
+                [state.movements, state.relationships, state.financialTotals]),
             builder: (context, _) {
               final c = context.colors;
               final matching = state.relationships.value.where((r) =>
@@ -3173,6 +3212,44 @@ class _CustomerPublicStoreDetailsScreenState
                 : () => _book(context),
             icon: const Icon(Icons.event_available_outlined),
             label: Text(_bookingLabel)),
+        if (widget.state.financialGateway != null)
+          OutlinedButton.icon(
+              key: const Key('public_store_financial_link'),
+              onPressed: () async {
+                final accepted = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                            title: const Text('طلب ارتباط مالي'),
+                            content: const Text(
+                                'يظهر طلبك للتاجر ولديه في قائمة العملاء بحالة معلقة. لا يُعتمد الارتباط ولا أي دين بسبب تصفح المتجر أو إرسال الطلب وحده.'),
+                            actions: [
+                              TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('إلغاء')),
+                              FilledButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('إرسال الطلب'))
+                            ]));
+                if (accepted != true) return;
+                try {
+                  final row = await widget.state.financialGateway!
+                      .sendCycleAction('relationships/request',
+                          {'merchant_id': widget.store.merchantId});
+                  if (context.mounted)
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(row['status'] == 'approved'
+                            ? 'الارتباط معتمد بالفعل.'
+                            : row['status'] == 'rejected'
+                                ? 'طلب الارتباط السابق مرفوض.'
+                                : 'الطلب محفوظ، وتبقى الموافقة للطرف الآخر الذي لم يبدأ الطلب.')));
+                } catch (e) {
+                  if (context.mounted)
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(e.toString())));
+                }
+              },
+              icon: const Icon(Icons.handshake_outlined),
+              label: const Text('طلب ارتباط مالي')),
         OutlinedButton.icon(
             key: const Key('customer_store_rate'),
             onPressed: () => _rate(context),
@@ -3483,7 +3560,8 @@ class _CustomerAccountsAssistant extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('مساعد حساباتي')),
       body: AnimatedBuilder(
-          animation: Listenable.merge([state.movements, state.relationships]),
+          animation: Listenable.merge(
+              [state.movements, state.relationships, state.financialTotals]),
           builder: (context, _) {
             final c = context.colors;
             final customerMovements = state.movements.value

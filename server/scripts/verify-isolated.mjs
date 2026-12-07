@@ -19,8 +19,8 @@ import { isolatedMigrations as files } from './isolated-migrations.mjs';
 
 let started = false;
 try {
-  docker('run', '-d', '--name', container, '-e', `POSTGRES_PASSWORD=${password}`,
-    '-p', '127.0.0.1::5432', 'postgres:16-alpine');
+  docker('run', '-d', '--name', container, '--tmpfs', '/var/lib/postgresql/data:rw,nosuid,size=2147483648', '-e', `POSTGRES_PASSWORD=${password}`,
+    '-p', '127.0.0.1::5432', 'postgres:16-alpine', '-c', 'max_wal_size=128MB', '-c', 'min_wal_size=32MB', '-c', 'shared_buffers=64MB');
   started = true;
   let ready = false;
   for (let attempt = 0; attempt < 60; attempt++) {

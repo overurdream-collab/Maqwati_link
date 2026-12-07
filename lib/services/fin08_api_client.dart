@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import '../models/app_models.dart';
 import 'identity_session_client.dart';
+import 'offline/financial_vault.dart';
+import 'client_diagnostics.dart';
 import '../models/storefront_models.dart';
 
 /// An authenticated transport; the token MUST be issued by a trusted identity
@@ -212,13 +214,16 @@ class Fin08CustomerRelationship {
       required this.merchantId,
       required this.merchantName,
       required this.status,
-      required this.createdAt});
+      required this.createdAt,
+      this.createdByRole = ParticipantRole.merchant});
   final String id;
   final String merchantId;
   final String merchantName;
   final String status;
   final DateTime createdAt;
-  bool get canDecide => status == 'pending';
+  final ParticipantRole createdByRole;
+  bool get canDecide =>
+      status == 'pending' && createdByRole != ParticipantRole.customer;
   factory Fin08CustomerRelationship.fromJson(Map<String, dynamic> json) {
     final state = _str(json, 'status');
     if (!['pending', 'approved', 'rejected'].contains(state)) {
@@ -229,7 +234,10 @@ class Fin08CustomerRelationship {
         merchantId: _str(json, 'merchant_id'),
         merchantName: _str(json, 'merchant_display_name'),
         status: state,
-        createdAt: _date(json, 'created_at'));
+        createdAt: _date(json, 'created_at'),
+        createdByRole: json['created_by_role'] == 'customer'
+            ? ParticipantRole.customer
+            : ParticipantRole.merchant);
   }
 }
 
@@ -603,6 +611,7 @@ class Fin08HttpClaimsGateway
       required this.accessToken,
       this.onUnauthorized,
       this.workspaceId,
+      this.vault,
       this.timeout = const Duration(seconds: 20)}) {
     if (workspaceId != null &&
         !RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(workspaceId!))
@@ -621,6 +630,292 @@ class Fin08HttpClaimsGateway
     }
   }
 
+  final Future<FinancialVault>? vault;
+  Timer? _outboxTimer;
+  bool _outboxStopped = false;
+  bool _networkFailed = false;
+  Object? lastOutboxError;
+  Future<void>? _outboxWork;
+  final StreamController<Map<String, dynamic>> _localEvents =
+      StreamController.broadcast();
+  Stream<Map<String, dynamic>> get localFinancialEvents => _localEvents.stream;
+  void startOutbox() {
+    if (vault == null || _outboxTimer != null) return;
+    _outboxTimer = Timer.periodic(
+        const Duration(seconds: 1), (_) => unawaited(flushOutbox()));
+    unawaited(flushOutbox());
+  }
+
+  Future<void> queueDiagnostic(Map<String, dynamic> metadata) async {
+    if (vault != null && !_outboxStopped)
+      await (await vault!).stageDiagnostic(metadata);
+  }
+
+  Future<void> stopOutbox() async {
+    _outboxStopped = true;
+    _outboxTimer?.cancel();
+    if (vault != null) await (await vault!).suspend();
+    await _outboxWork;
+  }
+
+  Future<void> flushOutbox() async {
+    if (vault == null || _outboxStopped) return;
+    final active = _outboxWork;
+    if (active != null) return active;
+    final work = _flushOutbox();
+    _outboxWork = work;
+    try {
+      await work;
+    } finally {
+      if (identical(_outboxWork, work)) _outboxWork = null;
+    }
+  }
+
+  Future<void> _flushOutbox() async {
+    try {
+      final local = await vault!;
+      if (_outboxStopped) return;
+      await local.flush((route, body, key) async {
+        try {
+          final response = await _onlineRequest('POST', route,
+              body: body, idempotencyKey: key);
+          _localEvents.add({'uploaded': true});
+          return response;
+        } on Fin08ApiError catch (e) {
+          if (e.statusCode != null &&
+              e.statusCode! >= 400 &&
+              e.statusCode! < 500 &&
+              ![401, 408, 429].contains(e.statusCode)) {
+            await local.markReview(key, e.message);
+          }
+          rethrow;
+        }
+      });
+      await local.flushDiagnostics((metadata) async {
+        await _onlineRequest('POST', 'v1/diagnostics/events', body: metadata);
+      });
+      lastOutboxError = null;
+    } catch (e) {
+      // Durable unacknowledged records remain queued; timer retries.
+      lastOutboxError = e;
+    }
+  }
+
+  bool _financialRead(String path) =>
+      path.startsWith('v1/financial/') ||
+      path.startsWith('v1/merchant/contacts') ||
+      path.startsWith('v1/merchant/claims') ||
+      path.startsWith('v1/merchant/relationships') ||
+      path.startsWith('v1/customer/relationships') ||
+      path.startsWith('v1/customer/previous-claims') ||
+      path.startsWith('v1/relationships/');
+  Future<Map<String, dynamic>?> _offlineRead(
+      FinancialVault local, String path, Map<String, String>? query) async {
+    final saved = await local.snapshot();
+    final contacts = <String, Map<String, dynamic>>{
+      for (final raw in (saved?['contacts']?['items'] as List? ?? []))
+        (raw as Map)['contact_id'] as String: Map<String, dynamic>.from(raw)
+    };
+    final records = <String, Map<String, dynamic>>{
+      for (final raw in (saved?['records']?['items'] as List? ?? []))
+        '${(raw as Map)['source']}:${raw['id']}': Map<String, dynamic>.from(raw)
+    };
+    for (final row in await local.visibleEntries()) {
+      final body = Map<String, dynamic>.from(row['body'] as Map),
+          response = row['response'] as Map?;
+      final id =
+          (response?['id'] ?? response?['operation_id'] ?? row['id']) as String;
+      if (row['route'] == 'v1/merchant/contacts') {
+        contacts.putIfAbsent(
+            id,
+            () => {
+                  'contact_id': id,
+                  'name': body['name'],
+                  'phone': body['phone'],
+                  'created_at': row['created_at']
+                });
+      } else if (row['route'] == 'v1/merchant/claims') {
+        final contactId =
+            await local.resolveContact(body['contact_id'] as String);
+        records.putIfAbsent(
+            'claim:$id',
+            () => {
+                  ...body,
+                  'id': id,
+                  'source': 'claim',
+                  'contact_id': contactId,
+                  'status': 'pending',
+                  'created_at': row['created_at']
+                });
+      }
+    }
+    if (path == 'v1/financial/snapshot' && saved != null)
+      return {...saved, '_offline': true};
+    if (path == 'v1/merchant/contacts' || path == 'v1/financial/contacts') {
+      final search = query?['search']?.toLowerCase() ?? '';
+      return {
+        '_offline': true,
+        'items': contacts.values
+            .where((c) =>
+                query?['contact_id'] == null ||
+                query!['contact_id'] == c['contact_id'])
+            .where((c) =>
+                '${c['name']} ${c['phone']}'.toLowerCase().contains(search))
+            .map((c) => {...c, 'id': c['contact_id']})
+            .toList(),
+        'next_cursor': null
+      };
+    }
+    final relationship = RegExp(
+            r'^v1/relationships/([a-fA-F0-9-]{36})/(balances|operations|auto-approval)$')
+        .firstMatch(path);
+    if (relationship != null) {
+      final contact = contacts.values
+          .where((c) => c['relationship_id'] == relationship[1])
+          .firstOrNull;
+      if (contact != null) {
+        if (relationship[2] == 'balances')
+          return {
+            '_offline': true,
+            'scope': 'approved_ledger_only',
+            'relationship_id': relationship[1],
+            'currencies': contact['currencies']
+          };
+        if (relationship[2] == 'auto-approval')
+          return {
+            '_offline': true,
+            'enabled': contact['auto_approval_enabled'] == true,
+            'version': contact['auto_approval_version'] ?? 0,
+            'effective_at': contact['auto_approval_effective_at']
+          };
+        return {
+          '_offline': true,
+          'items': records.values
+              .where((r) =>
+                  r['source'] == 'operation' &&
+                  r['contact_id'] == contact['contact_id'])
+              .map((r) => {...r, 'operation_type': r['type']})
+              .toList(),
+          'next_cursor': null
+        };
+      }
+    }
+    final claims = RegExp(r'^v1/merchant/contacts/([a-fA-F0-9-]{36})/claims$')
+        .firstMatch(path);
+    if (claims != null) {
+      final id = await local.resolveContact(claims[1]!);
+      return {
+        '_offline': true,
+        'items': records.values
+            .where((r) => r['contact_id'] == id && r['source'] == 'claim')
+            .map((r) => {
+                  ...r,
+                  'stage': r['status'] == 'approved'
+                      ? 'approved'
+                      : r['status'] == 'rejected'
+                          ? 'rejected'
+                          : 'awaiting_review'
+                })
+            .toList(),
+        'next_cursor': null
+      };
+    }
+    if (path == 'v1/merchant/claims/summary')
+      return {
+        '_offline': true,
+        'approved_scope': 'pre_registration_claims_only_not_full_ledger',
+        'currencies': []
+      };
+    return null;
+  }
+
+  Future<Map<String, dynamic>> _request(String method, String path,
+      {Map<String, String>? query,
+      Object? body,
+      String? idempotencyKey}) async {
+    final local = vault == null ? null : await vault!;
+    final create = method == 'POST' &&
+        workspaceId == null &&
+        (path == 'v1/merchant/contacts' ||
+            path == 'v1/merchant/claims' ||
+            RegExp(r'^v1/relationships/[a-fA-F0-9-]{36}/operations$')
+                .hasMatch(path));
+    if (local != null && create) {
+      var row = await local.stage(path, Map<String, dynamic>.from(body as Map),
+          idempotencyKey: idempotencyKey);
+      startOutbox();
+      final upload = flushOutbox();
+      if (!_networkFailed)
+        await Future.any(
+            [upload, Future<void>.delayed(const Duration(milliseconds: 300))]);
+      row = await local.entry(row['key'] as String) ?? row;
+      _localEvents.add({'staged': true});
+      final payload = row['body'] as Map;
+      if (row['state'] == 'acknowledged')
+        return Map<String, dynamic>.from(row['response'] as Map);
+      return {
+        'id': row['id'],
+        'operation_id': row['id'],
+        'status': 'pending',
+        'local_queued': true,
+        'replayed': false,
+        'ledger_posted': false,
+        'approval_method': 'manual',
+        'created_at': row['created_at'],
+        if (path == 'v1/merchant/contacts') ...{
+          'name': payload['name'],
+          'phone': payload['phone']
+        },
+      };
+    }
+    final keys = query?.keys.toList()?..sort();
+    final cacheKey = jsonEncode([
+      path,
+      {for (final key in keys ?? <String>[]) key: query![key]}
+    ]);
+    if (local != null &&
+        _networkFailed &&
+        method == 'GET' &&
+        path != 'v1/financial/snapshot' &&
+        path != 'v1/financial/changes') {
+      final offline = await _offlineRead(local, path, query);
+      if (offline != null) return offline;
+    }
+    try {
+      final response = await _onlineRequest(method, path,
+          query: query, body: body, idempotencyKey: idempotencyKey);
+      if (local != null &&
+          method == 'GET' &&
+          _financialRead(path) &&
+          path != 'v1/financial/changes')
+        await local.saveRead(cacheKey, response);
+      return response;
+    } on Fin08ApiError catch (e) {
+      if (local != null &&
+          method == 'GET' &&
+          _financialRead(path) &&
+          ['network', 'timeout'].contains(e.code) &&
+          path != 'v1/financial/changes') {
+        final offline = await _offlineRead(local, path, query);
+        if (offline != null) return offline;
+        final cached = await local.cachedRead(cacheKey);
+        if (cached != null) return {...cached, '_offline': true};
+        if (path == 'v1/financial/snapshot')
+          return {
+            '_offline': true,
+            '_unknown_balances': true,
+            'currencies': [],
+            'contacts': {'items': []},
+            'records': {'items': []},
+            'needs_action': {'items': []},
+            'waiting': {'items': []},
+            'queue_counts': {'needs_action': '0', 'waiting': '0'}
+          };
+      }
+      rethrow;
+    }
+  }
+
   final String? workspaceId;
   final Uri baseUri;
   final http.Client client;
@@ -628,7 +923,7 @@ class Fin08HttpClaimsGateway
   final Duration timeout;
   final Future<String> Function(String rejectedToken)? onUnauthorized;
 
-  Future<Map<String, dynamic>> _request(String method, String path,
+  Future<Map<String, dynamic>> _onlineRequest(String method, String path,
       {Map<String, String>? query,
       Object? body,
       String? idempotencyKey}) async {
@@ -648,7 +943,9 @@ class Fin08HttpClaimsGateway
       Future<http.Response> send() => (method == 'GET'
               ? client.get(uri, headers: headers)
               : client.post(uri, headers: headers, body: jsonEncode(body)))
-          .timeout(timeout);
+          .timeout(path == 'v1/financial/changes'
+              ? timeout
+              : const Duration(seconds: 4));
       var response = await send();
       // Retry only an explicit authentication rejection, at most once. Keep
       // the same payload and idempotency key; never retry network ambiguity.
@@ -657,6 +954,7 @@ class Fin08HttpClaimsGateway
         headers['authorization'] = 'Bearer $renewed';
         response = await send();
       }
+      _networkFailed = false;
       Map<String, dynamic> decoded;
       try {
         final value = jsonDecode(response.body);
@@ -668,6 +966,8 @@ class Fin08HttpClaimsGateway
             code: 'invalid_response');
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (response.statusCode == 401 && vault != null)
+          await (await vault!).suspend();
         throw Fin08ApiError(
           response.statusCode == 401
               ? 'انتهت جلسة الدخول. أعد تسجيل الدخول.'
@@ -680,7 +980,9 @@ class Fin08HttpClaimsGateway
                               ? 'هذه الخدمة غير متاحة حاليًا. راجع حالة الخدمة أو الباقة.'
                               : 'ليس لديك صلاحية تنفيذ هذا الإجراء.'
                   : response.statusCode == 409
-                      ? 'يوجد تعارض في الطلب أو سبق اتخاذ قرار مختلف.'
+                      ? decoded['error'] == 'credit_limit_exceeded'
+                          ? 'تجاوز القيد حد الائتمان المحدد لهذه العملة. بقي محفوظًا للمراجعة ولم يعتمده الخادم.'
+                          : 'يوجد تعارض في الطلب أو سبق اتخاذ قرار مختلف.'
                       : response.statusCode >= 500
                           ? 'الخادم غير متاح حالياً. لم نؤكد حفظ العملية.'
                           : (decoded['message'] is String
@@ -693,17 +995,27 @@ class Fin08HttpClaimsGateway
       return decoded;
     } on Fin08ApiError {
       rethrow;
-    } on IdentitySessionException {
+    } on IdentitySessionException catch (e) {
+      if (e.networkUnavailable) {
+        _networkFailed = true;
+        throw const Fin08ApiError('تعذر الاتصال بخدمة الهوية.',
+            code: 'network');
+      }
+      if (vault != null) await (await vault!).suspend();
       throw const Fin08ApiError('انتهت جلسة الدخول. أعد تسجيل الدخول.',
           statusCode: 401, code: 'session_expired');
     } on TimeoutException {
+      _networkFailed = true;
       throw const Fin08ApiError(
           'انتهت مهلة الاتصال. تحقق من حالة الطلب قبل إعادة الإرسال.',
           code: 'timeout');
     } on http.ClientException {
+      _networkFailed = true;
       throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',
           code: 'network');
     } on Exception {
+      if (path != 'v1/diagnostics/events')
+        ClientDiagnostics.instance.record('client_error');
       throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',
           code: 'network');
     }
@@ -768,6 +1080,26 @@ class Fin08HttpClaimsGateway
             .hasMatch(route)) throw ArgumentError('Invalid subscription route');
     return _request(method, 'v1/subscriptions/$route',
         body: body, idempotencyKey: idempotencyKey);
+  }
+
+  final StreamController<Map<String, dynamic>> _financialEvents =
+      StreamController.broadcast();
+  Stream<Map<String, dynamic>> get financialEvents => _financialEvents.stream;
+  void publishFinancialChanges(Map<String, dynamic> data) =>
+      _financialEvents.add(data);
+  Future<Map<String, dynamic>> sendCycleAction(
+      String route, Map<String, dynamic> body) {
+    if (!RegExp(
+            r'^(relationships/request|relationships/[a-fA-F0-9-]{36}/decision)$')
+        .hasMatch(route)) throw ArgumentError('Invalid financial action');
+    return _request('POST', 'v1/financial/$route', body: body);
+  }
+
+  Future<Map<String, dynamic>> sendCycle(String route,
+      {Map<String, String>? query}) {
+    if (!['snapshot', 'records', 'contacts', 'changes', 'queue', 'statement']
+        .contains(route)) throw ArgumentError('Invalid cycle route');
+    return _request('GET', 'v1/financial/$route', query: query);
   }
 
   Future<Map<String, dynamic>> sendEngagement(String method, String route,

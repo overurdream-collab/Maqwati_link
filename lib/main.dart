@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'screens/session_gate.dart';
+import 'services/client_diagnostics.dart';
 import 'services/device_identity.dart';
 import 'services/identity_session_client.dart';
 import 'services/session_store.dart';
@@ -11,6 +12,7 @@ export 'screens/merchant_app_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  ClientDiagnostics.instance.install();
   SessionStore.instance = SecureSessionStore();
   DeviceIdentityStore.instance = SecureDeviceIdentityStore();
   runApp(const QatLinkApp());

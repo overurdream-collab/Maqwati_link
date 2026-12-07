@@ -1,4 +1,6 @@
 import 'dart:typed_data';
+import 'dart:async';
+import '../services/financial_statement.dart';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
@@ -41,7 +43,53 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   late DateTime _from;
   late DateTime _to;
   Uint8List? _temporaryAvatar;
-  bool _busy = false;
+  bool _busy = false, _serverLoading = false, _serverAgain = false;
+  String? _serverError;
+  FinancialStatementReader? _reader;
+  StreamSubscription<Map<String, dynamic>>? _events;
+  @override
+  void dispose() {
+    unawaited(_events?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _loadServer({bool more = false}) async {
+    final gateway = widget.state.financialGateway;
+    if (gateway == null) return;
+    if (_serverLoading) {
+      _serverAgain = true;
+      return;
+    }
+    setState(() => _serverLoading = true);
+    try {
+      final reader = more
+          ? _reader!
+          : FinancialStatementReader(gateway,
+              contactId: widget.customer.id,
+              subject: widget.state.financialSubject!,
+              merchant: true,
+              currency: _currency,
+              from: _date(_from),
+              to: _date(_to),
+              filter: _status);
+      await reader.load(more: more);
+      if (mounted)
+        setState(() {
+          _reader = reader;
+          _serverError = null;
+        });
+    } catch (e) {
+      if (mounted) setState(() => _serverError = e.toString());
+    } finally {
+      if (mounted) {
+        setState(() => _serverLoading = false);
+        if (_serverAgain) {
+          _serverAgain = false;
+          unawaited(_loadServer());
+        }
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -50,6 +98,14 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     final today = clock.now();
     _from = DateTime(today.year, 1, 1);
     _to = DateTime(today.year, 12, 31);
+    _events = widget.state.financialGateway?.financialEvents.listen((data) {
+      if ((data['contacts'] as List? ?? [])
+              .any((c) => c['contact_id'] == widget.customer.id) ||
+          (data['removed_contacts'] as List? ?? [])
+              .contains(widget.customer.id) ||
+          data['reset'] == true) unawaited(_loadServer());
+    });
+    if (widget.state.financialGateway != null) unawaited(_loadServer());
   }
 
   Future<void> _chooseDate(bool start) async {
@@ -70,6 +126,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         if (_from.isAfter(_to)) _from = _to;
       }
     });
+    unawaited(_loadServer());
   }
 
   Future<void> _changePhoto() async {
@@ -107,6 +164,22 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      if (widget.state.financialGateway != null) {
+        final reader = FinancialStatementReader(widget.state.financialGateway!,
+            contactId: customer.id,
+            subject: widget.state.financialSubject!,
+            merchant: true,
+            currency: _currency,
+            from: _date(_from),
+            to: _date(_to),
+            filter: _status);
+        await reader.loadAll();
+        if (!reader.statement.serverVerified)
+          throw StateError(
+              'الاتصال مطلوب لاستخراج كشف كامل من الخادم. القيود المحلية غير المرسلة تبقى منفصلة.');
+        statement = reader.statement;
+      }
+      if (!mounted) return;
       if (share) {
         await CustomerStatementPdf.share(
             customer: customer,
@@ -152,16 +225,18 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         final customers = widget.state.customers.value;
         final candidates = customers.where((e) => e.id == widget.customer.id);
         final customer = candidates.isEmpty ? null : candidates.first;
-        final statement = CustomerStatementCalculator.calculate(
-          customerId: widget.customer.id,
-          merchantId: widget.merchantId,
-          currency: _currency,
-          from: _from,
-          to: _to,
-          relationships: widget.state.relationships.value,
-          movements: widget.state.movements.value,
-          filter: _status,
-        );
+        final statement = _reader?.statement ??
+            CustomerStatementCalculator.calculate(
+              customerId: widget.customer.id,
+              merchantId: widget.merchantId,
+              currency: _currency,
+              from: _from,
+              to: _to,
+              relationships: widget.state.relationships.value,
+              movements: widget.state.movements.value,
+              filter: _status,
+              includeUnlinked: widget.state.financialGateway != null,
+            );
         return ListView(
           key: const Key('customer_detail_scroll'),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 27),
@@ -170,7 +245,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             const SizedBox(height: 13),
             if (customer == null ||
                 customer.accountStatus != AccountStatus.active ||
-                !statement.hasApprovedRelationship) ...[
+                (widget.state.financialGateway == null &&
+                    !statement.hasApprovedRelationship)) ...[
               _surface(
                   c,
                   Column(
@@ -194,9 +270,22 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               const SizedBox(height: 12),
               _statusSection(c),
               const SizedBox(height: 12),
-              _transactionsSection(c, statement),
+              if (_serverLoading) const LinearProgressIndicator(),
+              if (_serverError != null)
+                Text(_serverError!, style: TextStyle(color: c.danger)),
+              if (widget.state.financialGateway == null || _reader != null)
+                _transactionsSection(c, statement),
+              if (_reader != null && !_reader!.complete)
+                TextButton(
+                    onPressed:
+                        _serverLoading ? null : () => _loadServer(more: true),
+                    child: const Text('تحميل المزيد من الحركات')),
+              if (_reader != null && !_reader!.complete)
+                const Text(
+                    'الأرصدة تشمل الفترة كاملة؛ القائمة تعرض الصفحات المحمّلة. التصدير يجلب كشف الفترة كاملًا.'),
               const SizedBox(height: 12),
-              _summarySection(c, statement),
+              if (widget.state.financialGateway == null || _reader != null)
+                _summarySection(c, statement),
               const SizedBox(height: 13),
               _reportButtons(c, customer, statement),
             ],
@@ -450,7 +539,13 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 final selected = _currency == currency;
                 return InkWell(
                   key: Key('statement_currency_${currency.name}'),
-                  onTap: () => setState(() => _currency = currency),
+                  onTap: () {
+                    setState(() {
+                      _currency = currency;
+                      _reader = null;
+                    });
+                    unawaited(_loadServer());
+                  },
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
                     width: 139 * MediaQuery.textScalerOf(context).scale(1),
@@ -544,7 +639,13 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     borderRadius: BorderRadius.circular(9),
                     child: InkWell(
                       key: Key('statement_filter_${filter.$1?.name ?? 'all'}'),
-                      onTap: () => setState(() => _status = filter.$1),
+                      onTap: () {
+                        setState(() {
+                          _status = filter.$1;
+                          _reader = null;
+                        });
+                        unawaited(_loadServer());
+                      },
                       borderRadius: BorderRadius.circular(9),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 11),

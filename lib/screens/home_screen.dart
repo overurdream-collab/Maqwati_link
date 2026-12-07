@@ -1,3 +1,4 @@
+import '../widgets/financial_queue_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
 
@@ -53,18 +54,23 @@ class _HomeScreenState extends State<HomeScreen> {
   List<CurrencyCardData> _currencyData(List<MovementModel> movements) {
     final cards = <CurrencyCardData>[];
     for (final currency in CurrencyCode.values) {
-      final debts = MovementCalculator.approvedDebts(
-        movements,
-        currency: currency,
-      );
-      final payments = MovementCalculator.approvedPayments(
-        movements,
-        currency: currency,
-      );
-      final pending = MovementCalculator.pendingTotal(
-        movements,
-        currency: currency,
-      );
+      final debts = widget.state.serverTotals(currency)?.approvedDebts ??
+          MovementCalculator.approvedDebts(
+            movements,
+            currency: currency,
+          );
+      final payments = widget.state.serverTotals(currency)?.approvedPayments ??
+          MovementCalculator.approvedPayments(
+            movements,
+            currency: currency,
+          );
+      final pending = widget.state.serverTotals(currency)?.pendingDebts ??
+          MovementCalculator.pendingTotal(
+            movements,
+            currency: currency,
+          );
+      final unknown = widget.state.financialGateway != null &&
+          widget.state.financialPreview.value['_unknown_balances'] == true;
       final debtDouble = double.tryParse(debts.toString()) ?? 0;
       final paidDouble = double.tryParse(payments.toString()) ?? 0;
       final ratio = debtDouble <= 0
@@ -73,11 +79,11 @@ class _HomeScreenState extends State<HomeScreen> {
       cards.add(
         CurrencyCardData(
           currency: currency,
-          debts: FinanceDisplay.amount(debts),
-          balance: FinanceDisplay.amount(debts - payments),
+          debts: unknown ? '—' : FinanceDisplay.amount(debts),
+          balance: unknown ? '—' : FinanceDisplay.amount(debts - payments),
           isCredit: (debts - payments) < Decimal.zero,
-          payments: FinanceDisplay.amount(payments),
-          pending: FinanceDisplay.amount(pending),
+          payments: unknown ? '—' : FinanceDisplay.amount(payments),
+          pending: unknown ? '—' : FinanceDisplay.amount(pending),
           collectionRate: ratio,
         ),
       );
@@ -89,6 +95,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
+        widget.state.financialTotals,
+        widget.state.financialPreview,
         widget.state.movements,
         widget.state.customers,
         widget.state.relationships,
@@ -150,9 +158,9 @@ class _HomeScreenState extends State<HomeScreen> {
           for (final relationship in outgoingRelationships)
             _HomeWaitingItem.forRelationship(relationship),
         ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        final visibleActionItems = actionItems.take(3).toList(growable: false);
+        final visibleActionItems = actionItems.take(5).toList(growable: false);
         final visibleWaitingItems =
-            waitingItems.take(3).toList(growable: false);
+            waitingItems.take(5).toList(growable: false);
         final c = context.colors;
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
@@ -180,54 +188,58 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 11),
             _buildDots(c, currencies.length),
             const SizedBox(height: 24),
-            AppSectionTitle(
-              title: 'تحتاج إلى إجراء',
-              trailing: actionItems.isEmpty
-                  ? null
-                  : TextButton(
-                      key: const Key('home_show_all_actions'),
-                      onPressed: () => _openApprovalCenter(0),
-                      child: const Text('إظهار الكل'),
-                    ),
-            ),
-            const SizedBox(height: 10),
-            if (widget.amendmentsLoadFailed) ...[
-              _amendmentsWarning(c),
-              const SizedBox(height: 8),
-            ],
-            if (actionItems.isEmpty)
-              _emptyState('لا توجد إجراءات معلقة حالياً', c)
-            else
-              for (final item in visibleActionItems) ...[
-                _actionCard(item, c),
+            if (widget.state.financialGateway != null)
+              FinancialQueuePreview(state: widget.state)
+            else ...[
+              AppSectionTitle(
+                title: 'تحتاج إلى إجراء',
+                trailing: actionItems.isEmpty
+                    ? null
+                    : TextButton(
+                        key: const Key('home_show_all_actions'),
+                        onPressed: () => _openApprovalCenter(0),
+                        child: const Text('الاطلاع على الكل'),
+                      ),
+              ),
+              const SizedBox(height: 10),
+              if (widget.amendmentsLoadFailed) ...[
+                _amendmentsWarning(c),
                 const SizedBox(height: 8),
               ],
-            const SizedBox(height: 24),
-            AppSectionTitle(
-              title: 'في انتظار الموافقات',
-              trailing: waitingItems.isEmpty
-                  ? null
-                  : TextButton(
-                      key: const Key('home_show_all_waiting'),
-                      onPressed: () => _openApprovalCenter(1),
-                      child: const Text('إظهار الكل'),
-                    ),
-            ),
-            const SizedBox(height: 10),
-            if (waitingItems.isEmpty)
-              _emptyState('لا توجد طلبات معلقة', c)
-            else
-              AppSurface(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < visibleWaitingItems.length; i++) ...[
-                      if (i > 0) Divider(color: c.cardBorder, height: 1),
-                      _waitingItemRow(visibleWaitingItems[i], c),
-                    ],
-                  ],
-                ),
+              if (actionItems.isEmpty)
+                _emptyState('لا توجد إجراءات معلقة حالياً', c)
+              else
+                for (final item in visibleActionItems) ...[
+                  _actionCard(item, c),
+                  const SizedBox(height: 8),
+                ],
+              const SizedBox(height: 24),
+              AppSectionTitle(
+                title: 'في انتظار الموافقات',
+                trailing: waitingItems.isEmpty
+                    ? null
+                    : TextButton(
+                        key: const Key('home_show_all_waiting'),
+                        onPressed: () => _openApprovalCenter(1),
+                        child: const Text('الاطلاع على الكل'),
+                      ),
               ),
+              const SizedBox(height: 10),
+              if (waitingItems.isEmpty)
+                _emptyState('لا توجد طلبات معلقة', c)
+              else
+                AppSurface(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < visibleWaitingItems.length; i++) ...[
+                        if (i > 0) Divider(color: c.cardBorder, height: 1),
+                        _waitingItemRow(visibleWaitingItems[i], c),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
             const SizedBox(height: 28),
             const AppSectionTitle(title: 'الخدمات الذكية'),
             const SizedBox(height: 10),

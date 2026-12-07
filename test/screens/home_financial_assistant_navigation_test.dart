@@ -75,7 +75,7 @@ void main() {
     expect(find.text('دين خاص — بانتظار العميل'), findsOneWidget);
     expect(find.text('تسديد خاص — بانتظار العميل'), findsOneWidget);
     expect(find.text('عالقة'), findsNWidgets(2));
-    expect(find.text('إظهار الكل'), findsOneWidget);
+    expect(find.text('الاطلاع على الكل'), findsOneWidget);
     expect(find.byKey(const Key('home_show_all_waiting')), findsOneWidget);
   });
 
@@ -213,11 +213,11 @@ void main() {
     expect(find.byKey(const Key('home_show_all_waiting')), findsOneWidget);
   });
 
-  testWidgets('merchant home shows latest three waiting items and show all',
+  testWidgets('merchant home shows latest five waiting items and show all',
       (tester) async {
     final state = AppState();
     addTearDown(state.dispose);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 6; i++) {
       final createdAt = DateTime(2026, 11, 20 + i);
       state.addMerchantContact(MerchantPendingContact(
         id: 'contact-$i',
@@ -248,11 +248,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('عميل 5'), findsOneWidget);
+    expect(find.text('عميل 4'), findsOneWidget);
     expect(find.text('عميل 3'), findsOneWidget);
-    expect(find.text('عميل 2'), findsOneWidget);
-    expect(find.text('عميل 1'), findsOneWidget);
     expect(find.text('عميل 0'), findsNothing);
-    expect(find.text('عالقة'), findsNWidgets(3));
+    expect(find.text('عالقة'), findsNWidgets(5));
 
     await tester.tap(find.byKey(const Key('home_show_all_waiting')));
     await tester.pumpAndSettle();

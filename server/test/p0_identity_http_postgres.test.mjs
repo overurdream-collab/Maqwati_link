@@ -67,6 +67,10 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
   });
   const fin08=createServer(async(req,res)=>{
     try {
+      if(req.method==='GET'&&req.url==='/v1/financial/snapshot'){
+        assert.equal(verify(req.headers.authorization).role,'merchant');
+        res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({scope:'canonical_financial_cycle'}));return;
+      }
       assert.equal(verify(req.headers.authorization).role,'identity_service');
       const body=await readJson(req);
       finance.push({path:req.url,body});
@@ -136,6 +140,8 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
       body:JSON.stringify({refreshToken:m.payload.refreshToken,deviceId:otherDevice})
     });
     assert.equal(wrongDevice.status,401);
+    const financialSnapshot=await fetch(origin+'/v1/financial/snapshot',{headers:{authorization:'Bearer '+m.payload.accessToken}});
+    assert.equal(financialSnapshot.status,200);assert.equal((await financialSnapshot.json()).scope,'canonical_financial_cycle');
     const refreshed=await fetch(origin+'/v1/identity/refresh',{
       method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({refreshToken:m.payload.refreshToken,deviceId})

@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/offline/financial_vault.dart';
+import '../services/client_diagnostics.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/app_models.dart';
@@ -60,6 +63,7 @@ class RoleHomeScreen extends StatefulWidget {
 
 class _RoleHomeScreenState extends State<RoleHomeScreen> {
   http.Client? _http;
+  Future<FinancialVault>? _vault;
   IdentitySessionCoordinator? _sessions;
   Fin08ClaimsGateway? _gateway;
   Fin14BatchGateway? _batchGateway;
@@ -90,13 +94,20 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
           store: widget.store ?? SessionStore.instance,
           deviceId: IdentitySessionCoordinator.storedDeviceId,
         );
+        _vault = FinancialVault.open(
+            owner: widget.session.id,
+            role: widget.session.role,
+            origin: origin.origin);
         final transport = Fin08HttpClaimsGateway(
           baseUri: origin,
+          vault: _vault,
           client: _http!,
           accessToken: _sessions!.accessToken,
           onUnauthorized: _sessions!.refreshAfterUnauthorized,
         );
         _gateway = transport;
+        transport.startOutbox();
+        ClientDiagnostics.instance.attach(transport.queueDiagnostic);
         _batchGateway ??= Fin14HttpBatchGateway(transport);
         _amendmentGateway ??= Fin15HttpAmendmentGateway(transport);
         _ledgerGateway ??= Fin13HttpLedgerGateway(transport);
@@ -107,6 +118,11 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
 
   @override
   void dispose() {
+    ClientDiagnostics.instance.detach();
+    final gateway = _gateway;
+    if (gateway is Fin08HttpClaimsGateway) unawaited(gateway.stopOutbox());
+    final vault = _vault;
+    if (vault != null) unawaited(vault.then((v) => v.close()));
     _http?.close();
     super.dispose();
   }
@@ -120,6 +136,9 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
   }
 
   Future<void> _logout() async {
+    ClientDiagnostics.instance.detach();
+    final gateway = _gateway;
+    if (gateway is Fin08HttpClaimsGateway) await gateway.stopOutbox();
     await _sessions?.stop();
     final session = _sessions?.session ?? widget.session;
     if (widget.onLoggedOut == null) {

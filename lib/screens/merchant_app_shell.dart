@@ -1,3 +1,5 @@
+import '../widgets/financial_offline_banner.dart';
+import '../services/financial_sync.dart';
 import 'engagement_screens.dart';
 import 'staff_screens.dart';
 import '../widgets/notifications/subscription_notifications_host.dart';
@@ -75,6 +77,7 @@ class MerchantAppShell extends StatefulWidget {
 
 class _MerchantAppShellState extends State<MerchantAppShell> {
   final AppState _state = AppState();
+  FinancialSyncController? _cycle;
   int _selectedIndex = 0;
   CustomerModel? _selectedCustomer;
   CurrencyCode _customerDetailCurrency = CurrencyCode.yer;
@@ -88,6 +91,14 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   @override
   void initState() {
     super.initState();
+    if (widget.gateway is Fin08HttpClaimsGateway && widget.merchantId != null) {
+      _cycle = FinancialSyncController(
+          gateway: widget.gateway as Fin08HttpClaimsGateway,
+          state: _state,
+          subject: widget.merchantId!,
+          merchant: true);
+      _cycle!.addListener(_applyCycle);
+    }
     if (widget.gateway != null) {
       _loadProjection();
     }
@@ -95,8 +106,43 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
 
   @override
   void dispose() {
+    _cycle?.removeListener(_applyCycle);
+    _cycle?.dispose();
     _state.dispose();
     super.dispose();
+  }
+
+  void _applyCycle() {
+    final cycle = _cycle;
+    if (!mounted || cycle == null) return;
+    final matches = cycle.contacts.values
+        .where((c) => c['customer_id'] != null)
+        .map((c) => VerifiedCustomerContactMatch(
+            merchantId: widget.merchantId!,
+            contactId: c['contact_id'] as String,
+            customerId: c['contact_id'] as String,
+            verifiedAt: cycle.loadedAt ?? DateTime.now()))
+        .toList();
+    setState(() {
+      _hasLoaded = true;
+      _loadError = cycle.error;
+      _projection = Fin08MerchantProjection(
+          customers: _state.customers.value,
+          relationships: _state.relationships.value,
+          movements: _state.movements.value,
+          contacts: _state.merchantContacts.value,
+          pendingDebts: _state.merchantPendingDebts.value,
+          pendingPayments: _state.merchantPendingPayments.value,
+          verifiedCustomerMatches: matches,
+          verifiedTransferredClaimIds: const {},
+          loadedAt: cycle.loadedAt ?? DateTime.now(),
+          contactCount: cycle.contacts.length,
+          claimCount:
+              cycle.records.values.where((r) => r['source'] == 'claim').length,
+          ledgerOperationCount: cycle.records.values
+              .where((r) => r['status'] == 'approved')
+              .length);
+    });
   }
 
   Future<void> _loadProjection() async {
@@ -107,6 +153,11 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
       _loadError = null;
     });
     try {
+      if (_cycle != null) {
+        await _cycle!.start();
+        _applyCycle();
+        return;
+      }
       final relationshipsGateway = gateway is Fin08MerchantRelationshipsGateway
           ? gateway as Fin08MerchantRelationshipsGateway
           : null;
@@ -252,7 +303,10 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
       showDragHandle: true,
       isScrollControlled: true,
       backgroundColor: context.colors.card,
-      builder: (_) => const MaqwatiNotificationsSheet(),
+      builder: (_) => ValueListenableBuilder<Map<String, dynamic>>(
+          valueListenable: _state.financialPreview,
+          builder: (context, data, _) => MaqwatiNotificationsSheet(
+              events: financialNotificationEvents(data))),
     );
   }
 
@@ -368,24 +422,39 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
           onOpenAmendments:
               widget.amendmentGateway == null ? null : _openAmendments,
         ),
-        MerchantMovementsTab(state: _state, initialCurrency: null),
+        Column(children: [
+          Expanded(
+              child:
+                  MerchantMovementsTab(state: _state, initialCurrency: null)),
+          if (_cycle?.recordCursor != null)
+            TextButton(
+                onPressed: () => _cycle!.loadMoreRecords(),
+                child: const Text('تحميل المزيد من الحركات'))
+        ]),
         _selectedCustomer == null
-            ? MerchantCustomersTab(
-                state: _state,
-                merchantId: widget.merchantId,
-                initialCurrency: null,
-                verifiedCustomerMatches: verifiedCustomerMatches,
-                verifiedClaimDecisions: widget.verifiedClaimDecisions,
-                verifiedTransferredClaimIds: verifiedTransferredClaimIds,
-                onRequestAddCustomer:
-                    widget.readOnly ? widget.onOpenFin08 : null,
-                onCustomerTap: (customer, currency) {
-                  setState(() {
-                    _selectedCustomer = customer;
-                    _customerDetailCurrency = currency;
-                  });
-                },
-              )
+            ? Column(children: [
+                Expanded(
+                    child: MerchantCustomersTab(
+                  state: _state,
+                  merchantId: widget.merchantId,
+                  initialCurrency: null,
+                  verifiedCustomerMatches: verifiedCustomerMatches,
+                  verifiedClaimDecisions: widget.verifiedClaimDecisions,
+                  verifiedTransferredClaimIds: verifiedTransferredClaimIds,
+                  onRequestAddCustomer:
+                      widget.readOnly ? widget.onOpenFin08 : null,
+                  onCustomerTap: (customer, currency) {
+                    setState(() {
+                      _selectedCustomer = customer;
+                      _customerDetailCurrency = currency;
+                    });
+                  },
+                )),
+                if (_cycle?.contactCursor != null)
+                  TextButton(
+                      onPressed: () => _cycle!.loadMoreContacts(),
+                      child: const Text('تحميل المزيد من العملاء'))
+              ])
             : CustomerDetailsScreen(
                 key: ValueKey('detail_${_selectedCustomer!.id}'),
                 customer: _selectedCustomer!,
@@ -436,6 +505,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   }
 
   Widget _sourceBanner(AppThemeColors c) {
+    if (_cycle != null) return FinancialOfflineBanner(state: _state);
     final error = _loadError;
     final hasError = error != null;
     return Container(

@@ -99,3 +99,12 @@ test('subscriptions are readable through the verified identity edge without expo
  await assert.rejects(()=>proxy({method:'GET',url:'/admin/api/billing/requests',authorization:session,account:merchant}),{status:404});
  await assert.rejects(()=>proxy({method:'GET',url:'/v1/subscriptions/requests/11111111-1111-4111-8111-111111111111/proof',authorization:session,account:customer}),{status:404});
 });
+
+test('financial read failures preserve status and fixed safe codes without leaking upstream details',async()=>{
+ for(const [status,code] of [[404,'not_found'],[409,'statement_changed'],[422,'invalid_input'],[429,'sync_capacity']]) {
+  const proxy=createIdentityFinanceReadProxy({financeBaseUrl:'http://fin08-private:8080/',
+   fetchImpl:async()=>new Response(JSON.stringify({error:'private-account',message:'private-phone-and-database-details'}),{status,headers:{'content-type':'application/json'}})});
+  await assert.rejects(()=>proxy({method:'GET',url:'/v1/financial/records',authorization:session,account:merchant}),
+   error=>error.status===status&&error.publicCode===code&&!error.message.includes('private'));
+ }
+});

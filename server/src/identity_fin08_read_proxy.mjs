@@ -4,6 +4,8 @@ import { COMMERCIAL_ERRORS } from './commercial_errors.mjs';
 import { IdentityError } from './identity_logic.mjs';
 
 const routeRole = [
+  {pattern:/^\/v1\/relationships\/[a-f0-9-]{36}\/operations\/[a-f0-9-]{36}\/evidence$/i,roles:['merchant','customer']},
+  {pattern:/^\/v1\/financial\/(snapshot|contacts|records|changes|queue|statement)$/,roles:['merchant','customer']},
   {pattern:/^\/v1\/engagement\/(settings|surveys|tickets|notifications)$/,roles:['merchant','customer']},
   {pattern:/^\/v1\/engagement\/(surveys|tickets|attachments)\/[a-f0-9-]{36}$/i,roles:['merchant','customer']},
   {pattern:/^\/v1\/merchant\/reports\/(ledger|staff-self)$/,roles:['merchant']},
@@ -32,6 +34,14 @@ const routeRole = [
   },
 ];
 
+// Preserve actionable read failures without exposing upstream messages or data.
+const safeReadErrors = new Map([
+  [404, ['not_found', 'الحساب غير متاح لهذه الجلسة.']],
+  [409, ['statement_changed', 'تغير الحساب أثناء استخراج الكشف؛ أعد الاستخراج لضمان التطابق.']],
+  [422, ['invalid_input', 'تعذر قراءة البيانات؛ تحقق من المرشحات وأعد المحاولة.']],
+  [429, ['sync_capacity', 'اتصالات المزامنة كثيرة؛ أعد المحاولة بعد قليل.']],
+]);
+
 export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
   if(typeof fetchImpl !== 'function') throw new TypeError('fetch required');
   const base=new URL(financeBaseUrl);
@@ -52,11 +62,11 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
     // Pagination is the only supported query input. The actual FIN08 service
     // validates cursor ownership and the account-scoped JWT independently.
     for(const key of path.searchParams.keys()) {
-      if(!['cursor','limit','currency','from','to','q','type','sort','day','status'].includes(key)&&!(key==='offset'&&path.pathname.startsWith('/v1/engagement/'))) throw new IdentityError(400,'Invalid query');
+      if(!['cursor','limit','currency','from','to','q','type','sort','day','status','version'].includes(key)&&!(key==='offset'&&path.pathname.startsWith('/v1/engagement/'))&&!(path.pathname.startsWith('/v1/financial/')&&['after','wait','contact_id','bucket','version','search','totals'].includes(key))) throw new IdentityError(400,'Invalid query');
     }
     const target=new URL(path.pathname+path.search,base);
     const abort=new AbortController();
-    const timer=setTimeout(()=>abort.abort(),8000);
+    const timer=setTimeout(()=>abort.abort(),path.pathname==='/v1/financial/changes'?15000:8000);
     try {
       const result=await fetchImpl(target,{
         method:'GET',
@@ -68,6 +78,11 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
         throw new IdentityError(result.status,'FIN08 access denied');
       }
       if(result.status===404&&path.pathname.startsWith('/v1/engagement/'))throw new IdentityError(404,'المشاركة غير متاحة لهذا الحساب.','not_found');
+      if(safeReadErrors.has(result.status)) {
+        const [code,message]=safeReadErrors.get(result.status);
+        await result.body?.cancel();
+        throw new IdentityError(result.status,message,code);
+      }
       if(!result.ok&&result.status!==403) throw new IdentityError(503,'Financial data unavailable');
       const type=result.headers.get('content-type') || '';
       if(!type.toLowerCase().includes('application/json')) throw new IdentityError(502,'Invalid financial response');
@@ -75,7 +90,7 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
       const length=Number(result.headers.get('content-length'));
       const storefrontResponse=path.pathname.endsWith('/storefront') ||
         /^\/v1\/customer\/stores\/[\w-]+$/.test(path.pathname);
-      const responseLimit=storefrontResponse ? 28_000_000 : path.pathname.startsWith('/v1/engagement/')?6_800_000:512_000;
+      const responseLimit=storefrontResponse ? 28_000_000 : (path.pathname.startsWith('/v1/engagement/')||path.pathname.endsWith('/evidence'))?6_800_000:512_000;
       if(Number.isFinite(length) && length>responseLimit) throw new IdentityError(502,'Response too large');
       const reader=result.body?.getReader();
       if(!reader) throw new IdentityError(502,'Invalid financial response');

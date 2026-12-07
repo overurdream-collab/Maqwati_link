@@ -1,0 +1,365 @@
+{
+  "created_at": "2026-12-06T19:23:38.606Z",
+  "fixture_approved_movements": 2000000,
+  "storage": "Disposable PostgreSQL 16 on a 5 GiB tmpfs; WAL/fsync enabled. RAM-backed storage, not a production disk benchmark.",
+  "setup": "Bulk synthetic history import is separate from the subsequently authenticated HTTP load. No live data, bank or SMS.",
+  "results": {
+    "approved_balances": {
+      "samples": 60,
+      "p50_ms": 5.944583000004059,
+      "p95_ms": 10.503432999976212,
+      "p99_ms": 15.293725000025006,
+      "max_ms": 34.86687699999311
+    },
+    "records_first_50": {
+      "samples": 60,
+      "p50_ms": 7.2342549999884795,
+      "p95_ms": 10.768299999996088,
+      "p99_ms": 14.60935499999323,
+      "max_ms": 19.52269799998612
+    },
+    "home_queue_first_5": {
+      "samples": 60,
+      "p50_ms": 3.721534000011161,
+      "p95_ms": 5.428637000004528,
+      "p99_ms": 7.305670000001555,
+      "max_ms": 8.066553000011481
+    },
+    "records_keyset_page_100": {
+      "samples": 20,
+      "p50_ms": 8.551800000015646,
+      "p95_ms": 13.052001000003656,
+      "p99_ms": 13.052001000003656,
+      "max_ms": 16.615174000005936
+    },
+    "concurrent_create_payment": {
+      "samples": 256,
+      "p50_ms": 284.930102000013,
+      "p95_ms": 970.8735480000032,
+      "p99_ms": 1130.7948650000035,
+      "max_ms": 1168.1362450000015
+    },
+    "concurrent_approve_payment": {
+      "samples": 256,
+      "p50_ms": 386.95744199998444,
+      "p95_ms": 719.5726769999892,
+      "p99_ms": 982.7627559999819,
+      "max_ms": 1032.307027999981
+    },
+    "idempotent_replay": {
+      "samples": 256,
+      "p50_ms": 274.04127400001744,
+      "p95_ms": 445.52295300000696,
+      "p99_ms": 543.410401000001,
+      "max_ms": 587.4838840000157
+    }
+  },
+  "setup_ms": 210223.265201,
+  "initial_integrity": {
+    "rows": "2000000",
+    "invalid": "0",
+    "distinct_sources": "2000000"
+  },
+  "initial_oracle": [
+    {
+      "currency": "SAR",
+      "debts": "3349862.2128",
+      "payments": "3349872.2210",
+      "balance": "-10.0082"
+    },
+    {
+      "currency": "USD",
+      "debts": "3349872.1577",
+      "payments": "3349862.2485",
+      "balance": "9.9092"
+    },
+    {
+      "currency": "YER",
+      "debts": "3349862.2842",
+      "payments": "3349862.1771",
+      "balance": "0.1071"
+    }
+  ],
+  "concurrent": {
+    "workers": 32,
+    "approved_new_payments": 256,
+    "elapsed_ms": 8569.241107000009,
+    "completed_financial_cycles_per_second": 29.874269019362536
+  },
+  "final_currencies": [
+    {
+      "currency": "YER",
+      "approved_debts": "3349862.2842",
+      "approved_payments": "3349862.1859",
+      "balance": "0.0983",
+      "pending_debts": "0.0000",
+      "pending_payments": "0.0000",
+      "rejected_debts": "0.0000",
+      "rejected_payments": "0.0000",
+      "approved_count": "666754",
+      "pending_count": "0",
+      "rejected_count": "0",
+      "needs_merchant": "0",
+      "needs_customer": "0"
+    },
+    {
+      "currency": "SAR",
+      "approved_debts": "3349862.2128",
+      "approved_payments": "3349872.2298",
+      "balance": "-10.0170",
+      "pending_debts": "0.0000",
+      "pending_payments": "0.0000",
+      "rejected_debts": "0.0000",
+      "rejected_payments": "0.0000",
+      "approved_count": "666755",
+      "pending_count": "0",
+      "rejected_count": "0",
+      "needs_merchant": "0",
+      "needs_customer": "0"
+    },
+    {
+      "currency": "USD",
+      "approved_debts": "3349872.1577",
+      "approved_payments": "3349862.2565",
+      "balance": "9.9012",
+      "pending_debts": "0.0000",
+      "pending_payments": "0.0000",
+      "rejected_debts": "0.0000",
+      "rejected_payments": "0.0000",
+      "approved_count": "666747",
+      "pending_count": "0",
+      "rejected_count": "0",
+      "needs_merchant": "0",
+      "needs_customer": "0"
+    }
+  ],
+  "final_canonical_balances": [
+    {
+      "currency": "SAR",
+      "balance": "-10.0170"
+    },
+    {
+      "currency": "USD",
+      "balance": "9.9012"
+    },
+    {
+      "currency": "YER",
+      "balance": "0.0983"
+    }
+  ],
+  "final_integrity": {
+    "rows": "2000256",
+    "distinct_sources": "2000256"
+  },
+  "server_delta_delivery": {
+    "samples": 20,
+    "p50_ms": 14.462288999988232,
+    "p95_ms": 17.730875999986893,
+    "p99_ms": 17.730875999986893,
+    "max_ms": 20.083046000014292
+  },
+  "table_sizes": [
+    {
+      "relname": "financial_requests",
+      "bytes": "2200207360"
+    },
+    {
+      "relname": "relationship_operations",
+      "bytes": "1688944640"
+    },
+    {
+      "relname": "financial_movements",
+      "bytes": "915005440"
+    },
+    {
+      "relname": "financial_pending_totals",
+      "bytes": "892928"
+    },
+    {
+      "relname": "fin08_audit_events",
+      "bytes": "434176"
+    },
+    {
+      "relname": "financial_pending_changes",
+      "bytes": "368640"
+    },
+    {
+      "relname": "financial_changes",
+      "bytes": "352256"
+    },
+    {
+      "relname": "financial_totals",
+      "bytes": "147456"
+    }
+  ],
+  "plans": {
+    "merchant_records": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.73,
+          "Total Cost": 11.35,
+          "Plan Rows": 50,
+          "Plan Width": 275,
+          "Actual Startup Time": 0.163,
+          "Actual Total Time": 0.211,
+          "Actual Rows": 50,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 62,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "Incremental Sort",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 0.73,
+              "Total Cost": 424943.86,
+              "Plan Rows": 2000600,
+              "Plan Width": 275,
+              "Actual Startup Time": 0.162,
+              "Actual Total Time": 0.181,
+              "Actual Rows": 50,
+              "Actual Loops": 1,
+              "Sort Key": [
+                "created_at DESC",
+                "id DESC",
+                "source DESC"
+              ],
+              "Presorted Key": [
+                "created_at",
+                "id"
+              ],
+              "Full-sort Groups": {
+                "Group Count": 2,
+                "Sort Methods Used": [
+                  "quicksort"
+                ],
+                "Sort Space Memory": {
+                  "Average Sort Space Used": 36,
+                  "Peak Sort Space Used": 36
+                }
+              },
+              "Shared Hit Blocks": 62,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Index Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Scan Direction": "Forward",
+                  "Index Name": "financial_requests_merchant_page",
+                  "Relation Name": "financial_requests",
+                  "Alias": "financial_requests",
+                  "Startup Cost": 0.55,
+                  "Total Cost": 334916.86,
+                  "Plan Rows": 2000600,
+                  "Plan Width": 275,
+                  "Actual Startup Time": 0.024,
+                  "Actual Total Time": 0.064,
+                  "Actual Rows": 51,
+                  "Actual Loops": 1,
+                  "Index Cond": "(merchant_id = '994df2ae-c925-41e7-b96d-36f70b778969'::text)",
+                  "Rows Removed by Index Recheck": 0,
+                  "Shared Hit Blocks": 50,
+                  "Shared Read Blocks": 0,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0
+                }
+              ]
+            }
+          ]
+        },
+        "Planning": {
+          "Shared Hit Blocks": 123,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 0.743,
+        "Triggers": [],
+        "Execution Time": 0.24
+      }
+    ],
+    "approved_balance": [
+      {
+        "Plan": {
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Scan Direction": "Forward",
+          "Index Name": "financial_totals_pkey",
+          "Relation Name": "financial_totals",
+          "Alias": "financial_totals",
+          "Startup Cost": 0.27,
+          "Total Cost": 8.29,
+          "Plan Rows": 1,
+          "Plan Width": 140,
+          "Actual Startup Time": 0.018,
+          "Actual Total Time": 0.027,
+          "Actual Rows": 3,
+          "Actual Loops": 1,
+          "Index Cond": "((role = 'contact'::text) AND (subject = '8476dfbb-b49b-4784-85c3-3fa48f45376c'::text))",
+          "Rows Removed by Index Recheck": 0,
+          "Shared Hit Blocks": 8,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning": {
+          "Shared Hit Blocks": 45,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 0.35,
+        "Triggers": [],
+        "Execution Time": 0.039
+      }
+    ]
+  },
+  "status": "passed"
+}

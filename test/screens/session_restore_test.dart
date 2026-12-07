@@ -74,6 +74,32 @@ IdentitySessionClient _client(int status,
 }
 
 void main() {
+  testWidgets(
+      'a transport outage restores only an existing verified device session',
+      (tester) async {
+    final store = MemorySessionStore(_stored);
+    final mock = MockClient((_) async => throw http.ClientException('offline'));
+    addTearDown(mock.close);
+    await tester.pumpWidget(QatLinkApp(
+        sessionStore: store,
+        sessionClient: IdentitySessionClient(
+            baseUri: Uri.parse('https://api.example.test/'),
+            httpClient: mock)));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoleHomeScreen), findsOneWidget);
+    expect((await store.read())?.id, _stored.id);
+  });
+  testWidgets(
+      'an HTTP service error is not treated as permission for offline login',
+      (tester) async {
+    final store = MemorySessionStore(_stored);
+    await tester.pumpWidget(
+        QatLinkApp(sessionStore: store, sessionClient: _client(500)));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(RoleHomeScreen), findsNothing);
+    expect((await store.read())?.id, _stored.id);
+  });
   testWidgets('no stored session keeps the login screen', (tester) async {
     await tester.pumpWidget(QatLinkApp(sessionStore: MemorySessionStore()));
     await tester.pumpAndSettle();

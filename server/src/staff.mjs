@@ -49,6 +49,7 @@ function requiredPermissions(method, path, body) {
         : ['staff.manage'];
   if (/^\/v1\/merchant\/reports\/(ledger|staff-self)$/.test(path) && get)
     return [path.endsWith('staff-self') ? 'reports.own.read' : 'reports.read'];
+  if(/^\/v1\/relationships\/[a-f0-9-]{36}\/operations\/[a-f0-9-]{36}\/evidence$/.test(path)&&get)return ['operations.read','operations.own.read','pending.read'];
   if (path === '/v1/merchant/contacts')
     return [get ? 'clients.read' : 'clients.create'];
   if (/^\/v1\/merchant\/contacts\/[a-f0-9-]{36}$/.test(path) && !get)

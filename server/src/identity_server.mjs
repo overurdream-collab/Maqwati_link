@@ -95,7 +95,7 @@ const api=createServer(async(req,res)=>{
       return respond(res,200,await logic.me(req.headers.authorization));
     // Financial data through the already-networked Identity service.
     // Validate this session before calling FIN08; FIN08 also verifies its JWT.
-    const isFinancePath=path.startsWith('/v1/merchant/') ||
+    const isFinancePath=path.startsWith('/v1/financial/') || path.startsWith('/v1/diagnostics/') || path.startsWith('/v1/merchant/') ||
       path.startsWith('/v1/customer/') || path.startsWith('/v1/relationships/') || path.startsWith('/v1/subscriptions/') || path.startsWith('/v1/staff/') || path.startsWith('/v1/engagement/');
     if(req.method==='GET' && isFinancePath) {
       const account=(await logic.me(req.headers.authorization)).account;
@@ -114,7 +114,7 @@ const api=createServer(async(req,res)=>{
       const budget=financeLimiter.check(account.id,'write');
       if(!budget.allowed) return respond(res,429,{error:'Too many financial requests'},
         {'retry-after':String(budget.retryAfterSeconds)});
-      const body=await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : path.startsWith('/v1/engagement/')?6_800_000 : /^\/v1\/subscriptions\/requests\/[a-f0-9-]{36}\/proof$/i.test(path) ? 6_800_000 : 65536);
+      const body=await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : (path.startsWith('/v1/engagement/')||/^\/v1\/relationships\/[a-f0-9-]{36}\/operations$/i.test(path))?6_800_000 : /^\/v1\/subscriptions\/requests\/[a-f0-9-]{36}\/proof$/i.test(path) ? 6_800_000 : 65536);
       const result=await financeWrite({
         url:req.url,authorization:req.headers.authorization,account,body,
         idempotencyKey:req.headers['idempotency-key'],workspace:req.headers['x-merchant-workspace']

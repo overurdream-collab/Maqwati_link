@@ -82,6 +82,7 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
     final c = context.colors;
     return AnimatedBuilder(
       animation: Listenable.merge([
+        widget.state.financialTotals,
         widget.state.customers,
         widget.state.relationships,
         widget.state.movements,
@@ -94,6 +95,8 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
         final rels = widget.state.relationships.value;
         final movements = widget.state.movements.value;
         final metricRows = CustomersViewModel.rows(
+          includeUnlinked: widget.state.financialGateway != null,
+          authoritative: widget.state.financialTotals.value,
           customers: customers,
           relationships: rels,
           movements: movements,
@@ -101,6 +104,8 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
           currency: _currency,
         );
         final visible = CustomersViewModel.rows(
+          includeUnlinked: widget.state.financialGateway != null,
+          authoritative: widget.state.financialTotals.value,
           customers: customers,
           relationships: rels,
           movements: movements,

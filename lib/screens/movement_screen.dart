@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../services/financial_records_pager.dart';
 import 'package:flutter/material.dart';
 import 'package:clock/clock.dart';
 
@@ -29,6 +31,7 @@ class MerchantMovementsTab extends StatefulWidget {
 }
 
 class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
+  FinancialRecordsPager? _pager;
   final TextEditingController _searchController = TextEditingController();
   late DateTime _from;
   late DateTime _to;
@@ -43,10 +46,14 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
     final today = clock.now();
     _from = DateTime(today.year, today.month, 1);
     _to = DateTime(today.year, today.month, today.day);
+    if(widget.state.financialGateway!=null){_pager=FinancialRecordsPager(widget.state);_pager!.addListener(_pageChanged);}
+
   }
 
+  void _pageChanged(){if(mounted)setState((){});}
   @override
   void dispose() {
+    _pager?.removeListener(_pageChanged);_pager?.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -113,6 +120,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    _pager?.filters({'from':'${_from.year}-${_from.month.toString().padLeft(2,'0')}-${_from.day.toString().padLeft(2,'0')}','to':'${_to.year}-${_to.month.toString().padLeft(2,'0')}-${_to.day.toString().padLeft(2,'0')}',if(_currency!=null)'currency':_currency!.name.toUpperCase(),if(_status!=null)'status':_status==MovementStatus.cancelled?'superseded':_status!.name,if(_searchController.text.trim().isNotEmpty)'search':_searchController.text.trim()});
     return AnimatedBuilder(
       animation: Listenable.merge([
         widget.state.movements,
@@ -120,11 +128,12 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
       ]),
       builder: (context, _) {
         final customers = {
+          ...?_pager?.customers,
           for (final customer in widget.state.customers.value)
             customer.id: customer,
         };
         // The totals are based on period/search/currency, NOT status tabs.
-        final periodRows = MovementQuery.filter(
+        final periodRows = _pager?.visibleRows ?? MovementQuery.filter(
           widget.state.movements.value,
           customers: customers,
           from: _from,
@@ -135,7 +144,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
         final rows = _status == null
             ? periodRows
             : periodRows.where((m) => m.status == _status).toList();
-        final totals = MovementQuery.totalsByCurrency(periodRows);
+        final totals = _pager?.totals ?? MovementQuery.totalsByCurrency(periodRows);
         final groups = MovementQuery.byDay(rows);
 
         return ListView(
@@ -145,9 +154,12 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
               child: Column(
                 children: [
-                  _threeStats(c, totals),
+                  if(_pager==null||_pager!.hasLoaded)_threeStats(c, totals),
                   const SizedBox(height: 13),
                   _statusTabs(c),
+                  if(_pager!=null&&(!_pager!.hasLoaded||_pager!.busy))const LinearProgressIndicator(),
+                  if(_pager?.error!=null)Text(_pager!.error.toString(),style:TextStyle(color:c.danger)),
+                  if(_pager?.offlinePartial==true)const Text('تُعرض الحركات المحفوظة من آخر مزامنة؛ لا يتوفر كشف كامل لهذه الفترة دون اتصال.'),
                   const SizedBox(height: 13),
                   if (rows.isEmpty)
                     AppSurface(
@@ -182,7 +194,8 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                 ],
               ),
             ),
-            _reportBar(c, totals),
+            if(_pager?.cursor!=null)TextButton(onPressed:_pager!.busy?null:()=>_pager!.load(more:true),child:const Text('تحميل المزيد من الحركات')),
+            if(_pager==null||_pager!.hasLoaded)_reportBar(c, totals),
           ],
         );
       },
@@ -800,6 +813,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
               _detailsLine(
                   c, 'النوع', m.type == MovementType.debt ? 'دين' : 'تسديد'),
               _detailsLine(c, 'الحالة', _statusLabel(m.status)),
+              if(m.pendingExplanation!=null)_detailsLine(c,'سبب التعليق',m.pendingExplanation!),
               _detailsLine(c, 'المبلغ',
                   '${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencyCode(m.currency)}'),
               _detailsLine(c, 'التاريخ', _date(m.createdAt)),

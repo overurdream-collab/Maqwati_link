@@ -141,8 +141,15 @@ abstract final class CustomerStatementPdf {
         x: 24, y: 15, size: 70, feminine: feminine);
     label('مقوتي لينك', 750, 18, 320,
         size: 31, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('كشف حساب العميل • نسخة معاينة غير موثقة', 746, 60, 510,
-        size: 16, color: const ui.Color(0xFFFFFFFF));
+    label(
+        statement.serverVerified
+            ? 'كشف حساب العميل • سجل الخادم'
+            : 'كشف حساب العميل • نسخة معاينة غير موثقة',
+        746,
+        60,
+        510,
+        size: 16,
+        color: const ui.Color(0xFFFFFFFF));
     label('صفحة ${page + 1} من $pageCount', 280, 32, 140,
         size: 15, color: const ui.Color(0xFFFFFFFF));
 
@@ -244,7 +251,9 @@ abstract final class CustomerStatementPdf {
     label('العمليات المعلقة والمرفوضة لا تغير الرصيد المعتمد.', 749, 1058, 700,
         size: 12, color: gray);
     label(
-        'هذا الكشف من بيانات محلية غير موثقة؛ يتطلب الاعتماد الخادمي للاستخدام الرسمي.',
+        statement.serverVerified
+            ? 'تاريخ الفترة هو تاريخ التسجيل الأصلي. الاعتماد المالي مستقل، والعملات منفصلة.'
+            : 'هذا الكشف من بيانات محلية غير موثقة؛ يتطلب الاعتماد الخادمي للاستخدام الرسمي.',
         749,
         1080,
         700,

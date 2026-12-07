@@ -5,6 +5,9 @@ import { IdentityError } from './identity_logic.mjs';
 
 const ID = '[a-f0-9-]{36}';
 const routeRole = [
+  {pattern:/^\/v1\/diagnostics\/events$/,roles:['merchant','customer']},
+  {pattern:/^\/v1\/financial\/relationships\/request$/,roles:['customer']},
+  {pattern:/^\/v1\/financial\/relationships\/[a-f0-9-]{36}\/decision$/i,roles:['merchant','customer']},
   {pattern:/^\/v1\/engagement\/tickets$/,roles:['merchant','customer']},
   {pattern:/^\/v1\/engagement\/tickets\/[a-f0-9-]{36}\/reply$/i,roles:['merchant','customer']},
   {pattern:/^\/v1\/engagement\/surveys\/[a-f0-9-]{36}\/(draft|grant|respond|response-access)$/i,roles:['merchant','customer']},
@@ -60,7 +63,7 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
     }
     if (typeof body !== 'string' || body.length === 0) throw new IdentityError(400, 'Invalid JSON');
     const requestLimit = path.pathname === '/v1/merchant/storefront'
-      ? 28_000_000 : path.pathname.startsWith('/v1/engagement/')?6_800_000 : /^\/v1\/subscriptions\/requests\/[a-f0-9-]{36}\/proof$/i.test(path.pathname) ? 6_800_000 : MAX_REQUEST_BYTES;
+      ? 28_000_000 : (path.pathname.startsWith('/v1/engagement/')||/^\/v1\/relationships\/[a-f0-9-]{36}\/operations$/i.test(path.pathname))?6_800_000 : /^\/v1\/subscriptions\/requests\/[a-f0-9-]{36}\/proof$/i.test(path.pathname) ? 6_800_000 : MAX_REQUEST_BYTES;
     if (Buffer.byteLength(body, 'utf8') > requestLimit) throw new IdentityError(413, 'Request too large');
     let parsed;
     try { parsed = JSON.parse(body); } catch { throw new IdentityError(400, 'Invalid JSON'); }

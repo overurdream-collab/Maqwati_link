@@ -64,4 +64,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/017_staff_workspaces.sql
       - name: Apply surveys and feedback schema
         run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/018_engagement.sql
+      - name: Apply financial cycle read model and durable changes
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/019_financial_cycle.sql
+      - name: Apply private payment evidence
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/020_payment_evidence.sql
+      - name: Apply original recording and delegation guards
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/021_financial_delegation_guards.sql
+      - name: Apply private operational monitoring schema
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/022_operational_monitoring.sql
       - run: npm test

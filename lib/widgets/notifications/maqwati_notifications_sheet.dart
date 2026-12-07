@@ -21,6 +21,17 @@ class MaqwatiNotificationEvent {
   final DateTime receivedAt;
 }
 
+List<MaqwatiNotificationEvent> financialNotificationEvents(
+        Map<String, dynamic> preview) =>
+    (preview['notifications'] as List? ?? [])
+        .map((n) => MaqwatiNotificationEvent(
+            id: n['id'] as String,
+            title: n['title'] as String,
+            message: n['message'] as String,
+            category: 'financial',
+            receivedAt: DateTime.parse(n['received_at'] as String)))
+        .toList();
+
 class MaqwatiNotificationsSheet extends StatefulWidget {
   const MaqwatiNotificationsSheet({
     super.key,
@@ -52,17 +63,18 @@ class _MaqwatiNotificationsSheetState extends State<MaqwatiNotificationsSheet> {
             const SizedBox(height: 10),
             Text('التنبيهات والحجوزات',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: c.text,
-                    fontSize: 19, fontWeight: FontWeight.w900)),
+                style: TextStyle(
+                    color: c.text, fontSize: 19, fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
             if (widget.events.isEmpty) ...[
               const MaqwatiPeekingMascot(
-                key: Key('notifications_empty_mascot'),
-                animate: false, size: 75),
+                  key: Key('notifications_empty_mascot'),
+                  animate: false,
+                  size: 75),
               const SizedBox(height: 9),
               Text('لا توجد تنبيهات متصلة بالخادم حالياً.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.muted, fontSize: 13)),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.muted, fontSize: 13)),
             ] else
               for (final event in widget.events) ...[
                 MaqwatiArrivalCard(
@@ -70,8 +82,11 @@ class _MaqwatiNotificationsSheetState extends State<MaqwatiNotificationsSheet> {
                   category: event.category,
                   title: event.title,
                   message: event.message,
-                  isNew: DateTime.now().difference(event.receivedAt).inSeconds
-                      .abs() < 30,
+                  isNew: DateTime.now()
+                          .difference(event.receivedAt)
+                          .inSeconds
+                          .abs() <
+                      30,
                 ),
                 const SizedBox(height: 9),
               ],
@@ -88,8 +103,8 @@ class _MaqwatiNotificationsSheetState extends State<MaqwatiNotificationsSheet> {
             if (_showPreview) ...[
               const SizedBox(height: 9),
               Text('معاينة شكلية فقط — لم يتم إرسال أي إشعار.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.muted, fontSize: 11)),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.muted, fontSize: 11)),
               const SizedBox(height: 8),
               MaqwatiArrivalCard(
                 key: ValueKey('preview-$_previewCounter'),

@@ -1,3 +1,4 @@
+import { paymentEvidence,savePaymentEvidence } from './payment_evidence.mjs';
 import { operationReadScope } from './actor_context.mjs';
 import { reserveUsage } from './subscription_limits.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ const validType=value=>{
   return value;
 };
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function occurredAt(value) {
+export function occurredAt(value) {
   if(value==null) return null;
   if(typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
     throw new ApiError(422,'invalid_input','occurred_at must have an explicit time zone');
@@ -22,7 +23,7 @@ function occurredAt(value) {
   }
   return new Date(ms).toISOString();
 }
-function statementPeriod(from,to) {
+export function statementPeriod(from,to) {
   if(typeof from!=='string'||typeof to!=='string'||
       !/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)) {
     throw new ApiError(422,'invalid_input','Use from/to in YYYY-MM-DD format');
@@ -102,7 +103,11 @@ export class FinancialLedgerService {
     const description=body.description==null?null:assertText(body.description,'description',500);
     const date=occurredAt(body.occurred_at);
     const idempotency=idempotencyKey(key);
-    const requestDigest=digest([id,type,amount,unit,description,date]);
+    if(type==='debt' && actor.role!=='merchant')throw new ApiError(403,'forbidden','Only merchants create debt requests');
+    const evidence=await paymentEvidence(body,type);
+    const identity=[id,type,amount,unit,description,date];if(evidence)identity.push([evidence.method,evidence.wallet,evidence.reference,evidence.mime??null,evidence.sha256??null]);
+    if(body.client_operation_id!=null)identity.push(uuid(body.client_operation_id,'client_operation_id'));
+    const requestDigest=digest(identity);
     if(type==='debt' && actor.role!=='merchant') {
       throw new ApiError(403,'forbidden','Only merchants create debt requests');
     }
@@ -118,10 +123,10 @@ export class FinancialLedgerService {
       await reserveUsage(c,actor,'operations');
       const creditWarning=type==='debt'
         ?await this.store.credit.evaluateNewDebt(c,id,unit,amount):null;
-      const policy=await c.query('SELECT enabled,version FROM relationship_auto_approval_policies WHERE relationship_id=$1',
-        [id]);
-      const auto=type==='debt' && actor.role==='merchant' && policy.rows[0]?.enabled===true;
-      const oid=randomUUID();
+      const policy=await c.query('SELECT enabled,version,(effective_at<=COALESCE($2::timestamptz,clock_timestamp())) AS applies FROM relationship_auto_approval_policies WHERE relationship_id=$1',
+        [id,date]);
+      const auto=type==='debt' && actor.role==='merchant' && policy.rows[0]?.enabled===true && policy.rows[0].applies===true;
+      const oid=body.client_operation_id==null?randomUUID():uuid(body.client_operation_id,'client_operation_id');
       await c.query([
         'INSERT INTO relationship_operations',
         '(id,relationship_id,merchant_id,customer_id,created_by,created_by_role,',
@@ -134,6 +139,7 @@ export class FinancialLedgerService {
         type,amount,unit,description,date,auto?'approved':'pending',auto,
         auto?'delegated_policy':'manual',auto?policy.rows[0].version:null,
         idempotency,requestDigest]);
+      await savePaymentEvidence(c,oid,evidence);
       await this.store.audit(c,actor.id,'operation',oid,
         auto?'created_with_valid_customer_delegation':'created_pending_other_party',
         {type,currency:unit,relationship_id:id,auto_policy_version:auto?policy.rows[0].version:null});
@@ -270,14 +276,8 @@ export class FinancialLedgerService {
   async balances(actor,relationshipId) {
     const id=uuid(relationshipId,'relationship_id');
     return this.store.tx(async c=>{
-      await this.relationship(c,actor,id);
-      const {rows}=await c.query([
-        'SELECT currency,',
-        'COALESCE(SUM(CASE WHEN type=\'debt\' THEN amount ELSE 0 END),0)::text AS approved_debts,',
-        'COALESCE(SUM(CASE WHEN type=\'payment\' THEN amount ELSE 0 END),0)::text AS approved_payments,',
-        'COALESCE(SUM(CASE WHEN type=\'debt\' THEN amount ELSE -amount END),0)::text AS balance',
-        'FROM financial_movements WHERE relationship_id=$1 GROUP BY currency ORDER BY currency'
-      ].join(' ').replaceAll("\'","'"),[id]);
+      const rel=await this.relationship(c,actor,id);
+      const {rows}=await c.query("SELECT currency,approved_debts::text,approved_payments::text,(approved_debts-approved_payments)::text AS balance FROM financial_totals WHERE role='contact' AND subject=$1",[rel.contact_id]);
       const map=new Map(rows.map(x=>[x.currency,x]));
       return {relationship_id:id,currencies:['YER','SAR','USD'].map(unit=>({
         currency:unit,approved_debts:map.get(unit)?.approved_debts??'0.0000',
@@ -287,45 +287,16 @@ export class FinancialLedgerService {
     });
   }
 
-  async statement(actor,relationshipId,{currency:unit,from,to}) {
-    const id=uuid(relationshipId,'relationship_id');
-    const code=currency(unit);
+  async statement(actor,relationshipId,{currency:unit,from,to,cursor,version,limit}) {
+    const id=uuid(relationshipId,'relationship_id'),code=currency(unit);
     statementPeriod(from,to);
-    return this.store.tx(async c=>{
-      await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
-      await this.relationship(c,actor,id);
-      const opening=await c.query([
-        'SELECT COALESCE(SUM(CASE WHEN type=\'debt\' THEN amount ELSE -amount END),0)::text AS balance',
-        'FROM financial_movements WHERE relationship_id=$1 AND currency=$2',
-        'AND (posted_at AT TIME ZONE \\u0027Asia/Aden\\u0027)::date<$3::date'
-      ].join(' ').replaceAll("\'","'").replaceAll("\\u0027","'"),[id,code,from]);
-      const q=await c.query([
-        'SELECT id,amount::text,currency,type,posted_at,reversal_of_movement_id,',
-        'source_claim_id,source_operation_id',
-        'FROM financial_movements WHERE relationship_id=$1 AND currency=$2',
-        'AND (posted_at AT TIME ZONE \\u0027Asia/Aden\\u0027)::date BETWEEN $3::date AND $4::date',
-        'ORDER BY posted_at,id LIMIT 501'
-      ].join(' ').replaceAll("\\u0027","'"),[id,code,from,to]);
-      if(q.rows.length>500) throw new ApiError(413,'statement_too_large',
-        'Statement contains more than 500 entries; use a narrower date period');
-      let debts=0n,payments=0n;
-      for(const row of q.rows){
-        if(row.type==='debt') debts+=toTenThousandths(row.amount);
-        else payments+=toTenThousandths(row.amount);
-      }
-      const open=toTenThousandths(opening.rows[0].balance);
-      return {relationship_id:id,currency:code,from,to,time_zone:'Asia/Aden',
-        opening_balance:fromTenThousandths(open),
-        approved_debts:fromTenThousandths(debts),
-        approved_payments:fromTenThousandths(payments),
-        closing_balance:fromTenThousandths(open+debts-payments),
-        items:q.rows.map(x=>({
-          movement_id:x.id,amount:x.amount,currency:x.currency,type:x.type,
-          posted_at:x.posted_at,reversal_of_movement_id:x.reversal_of_movement_id,
-          source_claim_id:x.source_claim_id,source_operation_id:x.source_operation_id
-        })),
-        scope:'approved_ledger_only'};
-    });
+    return this.store.tx(async db=>{
+      const rel=await this.relationship(db,actor,id);
+      const params=new URLSearchParams({contact_id:rel.contact_id,currency:code,from,to,status:'approved',limit:String(limit??100),...(cursor?{cursor}:{}),...(version?{version}:{})});
+      const data=await this.store.financialCycle.statementData(actor,params,db);
+      const reversals=new Map((await db.query('SELECT id,reversal_of_movement_id FROM financial_movements WHERE id=ANY($1::uuid[])',[data.items.map(r=>r.movement_id)])).rows.map(r=>[r.id,r.reversal_of_movement_id]));
+      return {...data,relationship_id:id,scope:'approved_ledger_only',items:data.items.map(r=>({movement_id:r.movement_id,amount:r.amount,currency:r.currency,type:r.type,posted_at:r.approved_at,recorded_at:r.occurred_at,reversal_of_movement_id:reversals.get(r.movement_id)??null,source_claim_id:r.source==='claim'?r.id:null,source_operation_id:r.source==='operation'?r.id:null}))};
+    },{repeatableRead:true});
   }
 
   async pendingStatement(actor,relationshipId,{currency:unit,from,to}) {
