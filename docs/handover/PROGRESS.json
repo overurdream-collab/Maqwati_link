@@ -212,13 +212,15 @@
       "id": "UI01",
       "title": "اتساق الواجهات والتنقل والتمرير في التطبيقين",
       "status": "in_progress",
-      "source_commit": "08015ecab616f67ab05bfa39ce2c01a845374e9b",
+      "source_commit": "b4e863e41a889f78333ad3ddf2a90f2cfde86b8d",
       "record": "docs/handover/steps/STEP-20261207-04-ui-review.md",
       "evidence": [
         "docs/ui-review/DECISIONS_AR.md",
-        "test/screens/ui_layout_audit_test.dart"
+        "test/screens/ui_layout_audit_test.dart",
+        "docs/ui-review/evidence/local-results.json",
+        "docs/ui-review/evidence/source-hashes.json"
       ],
-      "next_action": "إغلاق جولة الفحص النهائي وتثبيت SHA وبصمات المصادر ونتيجة CI؛ ثم Android. source_commit هنا نقطة البداية فقط حتى حفظ الالتزام."
+      "next_action": "تثبيت SHA المتابعة واللقطات بعد خلفية الحالة المعتمة؛ CI لم يبدأ على b4e863e. الجولة المحلية الأخيرة373 ناجحة. source_commit نقطة الأب حتى حفظ التزام المتابعة."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json"

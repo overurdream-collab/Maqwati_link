@@ -2214,7 +2214,8 @@ class _BannerStatus extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-          color: ink.withValues(alpha: .1),
+          color: c.card,
+          border: Border.all(color: ink.withValues(alpha: .25)),
           borderRadius: BorderRadius.circular(20)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.circle, size: 9, color: ink),

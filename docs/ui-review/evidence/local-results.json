@@ -1,20 +1,22 @@
 {
-  "parent_commit": "08015ecab616f67ab05bfa39ce2c01a845374e9b",
+  "parent_commit": "b4e863e41a889f78333ad3ddf2a90f2cfde86b8d",
   "deployment_performed": false,
   "native_device_tested": false,
   "flutter_full": {
     "command": "flutter test --no-pub --concurrency=4 --reporter expanded",
-    "passed": 370,
+    "passed": 373,
     "failed": 0,
     "skipped": 3,
-    "scope": "Before the final notification-host route fix; no other runtime code changed subsequently."
+    "scope": "Final current runtime including notification routes and opaque themed status chip; exact source hashes in source-hashes.json.",
+    "source_hashes": "source-hashes.json"
   },
   "final_notification_navigation": {
     "command": "flutter test --no-pub test/widgets/notification_navigation_test.dart test/screens/shell_navigation_integration_test.dart test/widgets/workspace_scaffold_test.dart",
     "passed": 18,
     "failed": 0,
     "skipped": 0,
-    "source_hashes": "source-hashes.json"
+    "source_hashes": "source-hashes.json",
+    "scope": "Supplemental targeted run; included in the final full suite, not additional distinct tests."
   },
   "layout_matrix": {
     "roles": 2,
@@ -40,8 +42,8 @@
     "command": "flutter analyze --no-pub --no-fatal-infos",
     "errors": 0,
     "warnings": 0,
-    "informational_diagnostics": 4617,
-    "scope": "Before final notification route fix; final CI/current-source rerun pending."
+    "informational_diagnostics": 4625,
+    "scope": "Final current source after opaque status chip"
   },
   "workflow_validation": {
     "command": "actionlint .github/workflows/mobile-web-ui.yml",
@@ -49,7 +51,23 @@
   },
   "pending": [
     "CI against committed source",
-    "Final browser run with explicit destination-content assertions after rebuilding notification fix",
+    "Final screenshot/browser run after opaque status background",
     "Android keyboard/TalkBack/media/print and system bars"
-  ]
+  ],
+  "security_diff": {
+    "command": "git diff 08015ecab616f67ab05bfa39ce2c01a845374e9b -- lib qa test docs .github/workflows/mobile-web-ui.yml | gitleaks stdin --redact",
+    "bytes_scanned": 146798,
+    "leaks": 0
+  },
+  "browser_destination_assertions": {
+    "variants": 16,
+    "unhandled_errors": 0,
+    "scope": "Committed runtime b4e863e with corrected test assertion reading Flutter aggregated accessibility labels, before the final opaque status background. A final screenshot run is in progress."
+  },
+  "web_build": {
+    "target": "qa/financial/main.dart",
+    "passed": true,
+    "seconds": 236.1,
+    "note": "Build ran alongside Flutter tests; build time is not app runtime performance."
+  }
 }

@@ -12,6 +12,15 @@ const check=name=>{report.checks.push(name);console.log('PASS '+name);};
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 async function tap(page,name){const target=button(page,name);await target.waitFor();await target.dispatchEvent('click');await page.waitForTimeout(250);}
 async function home(page){await tap(page,'الرئيسية');}
+async function content(page,text){
+ const deadline=Date.now()+15000;
+ do {
+  if((await page.locator('body').ariaSnapshot()).includes(text))return;
+  await page.waitForTimeout(100);
+ }while(Date.now()<deadline);
+ assert.fail('Expected destination content: '+text);
+}
+
 try {
  for(const actor of ['merchant','linked']){
   for(const width of [320,430]){
@@ -30,8 +39,9 @@ try {
       const merchantTitles={'الحركة':'جميع تعاملاتك المالية','العملاء':'مقوتي لينك • العلاقات المعتمدة','مساحتي':'مركز إدارة المتجر • تجهيز، تسويق، حجوزات','الرئيسية':'أرصدة المتجر'};
       const customerTitles={'الحركة':'سجل الحركة','استديو':'استوديو التجار','التجار':'التجار وحساباتك','اكتشف':'استكشف المتاجر العاملة الآن'};
       const title=actor==='merchant'?merchantTitles[name]:customerTitles[name];
-      if(title)await page.getByText(title,{exact:true}).waitFor();
-      else await page.getByText(/^ملخص الحسابات/).waitFor();
+      await content(page,title??'ملخص الحسابات');
+      if(actor==='merchant'&&name==='مساحتي'&&width===430)
+        await page.screenshot({path:output+'/merchant-space-'+dark+'-'+pink+'.png'});
 
     }
     const label=dark?'الوضع النهاري':'الوضع الليلي';
@@ -59,6 +69,10 @@ try {
     }else{
       await tap(page,'التجار');await tap(page,'دخول المتجر');
       assert.equal(await button(page,'الرئيسية').count(),1,'store retains navigation');
+      if(width===430){
+        await page.waitForTimeout(400);
+        await page.screenshot({path:output+'/customer-store-'+dark+'-'+pink+'.png'});
+      }
       await tap(page,'معاينة كشف الحساب');
       await page.getByRole('heading',{name:'الدفتر المالي المشترك',exact:true}).waitFor();
       assert.equal(await button(page,'الرئيسية').count(),1,'second-level ledger retains navigation');
