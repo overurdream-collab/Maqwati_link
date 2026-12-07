@@ -128,6 +128,19 @@
       "next_action": "احفظ خطوة التسليم في PR #2، ثم استكمل أول بند قبول مفتوح بسجل جديد ونتيجة فعلية."
     },
     {
+      "id": "AND01",
+      "title": "فحص APK وحاجز توقيع release",
+      "status": "in_progress",
+      "source_commit": "d3d1fa221609c83b5e6d1a77c6893e89f47d8672",
+      "record": "docs/handover/steps/STEP-20261207-03-android-verification.md",
+      "evidence": [
+        "docs/handover/evidence/apk-static-d3d1fa2.json",
+        "scripts/verify_android_release_signing.py",
+        "test/screens/unified_auth_configured_widget_test.dart"
+      ],
+      "next_action": "تحقق من Gradle في CI، ثم أكمل الهاتفين وخادم التجربة وSMS وTelegram عند توفر الوصول الخاص."
+    },
+    {
       "id": "P01",
       "title": "تشغيل Android على جهازين",
       "status": "pending",

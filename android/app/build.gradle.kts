@@ -1,8 +1,26 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+
+// Release artifacts require an operator-owned keystore. Debug builds keep the
+// standard debug signer; missing release credentials never fall back to it.
+val releaseSigningProperties = Properties()
+val releaseSigningFile = rootProject.file("key.properties")
+if (releaseSigningFile.isFile) {
+    releaseSigningFile.inputStream().use { releaseSigningProperties.load(it) }
+}
+val releaseSigningFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val releaseKeyStore = releaseSigningProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+val releaseSigningConfigured = releaseSigningFile.isFile &&
+    releaseSigningFields.all { !releaseSigningProperties.getProperty(it).isNullOrEmpty() } &&
+    releaseKeyStore?.isFile == true
 
 android {
     namespace = "com.maqwati.qat_link"
@@ -25,11 +43,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = releaseKeyStore
+                storePassword = releaseSigningProperties.getProperty("storePassword")
+                keyAlias = releaseSigningProperties.getProperty("keyAlias")
+                keyPassword = releaseSigningProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 }
@@ -42,4 +71,19 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// Inspect the resolved task graph so generic tasks such as "assemble" cannot
+// produce an unsigned release by bypassing an assembleRelease-only check.
+gradle.taskGraph.whenReady {
+    val buildsReleaseArtifact = allTasks.any {
+        it.project == project &&
+            Regex("^(assemble|bundle|package).*Release$|^sign.*Release.*$").matches(it.name)
+    }
+    if (buildsReleaseArtifact && !releaseSigningConfigured) {
+        throw GradleException(
+            "RELEASE_SIGNING_NOT_CONFIGURED: configure a private android/key.properties " +
+                "with storeFile, storePassword, keyAlias and keyPassword; debug signing is not allowed for release."
+        )
+    }
 }

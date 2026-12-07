@@ -5,6 +5,12 @@
 
 ---
 
+## 2026-12-07 — استكمال Android وفحص توقيع الإصدار
+
+شُغلت اختبارات الدخول الثلاثة بعنوان اصطناعي فنجحت دون تخطٍ، وفُحص APK من CI وبصمته وManifest وتوقيعه واستثناءات النسخ بواسطة Androguard. عُثر على استخدام debug signing افتراضيًا في build type release؛ أزيل وأضيف حاجز إعداد خاص وCI لفحص graph مباشر وعام وإعداد ناقص/مكتمل. صُرّح بمنع cleartext دون تغيير هوية الحزمة أو الحسابات. [سجل الخطوة وحدودها](handover/steps/STEP-20261207-03-android-verification.md) و[دليل التوقيع](android/RELEASE_SIGNING_AR.md). فحص Gradle ينتظر CI؛ الهاتفان والخادم وSMS وTelegram لم تتوفر بيانات وصولها.
+
+---
+
 ## 2026-12-07 — الدورة المالية والتسليم المنظم
 
 - النسخة البرمجية `ec2067006c94b50b0b4aefb579f8d6b7ad5b9368`، فرع `fix/financial-cycle-sync-scale`، [PR #2](https://github.com/overurdream-collab/Maqwati_link/pull/2) يعتمد على PR #1 وغير مدمج/منشور.

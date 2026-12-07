@@ -52,6 +52,8 @@ jobs:
           PY
       - name: Build Android debug APK
         run: flutter build apk --debug
+      - name: Verify release signing fails closed without private credentials
+        run: python3 scripts/verify_android_release_signing.py
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
