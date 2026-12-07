@@ -1213,7 +1213,8 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   }
 
   Widget _hero(AppThemeColors c) => Container(
-        height: 178 * MediaQuery.textScalerOf(context).scale(1),
+        constraints: BoxConstraints(
+            minHeight: 178 * MediaQuery.textScalerOf(context).scale(1)),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           gradient: context.premium.forWhiteText(context.premium.action),
@@ -1232,14 +1233,15 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
             child: Icon(Icons.eco_rounded,
                 size: 220, color: Colors.white.withValues(alpha: .12)),
           ),
-          Positioned.fill(
-              child: Padding(
+          Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Container(
+                  Flexible(
+                      child: Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
@@ -1248,11 +1250,13 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                             color: Colors.white.withValues(alpha: .27)),
                         borderRadius: BorderRadius.circular(20)),
                     child: const Text('متجر التاجر',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             color: Colors.white,
                             fontSize: 10,
                             fontWeight: FontWeight.w800)),
-                  ),
+                  )),
                   const Spacer(),
                   Material(
                     color: Colors.white,
@@ -1286,7 +1290,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                     ),
                   ),
                 ]),
-                const Spacer(),
+                const SizedBox(height: 14),
                 Text(_storeName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1308,7 +1312,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                 ]),
               ],
             ),
-          )),
+          ),
         ]),
       );
 
@@ -1324,11 +1328,12 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, color: Colors.white, size: 15),
               const SizedBox(width: 5),
-              Text(text,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800)),
+              Flexible(
+                  child: Text(text,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800))),
             ]),
           ),
         ),
@@ -1376,26 +1381,39 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   Widget _section(
           AppThemeColors c, IconData icon, String title, String subtitle,
           {Widget? action}) =>
-      Row(children: [
-        Container(
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-              color: c.pale, borderRadius: BorderRadius.circular(12)),
-          child: Icon(icon, color: c.petrol, size: 21),
-        ),
-        const SizedBox(width: 9),
-        Expanded(
-            child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title,
-                style: TextStyle(
-                    color: c.text, fontSize: 15, fontWeight: FontWeight.w900)),
-            Text(subtitle, style: TextStyle(color: c.muted, fontSize: 10)),
-          ],
-        )),
-        if (action != null) action,
-      ]);
+      LayoutBuilder(builder: (context, constraints) {
+        final separateAction = constraints.maxWidth < 300 ||
+            MediaQuery.textScalerOf(context).scale(1) > 1.3;
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                      color: c.pale, borderRadius: BorderRadius.circular(12)),
+                  child: Icon(icon, color: c.petrol, size: 21),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                    child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: TextStyle(
+                            color: c.text,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900)),
+                    Text(subtitle,
+                        style: TextStyle(color: c.muted, fontSize: 10)),
+                  ],
+                )),
+                if (action != null && !separateAction) action,
+              ]),
+              if (action != null && separateAction)
+                Align(alignment: AlignmentDirectional.centerEnd, child: action),
+            ]);
+      });
 
   Widget _dailyBookings(AppThemeColors c, ReservationDailySummary summary) =>
       AppSurface(
@@ -1708,12 +1726,14 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
           onTap: action,
           borderRadius: BorderRadius.circular(14),
           child: Container(
-            height: 87,
+            constraints: const BoxConstraints(minHeight: 87),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             alignment: Alignment.center,
             decoration: BoxDecoration(
                 border: Border.all(color: color.withValues(alpha: .24)),
                 borderRadius: BorderRadius.circular(14)),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon, color: color, size: 27),
@@ -1746,7 +1766,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
               'رسائل دقيقة حسب الفئة، دون إزعاج'),
           const SizedBox(height: 12),
           SizedBox(
-              height: 36,
+              height: 48 * MediaQuery.textScalerOf(context).scale(1),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: BroadcastAudience.values.length,
@@ -1926,8 +1946,9 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                 style: TextStyle(
                     color: c.text, fontSize: 25, fontWeight: FontWeight.w900)),
             const SizedBox(width: 9),
-            Text('${summary.publishedCount} تقييم موثق',
-                style: TextStyle(color: c.muted, fontSize: 12)),
+            Expanded(
+                child: Text('${summary.publishedCount} تقييم موثق',
+                    style: TextStyle(color: c.muted, fontSize: 12))),
           ]),
           const SizedBox(height: 9),
           Text(

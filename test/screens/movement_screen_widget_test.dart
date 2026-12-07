@@ -39,7 +39,7 @@ void main() {
       expect(find.byTooltip('الوضع النهاري'), findsOneWidget);
 
       await _revealReport(tester);
-      await tester.tap(find.text('إصدار التقرير'));
+      await tester.tap(find.text('معاينة التقرير'));
       await tester.pumpAndSettle();
       expect(find.text('التصدير إلى PDF غير متصل بعد بخدمة التقارير.'),
           findsOneWidget);
@@ -53,7 +53,7 @@ Future<void> _revealReport(WidgetTester tester) async {
           widget is Scrollable && widget.axisDirection == AxisDirection.down)
       .hitTestable()
       .first;
-  await tester.scrollUntilVisible(find.text('إصدار التقرير'), 250,
+  await tester.scrollUntilVisible(find.text('معاينة التقرير'), 250,
       scrollable: scrollable);
   await tester.pumpAndSettle();
   expect(tester.takeException(), isNull);

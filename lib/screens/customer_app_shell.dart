@@ -1,3 +1,5 @@
+import '../theme/app_layout.dart';
+import '../widgets/workspace_scaffold.dart';
 import '../services/financial_records_pager.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
 import '../widgets/financial_offline_banner.dart';
@@ -88,6 +90,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
   late final AppState _state = widget.state ?? AppState();
   late final bool _ownsState = widget.state == null;
   FinancialSyncController? _cycle;
+  final _navigator = GlobalKey<NavigatorState>();
   int _selectedIndex = 0;
 
   bool get _canViewPrivateData =>
@@ -321,17 +324,17 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       accountName: profile?.name ?? widget.customerName,
       roleLabel: 'العميل',
       onOpenWorkspaces: widget.claimsGateway is Fin08HttpClaimsGateway
-          ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+          ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
               builder: (_) => StaffHubScreen(
                   gateway: widget.claimsGateway as Fin08HttpClaimsGateway)))
           : null,
       onOpenEngagement: widget.claimsGateway is Fin08HttpClaimsGateway
-          ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+          ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
               builder: (_) => EngagementHubScreen(
                   gateway: widget.claimsGateway as Fin08HttpClaimsGateway)))
           : null,
       onOpenSubscriptions: widget.claimsGateway is Fin08HttpClaimsGateway
-          ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+          ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
               builder: (_) => SubscriptionsScreen(
                   gateway: widget.claimsGateway as Fin08HttpClaimsGateway)))
           : null,
@@ -351,7 +354,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       ));
       return;
     }
-    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+    await _navigator.currentState!.push<void>(MaterialPageRoute<void>(
       builder: (_) => Fin08CustomerClaimsScreen(
         gateway: gateway,
         batchGateway: widget.batchGateway,
@@ -364,7 +367,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
   Future<void> _openRelationships() async {
     final gateway = widget.claimsGateway;
     if (!_canViewPrivateData || gateway == null) return;
-    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+    await _navigator.currentState!.push<void>(MaterialPageRoute<void>(
       builder: (_) => Fin08CustomerRelationshipsScreen(
         gateway: gateway,
         onOpenLedger: (relationship) =>
@@ -376,102 +379,105 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
 
   @override
   Widget build(BuildContext context) => SubscriptionNotificationsHost(
+      navigatorKey: _navigator,
       gateway: widget.claimsGateway is Fin08HttpClaimsGateway
           ? widget.claimsGateway as Fin08HttpClaimsGateway
           : null,
       child: _buildWorkspace(context));
 
   Widget _buildWorkspace(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.colors.background,
-      body: SafeArea(
-        child: Column(children: [
-          AppTopBar(
-            isDark: widget.isDark,
-            accountName: widget.customerName,
-            onSettingsTap: _settings,
-            onNotificationsTap: _notifications,
-            onThemeTap: widget.onToggleTheme,
+    return WorkspaceScaffold(
+      navigatorKey: _navigator,
+      navigationToken: _selectedIndex,
+      bottomBar: AppBottomBar.customer(
+        selectedIndex: _selectedIndex,
+        onSelect: (index) {
+          _navigator.currentState!.popUntil((route) => route.isFirst);
+          setState(() => _selectedIndex = index);
+        },
+      ),
+      page: Column(children: [
+        AppTopBar(
+          isDark: widget.isDark,
+          accountName: widget.customerName,
+          onSettingsTap: _settings,
+          onNotificationsTap: _notifications,
+          onThemeTap: widget.onToggleTheme,
+        ),
+        if (!_canViewPrivateData) const _PreviewNotice(),
+        FinancialOfflineBanner(state: _state),
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_loadError != null)
+          _CustomerProjectionError(
+            message: _loadErrorText(_loadError!),
+            onRetry: _loading ? null : _loadProjection,
           ),
-          if (!_canViewPrivateData) const _PreviewNotice(),
-          FinancialOfflineBanner(state: _state),
-          if (_loading) const LinearProgressIndicator(minHeight: 2),
-          if (_loadError != null)
-            _CustomerProjectionError(
-              message: _loadErrorText(_loadError!),
-              onRetry: _loading ? null : _loadProjection,
-            ),
-          Expanded(
-            child: IndexedStack(
-              index: _selectedIndex,
-              children: [
-                CustomerHomeScreen(
-                  state: _state,
-                  customerId: _canViewPrivateData ? widget.customerId : null,
-                  merchantNames: _merchantNames,
-                  onOpenMovements: () => setState(() => _selectedIndex = 1),
-                  onOpenMerchants: () => setState(() => _selectedIndex = 3),
-                  onReviewClaims: _openClaims,
-                  onRefresh: _loadProjection,
-                ),
-                CustomerMovementsScreen(
-                  state: _state,
-                  customerId: _canViewPrivateData ? widget.customerId : null,
-                  merchantNames: _merchantNames,
-                  onReviewClaims: _openClaims,
-                  onOpenLedger: _openRelationshipLedger,
-                  onRefresh: _loadProjection,
-                ),
-                CustomerStudioScreen(
-                  posts: widget.studioPosts,
-                  bookings: _bookings,
-                  verifiedSession: _canViewPrivateData,
-                  bookingsLoading: _bookingsLoading,
-                  bookingsError: _bookingsError,
-                  onRefreshBookings:
-                      widget.bookingGateway == null ? null : _loadBookings,
-                ),
-                CustomerMerchantsScreen(
-                  state: _state,
-                  customerId: _canViewPrivateData ? widget.customerId : null,
-                  merchantNames: _merchantNames,
-                  onReviewClaims: _openClaims,
-                  onReviewRelationships:
-                      widget.claimsGateway == null || !_canViewPrivateData
-                          ? null
-                          : _openRelationships,
-                  onOpenMerchant: _openMerchantAccount,
-                  onRefresh: _loadProjection,
-                ),
-                CustomerDiscoverScreen(
-                  stores: _publicStores,
-                  loading: _publicStoresLoading,
-                  error: _publicStoresError,
-                  onRefresh: _loadPublicStores,
-                  state: _state,
-                  customerId: _canViewPrivateData ? widget.customerId : null,
-                  onOpenStore: (store) => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CustomerPublicStoreDetailsScreen(
-                        store: store,
-                        state: _state,
-                        customerId:
-                            _canViewPrivateData ? widget.customerId : null,
-                        bookingGateway: widget.bookingGateway,
-                        onBookingCreated: _loadBookings,
-                      ),
+        Expanded(
+          child: IndexedStack(
+            index: _selectedIndex,
+            children: [
+              CustomerHomeScreen(
+                state: _state,
+                customerId: _canViewPrivateData ? widget.customerId : null,
+                merchantNames: _merchantNames,
+                onOpenMovements: () => setState(() => _selectedIndex = 1),
+                onOpenMerchants: () => setState(() => _selectedIndex = 3),
+                onReviewClaims: _openClaims,
+                onRefresh: _loadProjection,
+              ),
+              CustomerMovementsScreen(
+                state: _state,
+                customerId: _canViewPrivateData ? widget.customerId : null,
+                merchantNames: _merchantNames,
+                onReviewClaims: _openClaims,
+                onOpenLedger: _openRelationshipLedger,
+                onRefresh: _loadProjection,
+              ),
+              CustomerStudioScreen(
+                posts: widget.studioPosts,
+                bookings: _bookings,
+                verifiedSession: _canViewPrivateData,
+                bookingsLoading: _bookingsLoading,
+                bookingsError: _bookingsError,
+                onRefreshBookings:
+                    widget.bookingGateway == null ? null : _loadBookings,
+              ),
+              CustomerMerchantsScreen(
+                state: _state,
+                customerId: _canViewPrivateData ? widget.customerId : null,
+                merchantNames: _merchantNames,
+                onReviewClaims: _openClaims,
+                onReviewRelationships:
+                    widget.claimsGateway == null || !_canViewPrivateData
+                        ? null
+                        : _openRelationships,
+                onOpenMerchant: _openMerchantAccount,
+                onRefresh: _loadProjection,
+              ),
+              CustomerDiscoverScreen(
+                stores: _publicStores,
+                loading: _publicStoresLoading,
+                error: _publicStoresError,
+                onRefresh: _loadPublicStores,
+                state: _state,
+                customerId: _canViewPrivateData ? widget.customerId : null,
+                onOpenStore: (store) => _navigator.currentState!.push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CustomerPublicStoreDetailsScreen(
+                      store: store,
+                      state: _state,
+                      customerId:
+                          _canViewPrivateData ? widget.customerId : null,
+                      bookingGateway: widget.bookingGateway,
+                      onBookingCreated: _loadBookings,
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          _CustomerBottomBar(
-            selectedIndex: _selectedIndex,
-            onSelect: (index) => setState(() => _selectedIndex = index),
-          ),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 
@@ -484,7 +490,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       ));
       return;
     }
-    Navigator.of(context)
+    _navigator.currentState!
         .push<void>(MaterialPageRoute<void>(
       builder: (_) => Fin13RelationshipLedgerScreen(
         gateway: gateway,
@@ -518,7 +524,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       }
     }
     final merchantName = _merchantNames[merchantId] ?? 'التاجر';
-    Navigator.of(context).push<void>(MaterialPageRoute<void>(
+    _navigator.currentState!.push<void>(MaterialPageRoute<void>(
       builder: (_) => CustomerMerchantStoreScreen(
         state: _state,
         customerId: id,
@@ -537,7 +543,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
             _openRelationshipLedger(relationId);
             return;
           }
-          Navigator.of(context).push<void>(MaterialPageRoute<void>(
+          _navigator.currentState!.push<void>(MaterialPageRoute<void>(
             builder: (_) => CustomerMerchantAccountScreen(
               state: _state,
               customerId: id,
@@ -614,135 +620,6 @@ class _CustomerProjectionError extends StatelessWidget {
               onPressed: onRetry,
               child: const Text('إعادة المحاولة')),
       ]),
-    );
-  }
-}
-
-class _CustomerBottomBar extends StatelessWidget {
-  const _CustomerBottomBar(
-      {required this.selectedIndex, required this.onSelect});
-  final int selectedIndex;
-  final ValueChanged<int> onSelect;
-
-  static const _items = <(String, IconData)>[
-    ('الرئيسية', Icons.home_outlined),
-    ('الحركة', Icons.receipt_long_outlined),
-    ('الاستوديو', Icons.photo_library_outlined),
-    ('التجار', Icons.storefront_outlined),
-    ('اكتشف', Icons.explore_outlined),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final navInk = c.link;
-    return SizedBox(
-      height: 83,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.bottomCenter,
-        children: [
-          Positioned.fill(
-            top: 10,
-            child: Container(
-              key: const Key('customer_green_bottom_bar'),
-              decoration: BoxDecoration(
-                color: c.card,
-                border: Border(top: BorderSide(color: c.cardBorder)),
-                boxShadow: AppColors.cardShadow,
-              ),
-            ),
-          ),
-          // The distinct semicircular cradle is an extension of the bar.
-          Positioned(
-            top: 0,
-            child: Container(
-              width: 84,
-              height: 47,
-              decoration: BoxDecoration(
-                color: c.card,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(46)),
-                border: Border(top: BorderSide(color: c.cardBorder)),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            top: 12,
-            child: Row(children: [
-              for (var index = 0; index < _items.length; index++)
-                Expanded(
-                  child: index == 2
-                      ? const SizedBox.shrink()
-                      : InkWell(
-                          key: Key('customer_nav_$index'),
-                          onTap: () => onSelect(index),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(_items[index].$2, size: 21, color: navInk),
-                              const SizedBox(height: 3),
-                              Text(
-                                _items[index].$1,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: index == selectedIndex
-                                      ? FontWeight.w900
-                                      : FontWeight.w500,
-                                  color: navInk,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-            ]),
-          ),
-          Positioned(
-            top: -5,
-            child: Semantics(
-              label: 'استديو',
-              selected: selectedIndex == 2,
-              button: true,
-              excludeSemantics: true,
-              onTap: () => onSelect(2),
-              child: Tooltip(
-                message: 'استديو',
-                child: Material(
-                  color: c.petrol,
-                  elevation: 5,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    key: const Key('customer_nav_2'),
-                    customBorder: const CircleBorder(),
-                    onTap: () => onSelect(2),
-                    child: SizedBox(
-                      width: 65,
-                      height: 65,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.photo_library_rounded,
-                              size: 25,
-                              color: Theme.of(context).colorScheme.onPrimary),
-                          Text('استديو',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onPrimary,
-                                fontSize: 10,
-                                height: 1.15,
-                                fontWeight: FontWeight.w800,
-                              )),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -922,7 +799,7 @@ class _CustomerCurrencyPagerState extends State<_CustomerCurrencyPager> {
         onPointerUp: (_) => _touching = false,
         onPointerCancel: (_) => _touching = false,
         child: SizedBox(
-          height: 218 * MediaQuery.textScalerOf(context).scale(1),
+          height: AppLayout.financialCardHeight(context),
           child: PageView.builder(
             key: const Key('customer_currency_pager'),
             controller: _pages,
@@ -2332,21 +2209,19 @@ class _BannerStatus extends StatelessWidget {
             ? 'مفتوح'
             : 'مغلق';
     final active = open ?? bookingOpen;
+    final c = context.colors;
+    final ink = active ? c.success : c.danger;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(20)),
+          color: ink.withValues(alpha: .1),
+          borderRadius: BorderRadius.circular(20)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.circle,
-            size: 9,
-            color: active ? const Color(0xFF16A34A) : const Color(0xFFC04444)),
+        Icon(Icons.circle, size: 9, color: ink),
         const SizedBox(width: 5),
         Text(label,
             style: TextStyle(
-                color:
-                    active ? const Color(0xFF16845B) : const Color(0xFFC04444),
-                fontSize: 11,
-                fontWeight: FontWeight.w900)),
+                color: ink, fontSize: 11, fontWeight: FontWeight.w900)),
       ]),
     );
   }

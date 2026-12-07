@@ -4,11 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
-import 'package:qat_link/models/app_models.dart';
 import 'package:qat_link/screens/merchant_app_shell.dart';
 import 'package:qat_link/screens/customer_app_shell.dart';
-import 'package:qat_link/screens/fin08_merchant_book_screen.dart';
-import 'package:qat_link/screens/fin13_relationship_ledger_screen.dart';
 import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:qat_link/services/fin13_ledger_gateway.dart';
 import 'package:qat_link/services/fin14_batch_gateway.dart';
@@ -37,13 +34,28 @@ Future<void> main() async {
   runApp(_Fixture(session: session, gateway: gateway));
 }
 
-class _Fixture extends StatelessWidget {
+class _Fixture extends StatefulWidget {
   const _Fixture({required this.session, required this.gateway});
   final Map<String, dynamic> session;
   final Fin08HttpClaimsGateway gateway;
   @override
+  State<_Fixture> createState() => _FixtureState();
+}
+
+class _FixtureState extends State<_Fixture> {
+  bool dark = Uri.base.queryParameters['dark'] == '1';
+  final pink = Uri.base.queryParameters['pink'] == '1';
+  @override
   Widget build(BuildContext context) => MaterialApp(
-      theme: AppTheme.light,
+      theme: AppTheme.build(dark: false, pink: pink),
+      darkTheme: AppTheme.build(dark: true, pink: pink),
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(double.tryParse(
+                      Uri.base.queryParameters['textScale'] ?? '') ??
+                  1)),
+          child: child!),
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: const [
@@ -51,13 +63,23 @@ class _Fixture extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate
       ],
-      home: _Home(session: session, gateway: gateway));
+      home: _Home(
+          session: widget.session,
+          gateway: widget.gateway,
+          isDark: dark,
+          onToggleTheme: () => setState(() => dark = !dark)));
 }
 
 class _Home extends StatelessWidget {
-  const _Home({required this.session, required this.gateway});
+  const _Home(
+      {required this.session,
+      required this.gateway,
+      required this.isDark,
+      required this.onToggleTheme});
   final Map<String, dynamic> session;
   final Fin08HttpClaimsGateway gateway;
+  final bool isDark;
+  final VoidCallback onToggleTheme;
   @override
   Widget build(BuildContext context) {
     final ledger = Fin13HttpLedgerGateway(gateway),
@@ -65,27 +87,17 @@ class _Home extends StatelessWidget {
         batch = Fin14HttpBatchGateway(gateway);
     if (session['role'] == 'merchant')
       return MerchantAppShell(
-          isDark: false,
-          onToggleTheme: () {},
+          isDark: isDark,
+          onToggleTheme: onToggleTheme,
           merchantId: session['id'] as String,
           accountName: session['name'] as String,
           gateway: gateway,
           ledgerGateway: ledger,
           amendmentGateway: amendments,
-          onOpenFin08: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => Fin08MerchantBookScreen(
-                  gateway: gateway,
-                  amendmentGateway: amendments,
-                  onOpenLedger: (id) => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) => Fin13RelationshipLedgerScreen(
-                              gateway: ledger,
-                              relationshipId: id,
-                              actorId: session['id'] as String,
-                              role: ParticipantRole.merchant)))))));
+          batchGateway: batch);
     return CustomerAppShell(
-        isDark: false,
-        onToggleTheme: () {},
+        isDark: isDark,
+        onToggleTheme: onToggleTheme,
         customerId: session['id'] as String,
         customerName: session['name'] as String,
         verifiedSession: true,

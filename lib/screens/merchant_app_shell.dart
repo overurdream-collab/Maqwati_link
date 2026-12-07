@@ -1,3 +1,7 @@
+import '../widgets/workspace_scaffold.dart';
+import '../services/fin14_batch_gateway.dart';
+import '../services/fin16_credit_gateway.dart';
+import 'fin13_relationship_ledger_screen.dart';
 import '../widgets/financial_offline_banner.dart';
 import '../services/financial_sync.dart';
 import 'engagement_screens.dart';
@@ -44,6 +48,8 @@ class MerchantAppShell extends StatefulWidget {
     this.gateway,
     this.ledgerGateway,
     this.amendmentGateway,
+    this.batchGateway,
+    this.creditGateway,
     this.accountName = 'حساب التاجر',
   });
 
@@ -69,6 +75,8 @@ class MerchantAppShell extends StatefulWidget {
   final Fin08ClaimsGateway? gateway;
   final Fin13LedgerGateway? ledgerGateway;
   final Fin15AmendmentGateway? amendmentGateway;
+  final Fin14BatchGateway? batchGateway;
+  final Fin16CreditGateway? creditGateway;
   final String accountName;
 
   @override
@@ -77,6 +85,7 @@ class MerchantAppShell extends StatefulWidget {
 
 class _MerchantAppShellState extends State<MerchantAppShell> {
   final AppState _state = AppState();
+  final _navigator = GlobalKey<NavigatorState>();
   FinancialSyncController? _cycle;
   int _selectedIndex = 0;
   CustomerModel? _selectedCustomer;
@@ -216,7 +225,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   Future<void> _openAmendments() async {
     final gateway = widget.amendmentGateway;
     if (gateway == null) return;
-    await Navigator.of(context).push<void>(
+    await _navigator.currentState!.push<void>(
       MaterialPageRoute<void>(
         builder: (_) => Fin15AmendmentsScreen(
           gateway: gateway,
@@ -256,18 +265,14 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
     }
     final gateway = widget.gateway;
     if (gateway != null) {
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => Fin08MerchantBookScreen(
-                gateway: gateway,
-                amendmentGateway: widget.amendmentGateway,
-                initialAddContact: action == QuickActionKind.addCustomer,
-                initialMovementType: action == QuickActionKind.addCustomer
-                    ? null
-                    : action == QuickActionKind.addDebt
-                        ? MovementType.debt
-                        : MovementType.payment,
-              )));
-      if (mounted) await _loadProjection();
+      await _openBook(
+        initialAddContact: action == QuickActionKind.addCustomer,
+        initialMovementType: action == QuickActionKind.addCustomer
+            ? null
+            : action == QuickActionKind.addDebt
+                ? MovementType.debt
+                : MovementType.payment,
+      );
       return;
     }
     if (widget.readOnly) {
@@ -297,6 +302,44 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
     );
   }
 
+  Future<void> _openBook({
+    bool initialAddContact = false,
+    MovementType? initialMovementType,
+  }) async {
+    final gateway = widget.gateway;
+    if (gateway == null) {
+      widget.onOpenFin08?.call();
+      return;
+    }
+    await _navigator.currentState!.push<void>(MaterialPageRoute<void>(
+      builder: (_) => Fin08MerchantBookScreen(
+        gateway: gateway,
+        amendmentGateway: widget.amendmentGateway,
+        onOpenLedger: widget.ledgerGateway == null ? null : _openLedger,
+        initialAddContact: initialAddContact,
+        initialMovementType: initialMovementType,
+      ),
+    ));
+    if (mounted) await _loadProjection();
+  }
+
+  void _openLedger(String relationshipId) {
+    final gateway = widget.ledgerGateway;
+    final actorId = widget.merchantId;
+    if (gateway == null || actorId == null) return;
+    _navigator.currentState!.push<void>(MaterialPageRoute<void>(
+      builder: (_) => Fin13RelationshipLedgerScreen(
+        gateway: gateway,
+        relationshipId: relationshipId,
+        actorId: actorId,
+        role: ParticipantRole.merchant,
+        batchGateway: widget.batchGateway,
+        amendmentGateway: widget.amendmentGateway,
+        creditGateway: widget.creditGateway,
+      ),
+    ));
+  }
+
   void _showNotifications() {
     showModalBottomSheet<void>(
       context: context,
@@ -315,32 +358,34 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
         accountName: widget.accountName,
         roleLabel: 'تاجر',
         onOpenWorkspaces: widget.gateway is Fin08HttpClaimsGateway
-            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+            ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
                 builder: (_) => StaffHubScreen(
                     gateway: widget.gateway as Fin08HttpClaimsGateway)))
             : null,
         onOpenStaff: widget.gateway is Fin08HttpClaimsGateway
-            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+            ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
                 builder: (_) => MerchantStaffScreen(
                     gateway: widget.gateway as Fin08HttpClaimsGateway)))
             : null,
         onOpenEngagement: widget.gateway is Fin08HttpClaimsGateway
-            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+            ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
                 builder: (_) => EngagementHubScreen(
                     gateway: widget.gateway as Fin08HttpClaimsGateway)))
             : null,
         onOpenSubscriptions: widget.gateway is Fin08HttpClaimsGateway
-            ? () => Navigator.of(context).push(MaterialPageRoute<void>(
+            ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
                 builder: (_) => SubscriptionsScreen(
                     gateway: widget.gateway as Fin08HttpClaimsGateway)))
             : null,
         onChangeTheme: widget.onToggleTheme,
-        onOpenFin08: widget.onOpenFin08,
+        onOpenFin08:
+            widget.gateway == null ? widget.onOpenFin08 : () => _openBook(),
         onLogout: widget.onLogout,
       );
 
   @override
   Widget build(BuildContext context) => SubscriptionNotificationsHost(
+      navigatorKey: _navigator,
       gateway: widget.gateway is Fin08HttpClaimsGateway
           ? widget.gateway as Fin08HttpClaimsGateway
           : null,
@@ -356,39 +401,43 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
             widget.verifiedTransferredClaimIds;
     return MaqwatiIncomingNotificationHost(
       event: widget.incomingNotification,
-      child: Scaffold(
-        backgroundColor: c.background,
-        body: SafeArea(
-          child: Column(
-            children: [
-              AppTopBar(
-                isDark: widget.isDark,
-                onSettingsTap: _showSettings,
-                onNotificationsTap: _showNotifications,
-                onThemeTap: widget.onToggleTheme,
-                accountName: widget.accountName,
+      child: WorkspaceScaffold(
+        navigatorKey: _navigator,
+        navigationToken: (_selectedIndex, _selectedCustomer?.id),
+        bottomBar: AppBottomBar(
+          selectedIndex: _selectedIndex,
+          onSelect: (index) {
+            _navigator.currentState!.popUntil((route) => route.isFirst);
+            setState(() {
+              _selectedCustomer = null;
+              _selectedIndex = index;
+            });
+          },
+          onAdd: _showQuickAddSheet,
+        ),
+        page: PopScope(
+          canPop: _selectedCustomer == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _selectedCustomer != null) {
+              setState(() => _selectedCustomer = null);
+            }
+          },
+          child: Column(children: [
+            AppTopBar(
+              isDark: widget.isDark,
+              onSettingsTap: _showSettings,
+              onNotificationsTap: _showNotifications,
+              onThemeTap: widget.onToggleTheme,
+              accountName: widget.accountName,
+            ),
+            if (widget.gateway != null) _sourceBanner(c),
+            Expanded(
+              child: _workspace(
+                verifiedCustomerMatches: verifiedCustomerMatches,
+                verifiedTransferredClaimIds: verifiedTransferredClaimIds,
               ),
-              if (widget.gateway != null) _sourceBanner(c),
-              Expanded(
-                child: _workspace(
-                  verifiedCustomerMatches: verifiedCustomerMatches,
-                  verifiedTransferredClaimIds: verifiedTransferredClaimIds,
-                ),
-              ),
-              AppBottomBar(
-                selectedIndex: _selectedIndex,
-                onSelect: (index) => setState(() {
-                  if (index != 3 || _selectedIndex == 3) {
-                    _selectedCustomer = null;
-                  }
-                  _selectedIndex = index;
-                }),
-                onAdd: () {
-                  _showQuickAddSheet();
-                },
-              ),
-            ],
-          ),
+            ),
+          ]),
         ),
       ),
     );
@@ -441,8 +490,9 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
                   verifiedCustomerMatches: verifiedCustomerMatches,
                   verifiedClaimDecisions: widget.verifiedClaimDecisions,
                   verifiedTransferredClaimIds: verifiedTransferredClaimIds,
-                  onRequestAddCustomer:
-                      widget.readOnly ? widget.onOpenFin08 : null,
+                  onRequestAddCustomer: widget.readOnly
+                      ? () => _openBook(initialAddContact: true)
+                      : null,
                   onCustomerTap: (customer, currency) {
                     setState(() {
                       _selectedCustomer = customer;

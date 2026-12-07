@@ -1,0 +1,29 @@
+{
+  "parent_commit": "08015ecab616f67ab05bfa39ce2c01a845374e9b",
+  "note": "Source snapshot after the final notification navigation correction; source commit is recorded in delivery evidence after committing.",
+  "sha256": {
+    ".github/workflows/mobile-web-ui.yml": "009903ae893ebbb7dd01a1b7335273e0c6fa853d33a9f4419120a1624f50f1b0",
+    "lib/screens/customer_app_shell.dart": "74349dc7156ff11536686f7d0e25c75f2ad695b97822c703ed6504b3883d5210",
+    "lib/screens/home_screen.dart": "442b511484a5b133b13e0a0b9fa8eb3230c8bd46348f52562da221dab85e8071",
+    "lib/screens/merchant_app_shell.dart": "415e95378239644e2c4818fbdf669023c1f2b6c0a2c4d7574205255e3aed30ef",
+    "lib/screens/merchant_space_screen.dart": "83a7ea2946d3b8b1ac1e5e64999f2753e884c115cd55bf1314e0c5af843c9a7a",
+    "lib/screens/movement_screen.dart": "b6f48b47e596b46bfb45a3188f917adb050459fa81253f783be1d7b303023206",
+    "lib/screens/role_home_screen.dart": "e83c4433ae79f79e9202811eee26e73a513faf3313a1c78a179f254d74f3d0ac",
+    "lib/theme/app_layout.dart": "de5be921b7830548ad9368e7492c3cbb64f936eedcefec57ceb466eca5d0b472",
+    "lib/widgets/app_chrome.dart": "a1837b32b0f43a98ddae4082f3e0681f504a77011246f20c60ee67139490d3a1",
+    "lib/widgets/home/new_currency_card.dart": "f32b8d743d94a55dad6f151204e81608a30e7d090a04996df849c3a42eaa4a76",
+    "lib/widgets/notifications/subscription_notifications_host.dart": "70411718e725b9ef156671387c4810fe1c42ee63661bcad49fe7b6837a72f51b",
+    "lib/widgets/workspace_scaffold.dart": "4abe0ce746e636fb1db47d89ffdcab43753a918958b9d7e33d07adba09ea0931",
+    "qa/financial/main.dart": "5e3125ae8ac1b60f126756544daa9e7b8f7118a9c3d48f4ae02d2baa70e19f2c",
+    "qa/financial/run.mjs": "447ec3a38b592a838f19043250364600e1e69e8a27d8c91fb131b972b80a573d",
+    "qa/ui/README.md": "2cc6c41f180863c319bcd2fb577d477b6d65d239290b4872830c0b436fc0371d",
+    "qa/ui/smoke.mjs": "62501b10500118cb510c536680377a40be98724ac4a0aa3e170207f1c8847999",
+    "test/screens/customer_app_shell_projection_test.dart": "d6398d197b990814cf65c99a6430825d72027a7fe2d07849a5f24e0817850dd0",
+    "test/screens/home_financial_assistant_navigation_test.dart": "b0e9eda6c7232a77909bc649f1e25b9c30c1f9b6d18c67341f14df3f37852ff7",
+    "test/screens/movement_screen_widget_test.dart": "44ba0425a2348184210cf089f416b032f884c116e8e2446be7fd1bbda2ee93f1",
+    "test/screens/shell_navigation_integration_test.dart": "f5802de5bb9dd235ad67e20c757cf6c9d12c76d9d8b93f2c62f5541bff23d258",
+    "test/screens/ui_layout_audit_test.dart": "ee8d56e867f4a4f99e60945e66a717ac89974645740876ada82f3d095cf7dc8c",
+    "test/widgets/notification_navigation_test.dart": "20f3b65262576d2b84fc824441d305d3d6e305f4e1aa30b0f6cb5eefb013f306",
+    "test/widgets/workspace_scaffold_test.dart": "65bec8c6ca442ed6c6f088dfe953add169dcc0465df5075944d6418de52991c2"
+  }
+}

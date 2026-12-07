@@ -221,6 +221,8 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
           gateway: gateway,
           ledgerGateway: _ledgerGateway,
           amendmentGateway: _amendmentGateway,
+          batchGateway: _batchGateway,
+          creditGateway: _creditGateway,
           onOpenFin08: _openFin08,
           onLogout: _logout,
           readOnly: true,

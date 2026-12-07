@@ -1,3 +1,4 @@
+import '../theme/app_layout.dart';
 import '../widgets/financial_queue_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
@@ -170,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const AppSectionTitle(title: 'أرصدة المتجر'),
             const SizedBox(height: 10),
             SizedBox(
-              height: 230 * MediaQuery.textScalerOf(context).scale(1),
+              height: AppLayout.financialCardHeight(context) + 10,
               child: PageView.builder(
                 controller: _currencyController,
                 itemCount: currencies.length * 101,

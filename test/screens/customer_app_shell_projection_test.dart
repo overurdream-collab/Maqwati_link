@@ -227,6 +227,8 @@ void main() {
             'The pending operation and the untouched claim both need the customer.');
     expect(find.textContaining('1 طلب ارتباط معلق.'), findsOneWidget);
 
+    await tester.drag(find.byType(ListView).hitTestable().first, const Offset(0, 90));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customer_nav_1')));
     await tester.pumpAndSettle();
     expect(find.text('سجل الحركة'), findsOneWidget);
@@ -235,6 +237,8 @@ void main() {
     expect(find.text('تاجر أ'), findsWidgets);
     expect(find.byKey(const Key('customer_open_ledger_r1')), findsOneWidget);
 
+    await tester.drag(find.byType(ListView).hitTestable().first, const Offset(0, 90));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('customer_nav_3')));
     await tester.pumpAndSettle();
     await tester.drag(find.text('التجار وحساباتك'), const Offset(0, -320));

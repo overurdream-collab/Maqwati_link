@@ -207,6 +207,18 @@
       "record": "docs/handover/ACCEPTANCE_AR.md",
       "evidence": [],
       "next_action": "اعرض أدلة P01–P06 على المالك وحدد مجموعة التجربة وخدماتها."
+    },
+    {
+      "id": "UI01",
+      "title": "اتساق الواجهات والتنقل والتمرير في التطبيقين",
+      "status": "in_progress",
+      "source_commit": "08015ecab616f67ab05bfa39ce2c01a845374e9b",
+      "record": "docs/handover/steps/STEP-20261207-04-ui-review.md",
+      "evidence": [
+        "docs/ui-review/DECISIONS_AR.md",
+        "test/screens/ui_layout_audit_test.dart"
+      ],
+      "next_action": "إغلاق جولة الفحص النهائي وتثبيت SHA وبصمات المصادر ونتيجة CI؛ ثم Android. source_commit هنا نقطة البداية فقط حتى حفظ الالتزام."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json"

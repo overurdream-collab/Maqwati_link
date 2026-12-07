@@ -893,7 +893,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                 color: c.petrol,
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(Icons.picture_as_pdf_outlined,
+              child: Icon(Icons.receipt_long_outlined,
                   color: Theme.of(context).brightness == Brightness.dark
                       ? AppColors.darkBackground
                       : Colors.white,
@@ -917,16 +917,16 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                     style: TextStyle(color: c.muted, fontSize: 9)),
               ],
             )),
-            FilledButton(
+            Flexible(
+                child: FilledButton(
               onPressed: () => _showReport(c, totals),
               style: FilledButton.styleFrom(
-                minimumSize: const Size(92, 32),
+                minimumSize: const Size(92, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 9),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 10),
               ),
-              child: const Text('إصدار التقرير'),
-            ),
+              child: const Text('معاينة التقرير', textAlign: TextAlign.center),
+            )),
           ],
         ),
       ),

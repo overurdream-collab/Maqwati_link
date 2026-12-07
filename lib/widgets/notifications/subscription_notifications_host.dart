@@ -8,9 +8,13 @@ import '../../screens/staff_screens.dart';
 /// The persisted inbox is refreshed when a verified workspace opens/resumes.
 class SubscriptionNotificationsHost extends StatefulWidget {
   const SubscriptionNotificationsHost(
-      {super.key, required this.gateway, required this.child});
+      {super.key,
+      required this.gateway,
+      required this.child,
+      this.navigatorKey});
   final Fin08HttpClaimsGateway? gateway;
   final Widget child;
+  final GlobalKey<NavigatorState>? navigatorKey;
   @override
   State<SubscriptionNotificationsHost> createState() =>
       _SubscriptionNotificationsHostState();
@@ -38,6 +42,14 @@ class _SubscriptionNotificationsHostState
     if (state == AppLifecycleState.resumed) _refresh();
   }
 
+  void _open(Widget page) {
+    if (!mounted) return;
+    final navigator = widget.navigatorKey?.currentState;
+    if (widget.navigatorKey != null && navigator == null) return;
+    (navigator ?? Navigator.of(context))
+        .push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   Future<void> _refresh() async {
     final gateway = widget.gateway;
     if (gateway == null || _loading || !mounted) return;
@@ -58,9 +70,7 @@ class _SubscriptionNotificationsHostState
                 action: SnackBarAction(
                     label: 'عرض الاشتراك',
                     onPressed: () {
-                      Navigator.of(context).push(MaterialPageRoute<void>(
-                          builder: (_) =>
-                              SubscriptionsScreen(gateway: gateway)));
+                      _open(SubscriptionsScreen(gateway: gateway));
                     })))
             .closed
             .then((_) async {
@@ -100,10 +110,8 @@ class _SubscriptionNotificationsHostState
               content: Text(row['message'] as String),
               action: SnackBarAction(
                   label: 'شاركنا رأيك',
-                  onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                          builder: (_) =>
-                              EngagementHubScreen(gateway: gateway))))))
+                  onPressed: () =>
+                      _open(EngagementHubScreen(gateway: gateway)))))
           .closed
           .then((_) async {
         try {
@@ -128,8 +136,7 @@ class _SubscriptionNotificationsHostState
         content: const Text('لديك دعوة للعمل ضمن متجر. راجع مساحات العمل.'),
         action: SnackBarAction(
             label: 'عرض الدعوات',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => StaffHubScreen(gateway: gateway))))));
+            onPressed: () => _open(StaffHubScreen(gateway: gateway)))));
   }
 
   @override

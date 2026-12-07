@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
 import '../../theme/premium_tokens.dart';
+import '../../theme/app_layout.dart';
 import '../finance_display.dart';
 
 /// Data supplied by the existing approved-only financial read model.
@@ -44,7 +45,7 @@ class NewCurrencyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 220 * MediaQuery.textScalerOf(context).scale(1),
+      height: AppLayout.financialCardHeight(context),
       margin: const EdgeInsets.symmetric(horizontal: 4),
       padding: const EdgeInsets.fromLTRB(17, 16, 17, 17),
       decoration: BoxDecoration(
@@ -115,18 +116,24 @@ class NewCurrencyCard extends StatelessWidget {
                           backgroundColor: Colors.white30,
                           valueColor: const AlwaysStoppedAnimation<Color>(
                               Colors.white))),
-                  Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(
-                        data.collectionRate.isFinite
-                            ? '${(data.collectionRate * 100).round()}%'
-                            : '—',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900)),
-                    const Text('نسبة التحصيل',
-                        style: TextStyle(color: Colors.white, fontSize: 8)),
-                  ]),
+                  Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            Text(
+                                data.collectionRate.isFinite
+                                    ? '${(data.collectionRate * 100).round()}%'
+                                    : '—',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900)),
+                            const Text('نسبة التحصيل',
+                                style: TextStyle(
+                                    color: Colors.white, fontSize: 8)),
+                          ]))),
                 ])),
           ]),
           const Spacer(),
@@ -179,7 +186,7 @@ class _MiniKpi extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,

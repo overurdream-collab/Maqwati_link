@@ -11,9 +11,9 @@ try {
   fixture.stdout.on('data',data=>{output+=data.toString();process.stdout.write(data);const port=output.match(/UI fixture ready on loopback port (\d+)/)?.[1];if(port){clearTimeout(timer);resolve('http://127.0.0.1:'+port);}});
   fixture.once('exit',code=>{clearTimeout(timer);reject(new Error('Fixture exited: '+code));});
  });
- const test=spawn(process.execPath,['qa/financial/smoke.mjs'],{env:{...process.env,FINANCIAL_UI_ORIGIN:origin},stdio:'inherit'});
+ const test=spawn(process.execPath,[process.env.FINANCIAL_UI_SUITE==='ui'?'qa/ui/smoke.mjs':'qa/financial/smoke.mjs'],{env:{...process.env,FINANCIAL_UI_ORIGIN:origin},stdio:'inherit'});
  const [code]=await once(test,'exit');
- if(code!==0)throw new Error('Financial browser checks failed');
+ if(code!==0)throw new Error('Isolated browser checks failed');
 } finally {
  if(fixture.exitCode===null){fixture.kill('SIGTERM');await once(fixture,'exit');}
 }

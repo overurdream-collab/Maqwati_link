@@ -21,7 +21,11 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('المساعد المالي الذكي'),
       240,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
     await tester.ensureVisible(find.text('المساعد المالي الذكي'));
     await tester.pumpAndSettle();
@@ -67,8 +71,12 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.text('في انتظار الموافقات'),
-      300,
-      scrollable: find.byType(Scrollable).first,
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
 
     expect(find.text('عميل معلق'), findsNWidgets(2));
@@ -173,39 +181,59 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.text('تحتاج إلى إجراء'),
-      300,
-      scrollable: find.byType(Scrollable).first,
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
     expect(find.byKey(const Key('home_show_all_actions')), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('طلب من العميل: إضافة دين'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
     expect(
         find.byKey(const Key('home_review_customer-movement')), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('طلب ارتباط جديد — يحتاج قرارك'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
     expect(find.byKey(const Key('home_review_relationship_incoming-rel')),
         findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.textContaining('طلب تعديل دين:'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
     expect(
         find.byKey(const Key('home_review_amendment_amend-1')), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('في انتظار الموافقات'),
-      300,
-      scrollable: find.byType(Scrollable).first,
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
 
     expect(find.text('طلب ارتباط — بانتظار العميل'), findsOneWidget);
@@ -243,8 +271,12 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.text('في انتظار الموافقات'),
-      300,
-      scrollable: find.byType(Scrollable).first,
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
     );
     await tester.pumpAndSettle();
 

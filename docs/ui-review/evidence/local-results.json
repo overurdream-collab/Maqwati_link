@@ -1,0 +1,55 @@
+{
+  "parent_commit": "08015ecab616f67ab05bfa39ce2c01a845374e9b",
+  "deployment_performed": false,
+  "native_device_tested": false,
+  "flutter_full": {
+    "command": "flutter test --no-pub --concurrency=4 --reporter expanded",
+    "passed": 370,
+    "failed": 0,
+    "skipped": 3,
+    "scope": "Before the final notification-host route fix; no other runtime code changed subsequently."
+  },
+  "final_notification_navigation": {
+    "command": "flutter test --no-pub test/widgets/notification_navigation_test.dart test/screens/shell_navigation_integration_test.dart test/widgets/workspace_scaffold_test.dart",
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "source_hashes": "source-hashes.json"
+  },
+  "layout_matrix": {
+    "roles": 2,
+    "widths": [
+      320,
+      430
+    ],
+    "text_scales": [
+      1,
+      1.5,
+      2
+    ],
+    "palettes": [
+      "blue-light",
+      "blue-dark",
+      "pink-light",
+      "pink-dark"
+    ],
+    "cases": 48,
+    "all_tabs_scrolled": true
+  },
+  "analysis": {
+    "command": "flutter analyze --no-pub --no-fatal-infos",
+    "errors": 0,
+    "warnings": 0,
+    "informational_diagnostics": 4617,
+    "scope": "Before final notification route fix; final CI/current-source rerun pending."
+  },
+  "workflow_validation": {
+    "command": "actionlint .github/workflows/mobile-web-ui.yml",
+    "passed": true
+  },
+  "pending": [
+    "CI against committed source",
+    "Final browser run with explicit destination-content assertions after rebuilding notification fix",
+    "Android keyboard/TalkBack/media/print and system bars"
+  ]
+}
