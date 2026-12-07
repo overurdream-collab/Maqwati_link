@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "updated_on": "2026-12-07",
-  "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+  "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
   "branch": "fix/financial-cycle-sync-scale",
   "pull_request": "https://github.com/overurdream-collab/Maqwati_link/pull/2",
   "phase": "cloud_verified_native_pilot_pending",
@@ -130,15 +130,20 @@
     {
       "id": "AND01",
       "title": "فحص APK وحاجز توقيع release",
-      "status": "in_progress",
-      "source_commit": "d3d1fa221609c83b5e6d1a77c6893e89f47d8672",
+      "status": "verified",
+      "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
       "record": "docs/handover/steps/STEP-20261207-03-android-verification.md",
       "evidence": [
         "docs/handover/evidence/apk-static-d3d1fa2.json",
         "scripts/verify_android_release_signing.py",
-        "test/screens/unified_auth_configured_widget_test.dart"
+        "test/screens/unified_auth_configured_widget_test.dart",
+        "docs/handover/evidence/ci-959aaf7.json",
+        "docs/handover/evidence/apk-static-959aaf7.json",
+        "docs/handover/evidence/android-environment-959aaf7.json",
+        "qa/android/inspect_apk.py",
+        "docs/handover/evidence/apk-signature-verification-959aaf7.json"
       ],
-      "next_action": "تحقق من Gradle في CI، ثم أكمل الهاتفين وخادم التجربة وSMS وTelegram عند توفر الوصول الخاص."
+      "next_action": "احصل على الوصول إلى الهاتفين وخادم التجربة وإعداد تيليجرام الخاص، ثم أغلق P01–P07 بأدلة تشغيل فعلية."
     },
     {
       "id": "P01",
@@ -204,5 +209,5 @@
       "next_action": "اعرض أدلة P01–P06 على المالك وحدد مجموعة التجربة وخدماتها."
     }
   ],
-  "ci_evidence": "docs/handover/evidence/ci-ec206700.json"
+  "ci_evidence": "docs/handover/evidence/ci-959aaf7.json"
 }
