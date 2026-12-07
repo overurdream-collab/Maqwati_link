@@ -211,17 +211,22 @@
     {
       "id": "UI01",
       "title": "اتساق الواجهات والتنقل والتمرير في التطبيقين",
-      "status": "in_progress",
-      "source_commit": "b4e863e41a889f78333ad3ddf2a90f2cfde86b8d",
+      "status": "verified",
+      "source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f",
       "record": "docs/handover/steps/STEP-20261207-04-ui-review.md",
       "evidence": [
         "docs/ui-review/DECISIONS_AR.md",
         "test/screens/ui_layout_audit_test.dart",
         "docs/ui-review/evidence/local-results.json",
-        "docs/ui-review/evidence/source-hashes.json"
+        "docs/ui-review/evidence/source-hashes.json",
+        "docs/ui-review/evidence/ui-browser-f34da42.json",
+        "docs/ui-review/evidence/ci-f34da42.json",
+        "docs/handover/steps/STEP-20261207-05-ui-delivery.md"
       ],
-      "next_action": "تثبيت SHA المتابعة واللقطات بعد خلفية الحالة المعتمة؛ CI لم يبدأ على b4e863e. الجولة المحلية الأخيرة373 ناجحة. source_commit نقطة الأب حتى حفظ التزام المتابعة."
+      "next_action": "إغلاق تشغيل CI غير المنشأ على المصدر النهائي، ثم فحص Android الفعلي وفق الخطوة الخامسة. الوظائف المؤجلة مذكورة في تقرير UI؛ لا تدل verified على نشر/جهاز."
     }
   ],
-  "ci_evidence": "docs/handover/evidence/ci-959aaf7.json"
+  "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
+  "current_ui_source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f",
+  "ui_evidence": "docs/ui-review/evidence/local-results.json"
 }

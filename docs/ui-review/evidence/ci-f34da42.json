@@ -1,0 +1,23 @@
+{
+  "source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f",
+  "checked_at": "2026-12-07 19:39:03 UTC",
+  "status": "not_created",
+  "runs": [],
+  "existing_flutter_workflow": {
+    "id": 442696894,
+    "state": "active"
+  },
+  "pr": {
+    "number": 2,
+    "state": "open",
+    "draft": true,
+    "head_sha": "f34da42f63fb96897200028b36fff45d8a9ec49f"
+  },
+  "attempts": [
+    "Verified current branch and PR head",
+    "Queried commit-specific pull_request workflow runs",
+    "Closed and reopened the draft PR once, preserving draft status"
+  ],
+  "conclusion": "No current-source CI execution or success is claimed. Baseline successful CI remains independently pinned to 959aaf7.",
+  "next_action": "Inspect Actions/event delivery with repository access on the laptop, then obtain a run attached to the actual source SHA."
+}

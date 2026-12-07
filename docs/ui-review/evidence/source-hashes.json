@@ -1,6 +1,6 @@
 {
   "parent_commit": "b4e863e41a889f78333ad3ddf2a90f2cfde86b8d",
-  "note": "Final source snapshot after opaque status background and accessibility-group assertion correction. The delivery record pins the resulting source commit.",
+  "note": "Final committed runtime and QA source; every recorded source hash was compared with git show f34da42:path with zero mismatches.",
   "sha256": {
     ".github/workflows/mobile-web-ui.yml": "009903ae893ebbb7dd01a1b7335273e0c6fa853d33a9f4419120a1624f50f1b0",
     "lib/screens/customer_app_shell.dart": "cc78eb59e22081a6f6b4b345b1c7ad4e223f1352b2050f1f3c1086289c0f12b5",
@@ -25,5 +25,6 @@
     "test/screens/ui_layout_audit_test.dart": "ee8d56e867f4a4f99e60945e66a717ac89974645740876ada82f3d095cf7dc8c",
     "test/widgets/notification_navigation_test.dart": "20f3b65262576d2b84fc824441d305d3d6e305f4e1aa30b0f6cb5eefb013f306",
     "test/widgets/workspace_scaffold_test.dart": "65bec8c6ca442ed6c6f088dfe953add169dcc0465df5075944d6418de52991c2"
-  }
+  },
+  "source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f"
 }
