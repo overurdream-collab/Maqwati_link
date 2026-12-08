@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_on": "2026-12-07",
+  "updated_on": "2026-12-08",
   "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
   "branch": "fix/financial-cycle-sync-scale",
   "pull_request": "https://github.com/overurdream-collab/Maqwati_link/pull/2",
@@ -224,6 +224,19 @@
         "docs/handover/steps/STEP-20261207-05-ui-delivery.md"
       ],
       "next_action": "إغلاق تشغيل CI غير المنشأ على المصدر النهائي، ثم فحص Android الفعلي وفق الخطوة الخامسة. الوظائف المؤجلة مذكورة في تقرير UI؛ لا تدل verified على نشر/جهاز."
+    },
+    {
+      "id": "FC10",
+      "title": "التحقق المبكر من رقم العميل المحلي وإعادة فحص مزامنة الدين",
+      "status": "in_progress",
+      "source_commit": "860f8143f1ab6865b3588ffe93ced05b4c0e1bf0",
+      "record": "docs/handover/steps/STEP-20261208-01-offline-contact-sync.md",
+      "evidence": [
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47904191421",
+        "test/services/financial_offline_gateway_test.dart",
+        "qa/financial/smoke.mjs"
+      ],
+      "next_action": "المرجع المذكور هو رأس الفشل؛ راجع نتيجة المتصفح على رأس الإصلاح ثم اختبر الهاتفين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

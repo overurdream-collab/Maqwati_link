@@ -137,13 +137,46 @@ try {
  await merchant.getByRole('button',{name:'إضافة سريعة',exact:true}).dispatchEvent('click');
  await merchant.getByRole('button',{name:'تسجيل عميل جديد',exact:true}).dispatchEvent('click');
  dialog=merchant.getByRole('alertdialog');
- for(const [label,value] of [['اسم العميل','عميل محلي جديد'],['رقم الجوال','739881005']]){
-  input=dialog.getByRole('textbox',{name:label,exact:true});await input.click({force:true});await merchant.waitForTimeout(100);await input.pressSequentially(value,{delay:25});await input.press('Tab');
+ const localContactName='عميل محلي جديد', localContactPhone='739881005';
+ async function fillContactField(label,value){
+  await dialog.getByRole('textbox',{name:label,exact:true}).click({force:true});
+  // Flutter attaches its native editor on focus. Fill the actual editor
+  // atomically and fail here if the browser did not enter the full value.
+  const editor=merchant.locator('input:focus, textarea:focus');
+  await editor.waitFor({state:'attached'});
+  await editor.fill(value);
+  assert.equal(await editor.inputValue(),value,'The offline contact field did not receive the full fixture value');
+  await merchant.keyboard.press('Tab');
  }
- await dialog.getByRole('button',{name:'حفظ العميل',exact:true}).dispatchEvent('click');await dialog.waitFor({state:'hidden'});
- await debt(merchant,'عميل محلي جديد','3.0007','USD','UI-OFFLINE-NEW-CONTACT');
+ await fillContactField('اسم العميل',localContactName);
+ await fillContactField('رقم الجوال',localContactPhone.slice(1));
+ const saveContact=dialog.getByRole('button',{name:'حفظ العميل',exact:true});
+ await saveContact.dispatchEvent('click');
+ await dialog.getByText('أدخل رقم جوال يمني من 9 أرقام أو رقماً دولياً صالحاً.').waitFor();
+ await fillContactField('رقم الجوال',localContactPhone);
+ await saveContact.dispatchEvent('click');
+ await dialog.waitFor({state:'hidden'});
+ const marker='UI-OFFLINE-NEW-CONTACT';
+ await debt(merchant,localContactName,'3.0007','USD',marker);
+ const beforeSync=await state();
+ assert.equal(beforeSync.snapshots.merchant.contacts.items.filter(c=>c.name===localContactName).length,0);
+ assert.equal(beforeSync.snapshots.merchant.records.items.filter(r=>r.description===marker).length,0);
  await merchant.unroute(offlineRoute);
- await eventually(async()=>{const d=await state();assert.equal(d.snapshots.merchant.records.items.filter(r=>r.description==='UI-OFFLINE-NEW-CONTACT'&&r.pending_reason==='registration').length,1);},25000);
+ await eventually(async()=>{
+  const {snapshots}=await state(), snapshot=snapshots.merchant;
+  const matchingContacts=snapshot.contacts.items.filter(c=>c.name===localContactName);
+  const matchingRecords=snapshot.records.items.filter(r=>r.description===marker);
+  assert.equal(matchingContacts.length,1,'One server contact must exist after reconnecting');
+  assert.equal(matchingContacts[0].phone,'+967'+localContactPhone);
+  assert.equal(matchingRecords.length,1,'One pending debt must exist after reconnecting');
+  const [record]=matchingRecords;
+  assert.equal(record.contact_id,matchingContacts[0].contact_id);
+  assert.equal(record.status,'pending');
+  assert.equal(record.pending_reason,'registration');
+  assert.equal(record.amount,'3.0007');
+  assert.equal(record.currency,'USD');
+  assert.equal(balance(snapshot,'USD'),balance(beforeSync.snapshots.merchant,'USD'));
+ },25000);
  check('The merchant creates an unregistered contact and its debt offline; ordered sync remaps them to exactly one server contact and pending debt');
 
  }

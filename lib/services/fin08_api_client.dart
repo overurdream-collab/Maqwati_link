@@ -1196,7 +1196,29 @@ class Fin08HttpClaimsGateway
           {required String name, required String phone}) async =>
       Fin08MerchantContact.fromJson(await _request(
           'POST', 'v1/merchant/contacts',
-          body: {'name': name, 'phone': phone}));
+          body: {
+            'name': name,
+            'phone': vault != null && workspaceId == null
+                ? _offlineContactPhone(phone)
+                : phone,
+          }));
+
+  // Match FIN08's phone contract before committing an offline dependency.
+  // An invalid parent must not appear ready for recording dependent debts.
+  static String _offlineContactPhone(String input) {
+    final stripped = input.replaceAll(RegExp(r'[\s\-()]'), '');
+    final phone = RegExp(r'^7[0-9]{8}$').hasMatch(stripped)
+        ? '+967$stripped'
+        : RegExp(r'^00967[0-9]{9}$').hasMatch(stripped)
+            ? '+${stripped.substring(2)}'
+            : stripped;
+    if (!RegExp(r'^\+[1-9][0-9]{8,14}$').hasMatch(phone)) {
+      throw const Fin08ApiError(
+          'أدخل رقم جوال يمني من 9 أرقام أو رقماً دولياً صالحاً.',
+          code: 'invalid_contact_phone');
+    }
+    return phone;
+  }
 
   @override
   Future<Fin08ClaimReceipt> createMerchantClaim(

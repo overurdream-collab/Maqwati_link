@@ -13,6 +13,42 @@ import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:qat_link/services/offline/financial_vault.dart';
 
 void main() {
+  test('an incomplete phone cannot create an offline contact dependency',
+      () async {
+    final vault = await FinancialVault.open(
+        owner: 'verified-merchant',
+        role: 'merchant',
+        origin: 'https://test.example',
+        factory: newDatabaseFactoryMemory(),
+        databasePath: 'offline-contacts',
+        testKey: await AesGcm.with256bits().newSecretKey());
+    final client = MockClient((_) async => throw http.ClientException('offline'));
+    final gateway = Fin08HttpClaimsGateway(
+        baseUri: Uri.parse('https://test.example'),
+        client: client,
+        accessToken: () async => 'verified-session',
+        vault: Future.value(vault));
+    addTearDown(() async {
+      await gateway.stopOutbox();
+      client.close();
+      await vault.close();
+    });
+    await expectLater(
+        gateway.createMerchantContact(name: 'عميل اصطناعي', phone: '39881005'),
+        throwsA(isA<Fin08ApiError>()
+            .having((error) => error.code, 'code', 'invalid_contact_phone')));
+    expect(await vault.pending(), isEmpty);
+    for (final (raw, expected) in [
+      ('739881005', '+967739881005'),
+      ('00967 739-881-006', '+967739881006'),
+      ('+966 555-010-010', '+966555010010')
+    ]) {
+      final result = await gateway.createMerchantContact(
+          name: 'عميل اصطناعي', phone: raw);
+      expect(result.phone, expected);
+    }
+    expect(await vault.pending(), hasLength(3));
+  });
   test(
       'verified merchant records an offline contact and exact debt, sees them pending, then automatically uploads each once after a lost response',
       () async {
