@@ -139,14 +139,15 @@ try {
  dialog=merchant.getByRole('alertdialog');
  const localContactName='عميل محلي جديد', localContactPhone='739881005';
  async function fillContactField(label,value){
-  await dialog.getByRole('textbox',{name:label,exact:true}).click({force:true});
-  // Flutter attaches its native editor on focus. Fill the actual editor
-  // atomically and fail here if the browser did not enter the full value.
-  const editor=merchant.locator('input:focus, textarea:focus');
-  await editor.waitFor({state:'attached'});
+  // The named accessibility textbox is the Flutter editor. Move focus
+  // directly instead of Tab traversal followed by a pointer click, which
+  // can blur or replace the editor while the input connection changes.
+  const editor=dialog.getByRole('textbox',{name:label,exact:true});
+  await editor.focus();
+  await eventually(async()=>assert.equal(await editor.evaluate(input=>input.getRootNode().activeElement===input),true,'The intended contact field was not focused'),5000);
+  await merchant.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await editor.fill(value);
   assert.equal(await editor.inputValue(),value,'The offline contact field did not receive the full fixture value');
-  await merchant.keyboard.press('Tab');
  }
  await fillContactField('اسم العميل',localContactName);
  await fillContactField('رقم الجوال',localContactPhone.slice(1));
