@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/screens/merchant_app_shell.dart';
 import 'package:qat_link/screens/customers_screen.dart';
+import 'package:qat_link/screens/fin08_merchant_book_screen.dart';
 import 'package:qat_link/theme/app_theme.dart';
 import 'package:qat_link/widgets/quick_actions/quick_actions_sheet.dart';
 import 'fin08_merchant_book_screen_test.dart' show MerchantGatewayFake;
@@ -102,6 +103,18 @@ void main() {
     await tester.tap(find.byKey(const Key('quick_action_addDebt')));
     await tester.pumpAndSettle();
     expect(find.textContaining('اختر العميل'), findsOneWidget);
+    expect(find.byType(Fin08MerchantBookScreen), findsNothing);
+    await tester.enterText(find.byKey(const Key('quick_contact_search')), '771234567');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(gateway.lastContactSearch, '771234567');
+    await tester.tap(find.byKey(const Key('quick_contact_contact-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fin08_claim_amount')), findsOneWidget);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    expect(find.text('أرصدة المتجر'), findsOneWidget);
+    expect(find.byType(Fin08MerchantBookScreen), findsNothing);
     expect(gateway.attempts, 0);
   });
 
@@ -113,7 +126,7 @@ void main() {
     await tester.tap(find.byKey(const Key('quick_action_addAmount')));
     await tester.pumpAndSettle();
     expect(find.text('اختر العميل لاستلام مبلغ'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('fin08_contact_contact-1')));
+    await tester.tap(find.byKey(const Key('quick_contact_contact-1')));
     await tester.pumpAndSettle();
     expect(find.text('تسجيل دفعة مستلمة — عميل التاجر'), findsOneWidget);
     expect(find.byKey(const Key('fin08_save_claim')), findsOneWidget);
@@ -128,6 +141,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('fin08_contact_name')), findsOneWidget);
     expect(find.byKey(const Key('fin08_save_contact')), findsOneWidget);
+    expect(find.byType(Fin08MerchantBookScreen), findsNothing);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    expect(find.text('أرصدة المتجر'), findsOneWidget);
     expect(gateway.lastContactName, isNull);
   });
 

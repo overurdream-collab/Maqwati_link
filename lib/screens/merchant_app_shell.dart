@@ -21,6 +21,9 @@ import '../theme/app_colors.dart';
 import '../widgets/account_settings_sheet.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/customers/customer_invitation_sheet.dart';
+import '../widgets/customers/merchant_add_contact_dialog.dart';
+import '../widgets/customers/merchant_claim_dialog.dart';
+import '../widgets/customers/merchant_quick_contact_picker.dart';
 import '../widgets/notifications/maqwati_incoming_notification_host.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
 import '../widgets/quick_actions/quick_actions_sheet.dart';
@@ -302,15 +305,13 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
     }
     final gateway = widget.gateway;
     if (gateway != null) {
-      await _openBook(
-        initialAddContact: action == QuickActionKind.addCustomer,
-        initialContactPhone: scannedPhone,
-        initialMovementType: action == QuickActionKind.addCustomer
-            ? null
-            : action == QuickActionKind.addDebt
-                ? MovementType.debt
-                : MovementType.payment,
-      );
+      if (action == QuickActionKind.addCustomer) {
+        await _addMerchantContact(initialPhone: scannedPhone);
+      } else {
+        await _newQuickClaim(action == QuickActionKind.addDebt
+            ? MovementType.debt
+            : MovementType.payment);
+      }
       return;
     }
     if (widget.readOnly) {
@@ -341,11 +342,45 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
     );
   }
 
-  Future<void> _openBook({
-    bool initialAddContact = false,
-    String? initialContactPhone,
-    MovementType? initialMovementType,
-  }) async {
+  Future<void> _addMerchantContact({String? initialPhone}) async {
+    final gateway = widget.gateway;
+    if (gateway == null) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => MerchantAddContactDialog(
+        gateway: gateway,
+        initialPhone: initialPhone,
+      ),
+    );
+    if (mounted && saved == true) await _loadProjection();
+  }
+
+  Future<void> _newQuickClaim(MovementType type) async {
+    final gateway = widget.gateway;
+    if (gateway == null) return;
+    final contact = await showDialog<Fin08MerchantContact>(
+      context: context,
+      builder: (_) => MerchantQuickContactPicker(gateway: gateway, type: type),
+    );
+    if (!mounted || contact == null || widget.gateway != gateway) return;
+    final receipt = await showMerchantClaimDialog(
+      context, gateway: gateway, contact: contact, type: type,
+    );
+    if (!mounted || receipt == null || widget.gateway != gateway) return;
+    final warning = receipt.creditWarning;
+    final status = receipt.localQueued
+        ? 'حُفظت العملية على الجهاز، بانتظار المزامنة. لم تُعتمد بعد.'
+        : warning != null
+            ? 'أُرسل الدين؛ تنبيه ائتماني: المبلغ المتوقع ${warning.projected} ${warning.currency.name.toUpperCase()} يتجاوز الحد ${warning.limit}.'
+            : receipt.ledgerPosted
+                ? 'أكد الخادم اعتماد العملية في الرصيد.'
+                : 'حُفظت العملية خارج الرصيد المعتمد حتى استيفاء شروطها.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status)));
+    await _loadProjection();
+  }
+
+  Future<void> _openBook() async {
     final gateway = widget.gateway;
     if (gateway == null) {
       widget.onOpenFin08?.call();
@@ -356,9 +391,6 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
         gateway: gateway,
         amendmentGateway: widget.amendmentGateway,
         onOpenLedger: widget.ledgerGateway == null ? null : _openLedger,
-        initialAddContact: initialAddContact,
-        initialContactPhone: initialContactPhone,
-        initialMovementType: initialMovementType,
       ),
     ));
     if (mounted) await _loadProjection();
@@ -541,9 +573,10 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
                   verifiedCustomerMatches: verifiedCustomerMatches,
                   verifiedClaimDecisions: widget.verifiedClaimDecisions,
                   verifiedTransferredClaimIds: verifiedTransferredClaimIds,
-                  onRequestAddCustomer: widget.readOnly
-                      ? () => _openBook(initialAddContact: true)
-                      : null,
+                  onRequestAddCustomer: widget.gateway != null
+                      ? _addMerchantContact
+                      : widget.readOnly ? widget.onOpenFin08 : null,
+                  onOpenClaimsBook: widget.gateway != null ? _openBook : null,
                   onCustomerTap: (customer, currency) {
                     setState(() {
                       _selectedCustomer = customer;

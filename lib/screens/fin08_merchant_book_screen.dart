@@ -21,13 +21,8 @@ class Fin08MerchantBookScreen extends StatefulWidget {
       {super.key,
       required this.gateway,
       this.amendmentGateway,
-      this.onOpenLedger,
-      this.initialAddContact = false,
-      this.initialContactPhone,
-      this.initialMovementType});
-  final bool initialAddContact;
-  final String? initialContactPhone;
-  final MovementType? initialMovementType;
+      this.onOpenLedger});
+
   final Fin08ClaimsGateway gateway;
   final Fin15AmendmentGateway? amendmentGateway;
   final void Function(String relationshipId)? onOpenLedger;
@@ -54,13 +49,10 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
   String? _error;
   bool _loading = false;
   bool _statementLoading = false;
-  bool _initialContactOpened = false;
-  MovementType? _pendingMovementType;
 
   @override
   void initState() {
     super.initState();
-    _pendingMovementType = widget.initialMovementType;
     final gateway = widget.gateway;
     if (gateway is Fin08HttpClaimsGateway) {
       _financialUpdates = gateway.financialEvents.listen((data) {
@@ -181,15 +173,6 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
       if (mounted) setState(() => _error = _message(e));
     } finally {
       if (mounted) setState(() => _loading = false);
-    }
-    if (mounted &&
-        _error == null &&
-        widget.initialAddContact &&
-        !_initialContactOpened) {
-      _initialContactOpened = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _addContact(initialPhone: widget.initialContactPhone);
-      });
     }
   }
 
@@ -395,13 +378,7 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
       },
       child: Scaffold(
       appBar: MaqwatiAppBar(
-          title: Text(_selected == null
-              ? (_pendingMovementType == null
-                  ? 'سجل مطالبات التاجر'
-                  : _pendingMovementType == MovementType.debt
-                      ? 'اختر العميل لتسجيل دين جديد'
-                      : 'اختر العميل لاستلام مبلغ')
-              : _selected!.name),
+          title: Text(_selected?.name ?? 'سجل مطالبات التاجر'),
           leading: _selected == null
               ? null
               : MaqwatiBackButton(
@@ -540,11 +517,6 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
                       _claimRange = null;
                       _claimSort = 'newest';
                       await _select(contact);
-                      final type = _pendingMovementType;
-                      if (mounted && _error == null && type != null) {
-                        setState(() => _pendingMovementType = null);
-                        await _addClaim(type: type);
-                      }
                     },
                   )),
                 if (_contactsCursor != null && !_loading)

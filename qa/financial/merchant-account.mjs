@@ -231,6 +231,12 @@ try {
     /^maqwati_preparation_.*\.pdf$/);
   console.log('PASS verified daily bookings screen downloaded a PDF');
   const beforeManual = (await state()).snapshots.merchant.contacts.items.length;
+  await merchant.getByRole('button', {name:'العملاء', exact:true}).dispatchEvent('click');
+  await merchant.getByRole('button', {name:'سجل مطالبات التاجر', exact:true}).dispatchEvent('click');
+  await merchant.getByRole('heading', {name:'سجل مطالبات التاجر', exact:true}).waitFor();
+  await merchant.getByRole('button', {name:'العملاء', exact:true}).dispatchEvent('click');
+  await merchant.getByRole('heading', {name:'العملاء', exact:true}).waitFor();
+
   await merchant.getByRole('button', {name:'إضافة سريعة', exact:true}).dispatchEvent('click');
   const quickActionsOrder = ['تسجيل عميل جديد', 'مسح الباركود', 'تسجيل دين', 'استلام مبلغ'];
   await eventually(async () => {
@@ -254,6 +260,13 @@ try {
   if (process.env.FINANCIAL_UI_CAPTURE_QUICK_ACTIONS === '1')
     await merchant.screenshot({path:'.audit/financial-cycle/quick-actions-glass.png'});
   console.log('PASS compact quick actions expose four ordered accessible buttons');
+  await merchant.getByRole('button', {name:'استلام مبلغ', exact:true}).dispatchEvent('click');
+  const quickPicker = merchant.getByRole('alertdialog').filter({has:merchant.getByRole('textbox', {name:'البحث بالاسم أو رقم الهاتف', exact:true})});
+  await quickPicker.getByRole('textbox', {name:'البحث بالاسم أو رقم الهاتف', exact:true}).waitFor();
+  assert.equal(await merchant.getByRole('heading', {name:'سجل مطالبات التاجر', exact:true}).count(), 0);
+  await quickPicker.getByRole('button', {name:'إلغاء', exact:true}).dispatchEvent('click');
+  await quickPicker.waitFor({state:'hidden'});
+  await merchant.getByRole('button', {name:'إضافة سريعة', exact:true}).dispatchEvent('click');
   await merchant.getByRole('button', {name:'مسح الباركود', exact:true}).dispatchEvent('click');
   await merchant.getByRole('button', {name:'تسجيل العميل يدويًا', exact:true}).dispatchEvent('click');
   const contactDialog = merchant.getByRole('alertdialog');

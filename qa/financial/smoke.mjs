@@ -36,8 +36,9 @@ async function debt(page,customer,amount,currency,marker){
  await home(page);
  await page.getByRole('button',{name:'إضافة سريعة',exact:true}).dispatchEvent('click');
  await page.getByRole('button',{name:'تسجيل دين',exact:true}).dispatchEvent('click');
- await page.getByRole('button',{name:new RegExp('^'+customer+' ')}).dispatchEvent('click');
- const dialog=page.getByRole('alertdialog');
+ const picker=page.getByRole('alertdialog').filter({has:page.getByRole('textbox',{name:'البحث بالاسم أو رقم الهاتف',exact:true})});
+ await picker.getByRole('button',{name:new RegExp('^'+customer+' ')}).dispatchEvent('click');
+ const dialog=page.getByRole('alertdialog').filter({has:page.getByRole('textbox',{name:'المبلغ',exact:true})});
  const amountInput=dialog.getByRole('textbox',{name:'المبلغ',exact:true});
  await amountInput.click({force:true});await page.waitForTimeout(100);await amountInput.pressSequentially(amount,{delay:25});
  const descriptionInput=dialog.getByRole('textbox',{name:'الوصف (اختياري)',exact:true});

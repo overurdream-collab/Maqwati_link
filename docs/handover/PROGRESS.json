@@ -457,6 +457,20 @@
         "qa/financial/merchant-account.mjs"
       ],
       "next_action": "ابنِ APK مطابقًا وتحقق من المسافة والشريط وإغلاق القائمة من جهاز Android."
+    },
+    {
+      "id": "FC28",
+      "title": "فصل الإضافة السريعة عن سجل المطالبات",
+      "status": "implemented_pending_live",
+      "source_commit": "17aec95e46ee0ecc405e89a767fd08f1355b1286",
+      "record": "docs/handover/steps/STEP-20261209-18-direct-quick-actions.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "test/widgets/merchant_quick_contact_picker_test.dart",
+        "qa/financial/merchant-account.mjs",
+        "qa/financial/smoke.mjs"
+      ],
+      "next_action": "ابنِ APK مطابقًا وجرّب الحفظ والإلغاء والاختيار والبحث ومسح الكود على الهاتف."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

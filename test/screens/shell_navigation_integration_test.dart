@@ -52,7 +52,7 @@ class _EmptyLedger implements Fin13LedgerGateway {
 
 void main() {
   testWidgets(
-      'merchant book stays in the shell and bottom home leaves its stack',
+      'customer tab opens the independent merchant book and Home leaves its stack',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light,
@@ -64,9 +64,12 @@ void main() {
           readOnly: true),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('merchant_quick_add')));
+    await tester.tap(find.byKey(const Key('merchant_nav_3')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('quick_action_addDebt')));
+    final bookButton = find.byKey(const Key('customers_open_claims_book'));
+    await tester.scrollUntilVisible(bookButton, 100,
+        scrollable: find.byType(Scrollable).hitTestable().first);
+    await tester.tap(bookButton);
     await tester.pumpAndSettle();
     expect(find.byType(Fin08MerchantBookScreen), findsOneWidget);
     expect(

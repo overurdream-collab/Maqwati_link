@@ -29,6 +29,7 @@ class MerchantCustomersTab extends StatefulWidget {
     this.merchantId,
     this.onCustomerTap,
     this.onRequestAddCustomer,
+    this.onOpenClaimsBook,
     this.verifiedCustomerMatches = const [],
     this.verifiedClaimDecisions = const [],
     this.verifiedTransferredClaimIds = const <String>{},
@@ -52,6 +53,7 @@ class MerchantCustomersTab extends StatefulWidget {
   /// When present, adding a contact goes through the verified FIN08 flow
   /// instead of writing a local-only invite.
   final VoidCallback? onRequestAddCustomer;
+  final VoidCallback? onOpenClaimsBook;
 
   /// Null shows every currency separately; server-backed screens use that.
   final CurrencyCode? initialCurrency;
@@ -240,6 +242,16 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                     )),
               ),
             ),
+            if (widget.onOpenClaimsBook != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('customers_open_claims_book'),
+                  onPressed: widget.onOpenClaimsBook,
+                  icon: const Icon(Icons.receipt_long_outlined, size: 17),
+                  label: const Text('سجل مطالبات التاجر'),
+                ),
+              ),
             const SizedBox(height: 12),
             TextField(
               key: const Key('customers_search'),
