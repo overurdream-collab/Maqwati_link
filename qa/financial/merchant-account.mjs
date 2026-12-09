@@ -245,6 +245,12 @@ try {
       prior = index;
     }
   });
+  const [navHome, lowerAction] = await Promise.all([
+    merchant.getByRole('button', {name:'الرئيسية', exact:true}).boundingBox(),
+    merchant.getByRole('button', {name:'استلام مبلغ', exact:true}).boundingBox(),
+  ]);
+  assert.ok(navHome && lowerAction && lowerAction.y + lowerAction.height <= navHome.y,
+    JSON.stringify({navHome, lowerAction}));
   if (process.env.FINANCIAL_UI_CAPTURE_QUICK_ACTIONS === '1')
     await merchant.screenshot({path:'.audit/financial-cycle/quick-actions-glass.png'});
   console.log('PASS compact quick actions expose four ordered accessible buttons');

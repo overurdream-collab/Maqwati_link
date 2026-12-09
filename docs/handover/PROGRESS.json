@@ -445,6 +445,18 @@
         "test/widgets/customer_statement_pdf_test.dart"
       ],
       "next_action": "ابنِ APK مطابقًا وجرّب قراءة كشف طويل وتصديره بعد اختيار عميل."
+    },
+    {
+      "id": "FC27",
+      "title": "قائمة الإضافة فوق شريط التنقل",
+      "status": "implemented_pending_live",
+      "source_commit": "8a6d76e23d4f1900d265b15a4c29ebd700068176",
+      "record": "docs/handover/steps/STEP-20261209-17-quick-add-above-bottom-nav.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "ابنِ APK مطابقًا وتحقق من المسافة والشريط وإغلاق القائمة من جهاز Android."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

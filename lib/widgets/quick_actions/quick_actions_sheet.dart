@@ -33,7 +33,7 @@ class QuickActionsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final border = BorderRadius.vertical(top: Radius.circular(24));
+    final border = BorderRadius.circular(24);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: ClipRRect(

@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/screens/merchant_app_shell.dart';
+import 'package:qat_link/screens/customers_screen.dart';
 import 'package:qat_link/theme/app_theme.dart';
 import 'package:qat_link/widgets/quick_actions/quick_actions_sheet.dart';
 import 'fin08_merchant_book_screen_test.dart' show MerchantGatewayFake;
@@ -50,6 +51,10 @@ void main() {
     await open(tester, gateway);
     final glass = find.byKey(const Key('quick_add_glass_surface'));
     expect(tester.getSize(glass).height, inInclusiveRange(175, 210));
+    final nav = find.byKey(const Key('workspace_bottom_visibility'));
+    final navTop = tester.getTopLeft(nav).dy;
+    expect(navTop - tester.getRect(glass).bottom, inInclusiveRange(7.5, 8.5));
+    expect(find.byKey(const Key('merchant_nav_3')).hitTestable(), findsOneWidget);
     expect(find.descendant(of: glass, matching: find.byType(BackdropFilter)),
         findsOneWidget);
     final first = find.byKey(const Key('quick_action_addCustomer'));
@@ -61,6 +66,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(glass, findsNothing);
     expect(gateway.lastContactName, isNull);
+    expect(gateway.attempts, 0);
+  });
+
+  testWidgets('bottom tabs and system back can dismiss quick add', (tester) async {
+    final gateway = MerchantGatewayFake();
+    await open(tester, gateway);
+
+    final nav = find.byKey(const Key('merchant_nav_3'));
+    await tester.tap(nav.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickActionsSheet), findsNothing);
+    expect(find.byType(MerchantCustomersTab), findsOneWidget);
+
+    await tester.tap(find.byTooltip('إضافة سريعة'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickActionsSheet), findsNothing);
+    expect(find.byType(MerchantCustomersTab), findsOneWidget);
+
+    await tester.tap(find.byTooltip('إضافة سريعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('إضافة سريعة'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickActionsSheet), findsNothing);
     expect(gateway.attempts, 0);
   });
 

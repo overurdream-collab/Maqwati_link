@@ -88,6 +88,7 @@ class MerchantAppShell extends StatefulWidget {
 class _MerchantAppShellState extends State<MerchantAppShell> {
   final AppState _state = AppState();
   final _navigator = GlobalKey<NavigatorState>();
+  ModalBottomSheetRoute<QuickActionKind>? _quickAddRoute;
   FinancialSyncController? _cycle;
   int _selectedIndex = 0;
   bool _spaceHasInlineBack = false;
@@ -255,16 +256,33 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   }
 
   Future<void> _showQuickAddSheet() async {
-    var action = await showModalBottomSheet<QuickActionKind>(
-      context: context,
+    final navigator = _navigator.currentState;
+    if (navigator == null) return;
+    final opened = _quickAddRoute;
+    if (opened != null) {
+      if (opened.isCurrent) navigator.pop();
+      return;
+    }
+    // The workspace navigator ends above the persistent bottom bar. Opening
+    // a route here leaves the bottom navigation visible and usable.
+    final labels = MaterialLocalizations.of(context);
+    final route = ModalBottomSheetRoute<QuickActionKind>(
+      barrierLabel: labels.scrimLabel,
+      barrierOnTapHint: labels.scrimOnTapHint(labels.bottomSheetLabel),
       backgroundColor: Colors.transparent,
       elevation: 0,
       showDragHandle: false,
       isScrollControlled: true,
-      barrierColor: const Color(0x5514244D),
+      modalBarrierColor: const Color(0x5514244D),
       constraints: const BoxConstraints(maxWidth: 480),
-      builder: (_) => const QuickActionsSheet(),
+      builder: (_) => const Padding(
+        padding: EdgeInsets.fromLTRB(10, 0, 10, 8),
+        child: QuickActionsSheet(),
+      ),
     );
+    _quickAddRoute = route;
+    var action = await navigator.push(route);
+    if (identical(_quickAddRoute, route)) _quickAddRoute = null;
     if (!mounted || action == null) return;
     String? scannedPhone;
     if (action == QuickActionKind.scanCustomerCode) {
