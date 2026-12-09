@@ -300,6 +300,20 @@
         "qa/financial/merchant-account.mjs"
       ],
       "next_action": "جرّب الشبكة والرجوع وتعديل المتجر وتنزيل كشف الحجز على APK مطابق. التقييمات وتحليلات المحتوى وإرسال الحملات بحاجة إلى ربط قبل اعتبارها جاهزة."
+    },
+    {
+      "id": "FC16",
+      "title": "إضافة العميل عبر جهات الهاتف أو QR",
+      "status": "implemented_pending_live",
+      "source_commit": "881015c2c1fa22008b8ca8ea1947511c8aa60958",
+      "record": "docs/handover/steps/STEP-20261209-06-merchant-contact-intake.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "test/widgets/merchant_customer_intake_test.dart",
+        "test/widgets/quick_actions/customer_qr_scanner_test.dart",
+        "server/test/p0_identity_http_postgres.test.mjs"
+      ],
+      "next_action": "حدّث خدمة الهوية على خادم الاختبار وابنِ APK مطابقًا؛ اختبر منتقي جهات الهاتف والكاميرا بين هاتفين ثم راجع الحفظ والتكرار دون اعتماد ضمني."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

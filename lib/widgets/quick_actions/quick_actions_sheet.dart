@@ -154,23 +154,22 @@ class _QuickActionCard extends StatelessWidget {
   }
 }
 
-/// Placeholder only: no camera access or relationship creation is performed.
-Future<QuickActionKind?> showCustomerCodeComingSoon(BuildContext context) =>
-    showDialog<QuickActionKind>(
+/// Explicit fallback for platforms without this app's camera scanner.
+Future<bool?> showCustomerCodeManualFallback(BuildContext context) =>
+    showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
               icon: Icon(Icons.qr_code_scanner_rounded,
                   color: context.colors.petrol, size: 40),
               title: const Text('مسح الكود لإضافة عميل'),
               content: const Text(
-                  'سيُتاح مسح كود العميل بالكاميرا في تحديث لاحق. يمكنك تسجيل العميل يدويًا الآن.'),
+                  'مسح كود مقوتي بالكاميرا متاح في نسخة Android. يمكنك إدخال رقم العميل يدويًا هنا.'),
               actions: [
                 TextButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
+                    onPressed: () => Navigator.of(ctx).pop(false),
                     child: const Text('إغلاق')),
                 FilledButton(
-                    onPressed: () =>
-                        Navigator.of(ctx).pop(QuickActionKind.addCustomer),
+                    onPressed: () => Navigator.of(ctx).pop(true),
                     child: const Text('تسجيل العميل يدويًا')),
               ],
             ));

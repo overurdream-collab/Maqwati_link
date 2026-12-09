@@ -183,6 +183,15 @@ try {
   await downloadPdf(merchant, merchant.getByRole('button', {name:/استخراج كشف التجهيز اليومي PDF/}),
     /^maqwati_preparation_.*\.pdf$/);
   console.log('PASS verified daily bookings screen downloaded a PDF');
+  const beforeManual = (await state()).snapshots.merchant.contacts.items.length;
+  await merchant.getByRole('button', {name:'إضافة سريعة', exact:true}).dispatchEvent('click');
+  await merchant.getByRole('button', {name:'مسح الكود لإضافة عميل', exact:true}).dispatchEvent('click');
+  await merchant.getByRole('button', {name:'تسجيل العميل يدويًا', exact:true}).dispatchEvent('click');
+  const contactDialog = merchant.getByRole('alertdialog');
+  await contactDialog.getByRole('textbox', {name:'رقم الجوال', exact:true}).waitFor();
+  await contactDialog.getByRole('button', {name:'إلغاء', exact:true}).dispatchEvent('click');
+  assert.equal((await state()).snapshots.merchant.contacts.items.length, beforeManual);
+  console.log('PASS web manual fallback opens real contact form and cancel does not write');
   assert.deepEqual(issues,[]);
   console.log('PASS one merchant card through live approval; debt/payment from the same details, posted once and only after customer approval');
 } catch (e) {

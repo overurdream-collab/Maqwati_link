@@ -135,6 +135,23 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
     }
   }
 
+  Future<String> _ownCustomerPhone() async {
+    final coordinator = _sessions;
+    if (!_isCustomer || coordinator == null) {
+      throw const IdentitySessionException('حساب عميل موثق مطلوب.');
+    }
+    final token = await coordinator.accessToken();
+    try {
+      return await coordinator.client.customerContactPhone(
+          accessToken: token, customerId: widget.session.id);
+    } on IdentitySessionException catch (error) {
+      if (error.statusCode != 401) rethrow;
+      final renewed = await coordinator.refreshAfterUnauthorized(token);
+      return await coordinator.client.customerContactPhone(
+          accessToken: renewed, customerId: widget.session.id);
+    }
+  }
+
   Future<void> _logout() async {
     ClientDiagnostics.instance.detach();
     final gateway = _gateway;
@@ -233,6 +250,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
           isDark: widget.isDark,
           onToggleTheme: toggleTheme,
           customerId: widget.session.id,
+          loadCustomerContactPhone: _sessions == null ? null : _ownCustomerPhone,
           verifiedSession: true,
           customerName: widget.session.displayName ?? 'حساب العميل',
           claimsGateway: gateway,

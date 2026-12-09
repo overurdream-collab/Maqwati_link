@@ -135,6 +135,10 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
     assert.equal((await merchantMe.json()).account.id,m.payload.account.id);
     assert.equal(typeof m.payload.refreshToken,'string');
 
+    const merchantQr=await fetch(origin+'/v1/identity/me?include=contact-qr',
+      {headers:{authorization:'Bearer '+m.payload.accessToken}});
+    assert.equal(merchantQr.status,403);
+    assert.equal((await merchantQr.json()).account,undefined);
     const wrongDevice=await fetch(origin+'/v1/identity/refresh',{
       method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({refreshToken:m.payload.refreshToken,deviceId:otherDevice})
@@ -175,6 +179,18 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
     assert.equal(finance[1].body.customer_id,c.payload.account.id);
     assert.equal(finance[1].body.phone,'+967772345678');
 
+    const contactQrPath=origin+'/v1/identity/me?include=contact-qr';
+    const qrMe=await fetch(contactQrPath+'&subject='+m.payload.account.id,
+      {headers:{authorization:'Bearer '+c.payload.accessToken}});
+    assert.equal(qrMe.status,200);
+    assert.equal(qrMe.headers.get('cache-control'),'no-store');
+    const qrAccount=(await qrMe.json()).account;
+    assert.equal(qrAccount.id,c.payload.account.id);
+    assert.equal(qrAccount.contact_phone,'+967772345678');
+    const ordinaryMe=await fetch(origin+'/v1/identity/me',
+      {headers:{authorization:'Bearer '+c.payload.accessToken}});
+    assert.equal((await ordinaryMe.json()).account.contact_phone,undefined);
+    assert.equal((await fetch(contactQrPath)).status,401);
     const escalation=await exchange({phone:'+967772345678',role:'merchant',name:'مزيف'});
     assert.equal(escalation.response.status,409);
     assert.equal(finance.length,2,'Role escalation must never invoke finance');

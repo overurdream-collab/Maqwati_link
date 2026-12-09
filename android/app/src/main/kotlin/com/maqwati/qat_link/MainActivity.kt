@@ -3,6 +3,8 @@ package com.maqwati.qat_link
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,9 +14,17 @@ class MainActivity : FlutterActivity() {
 
     private var pendingExport: Export? = null
     private var writingExport = false
+    private var pendingContact: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.maqwati.qat_link/phone_contact"
+        ).setMethodCallHandler { call, reply ->
+            if (call.method == "pick") pickPhoneContact(reply)
+            else reply.notImplemented()
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.maqwati.qat_link/report_pdf"
@@ -53,6 +63,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == CONTACT_REQUEST) {
+            finishPickingPhoneContact(resultCode, data?.data)
+            return
+        }
         if (requestCode != REPORT_REQUEST) return
         val export = pendingExport ?: return
         pendingExport = null
@@ -67,6 +81,63 @@ class MainActivity : FlutterActivity() {
         }
         writingExport = true
         Thread({ writeDocument(destination, export) }, "maqwati-pdf-save").start()
+    }
+
+    private fun pickPhoneContact(reply: MethodChannel.Result) {
+        if (pendingContact != null) {
+            reply.error("contact_picker_busy", "Contact selection is already open.", null)
+            return
+        }
+        pendingContact = reply
+        try {
+            val picker = Intent(Intent.ACTION_PICK).apply {
+                type = Phone.CONTENT_TYPE
+            }
+            startActivityForResult(picker, CONTACT_REQUEST)
+        } catch (_: Exception) {
+            pendingContact = null
+            reply.error("contact_picker_unavailable", "Couldn't open phone contacts.", null)
+        }
+    }
+
+    private fun finishPickingPhoneContact(resultCode: Int, selected: Uri?) {
+        val reply = pendingContact ?: return
+        if (resultCode != Activity.RESULT_OK) {
+            pendingContact = null
+            reply.success(null)
+            return
+        }
+        if (selected?.scheme != "content" || selected.authority != ContactsContract.AUTHORITY) {
+            pendingContact = null
+            reply.error("contact_selection_invalid", "No readable phone contact was selected.", null)
+            return
+        }
+        // Only this URI is temporarily granted by the system picker. Never
+        // query the address book or persist the URI grant.
+        Thread({
+            val picked = try {
+                contentResolver.query(
+                    selected, arrayOf(Phone.NUMBER, Phone.DISPLAY_NAME), null, null, null
+                )?.use { cursor ->
+                    if (!cursor.moveToFirst() || !cursor.isLast) null
+                    else {
+                        val numberIndex = cursor.getColumnIndex(Phone.NUMBER)
+                        val nameIndex = cursor.getColumnIndex(Phone.DISPLAY_NAME)
+                        val phone = if (numberIndex < 0) null else cursor.getString(numberIndex)?.trim()
+                        val name = if (nameIndex < 0) null else cursor.getString(nameIndex)?.trim()
+                        if (phone.isNullOrEmpty()) null
+                        else mapOf("phone" to phone, "name" to name?.takeIf(String::isNotEmpty))
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                pendingContact = null
+                if (picked != null) reply.success(picked)
+                else reply.error("contact_unreadable", "Couldn't read the selected number.", null)
+            }
+        }, "maqwati-phone-contact").start()
     }
 
     private fun writeDocument(destination: Uri, export: Export) {
@@ -87,5 +158,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REPORT_REQUEST = 58274
+        private const val CONTACT_REQUEST = 58275
     }
 }

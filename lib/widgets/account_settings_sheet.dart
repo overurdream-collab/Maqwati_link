@@ -14,6 +14,7 @@ class AccountSettingsSheet extends StatelessWidget {
     this.phone,
     this.onChangeTheme,
     this.onOpenFin08,
+    this.onOpenCustomerCode,
     this.onOpenSubscriptions,
     this.onOpenEngagement,
     this.onOpenStaff,
@@ -27,6 +28,7 @@ class AccountSettingsSheet extends StatelessWidget {
   final String? phone;
   final VoidCallback? onChangeTheme;
   final VoidCallback? onOpenFin08;
+  final VoidCallback? onOpenCustomerCode;
   final VoidCallback? onOpenSubscriptions, onOpenEngagement;
   final VoidCallback? onOpenStaff, onOpenWorkspaces;
   final VoidCallback? onLogout;
@@ -39,6 +41,7 @@ class AccountSettingsSheet extends StatelessWidget {
     String? phone,
     VoidCallback? onChangeTheme,
     VoidCallback? onOpenFin08,
+    VoidCallback? onOpenCustomerCode,
     VoidCallback? onOpenSubscriptions,
     VoidCallback? onOpenEngagement,
     VoidCallback? onOpenStaff,
@@ -56,6 +59,7 @@ class AccountSettingsSheet extends StatelessWidget {
           phone: phone,
           onChangeTheme: onChangeTheme,
           onOpenFin08: onOpenFin08,
+          onOpenCustomerCode: onOpenCustomerCode,
           onOpenSubscriptions: onOpenSubscriptions,
           onOpenEngagement: onOpenEngagement,
           onOpenStaff: onOpenStaff,
@@ -105,6 +109,17 @@ class AccountSettingsSheet extends StatelessWidget {
                   ? phone!
                   : 'لا يُعرض دون جلسة موثقة'),
             ),
+            if (onOpenCustomerCode != null)
+              ListTile(
+                key: const Key('settings_customer_contact_qr'),
+                leading: Icon(Icons.qr_code_2_rounded, color: c.petrol),
+                title: const Text('كود رقمي للتاجر'),
+                subtitle: const Text('مشاركة رقم الجوال فقط؛ بدون اعتماد ارتباط أو مبلغ.'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onOpenCustomerCode!();
+                },
+              ),
             const Divider(),
             _heading('الحساب والاشتراك', c),
             ListTile(

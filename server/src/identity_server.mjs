@@ -79,7 +79,8 @@ const respond=(res,status,value,extraHeaders={})=>{
 };
 const api=createServer(async(req,res)=>{
   try {
-    const path=new URL(req.url || '/', 'http://localhost').pathname;
+    const url=new URL(req.url || '/', 'http://localhost');
+    const path=url.pathname;
     if(req.method==='GET' && path==='/healthz') {
       // Database and schema must be present before accepting a phone proof.
       // Never reveal connection strings, table contents or key material.
@@ -92,7 +93,9 @@ const api=createServer(async(req,res)=>{
       }
     }
     if(req.method==='GET' && path==='/v1/identity/me')
-      return respond(res,200,await logic.me(req.headers.authorization));
+      return respond(res,200,await logic.me(req.headers.authorization,{
+        shareContact:url.searchParams.get('include')==='contact-qr'
+      }));
     // Financial data through the already-networked Identity service.
     // Validate this session before calling FIN08; FIN08 also verifies its JWT.
     const isFinancePath=path.startsWith('/v1/financial/') || path.startsWith('/v1/diagnostics/') || path.startsWith('/v1/merchant/') ||

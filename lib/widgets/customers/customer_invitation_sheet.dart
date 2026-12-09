@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../features/auth/auth_input_validation.dart';
+import '../../services/customer_contact_code.dart';
+import 'phone_contact_pick_button.dart';
 import '../../models/merchant_pending_models.dart';
 import '../../services/app_state.dart';
 import '../../theme/app_colors.dart';
@@ -14,10 +15,12 @@ class CustomerInvitationSheet extends StatefulWidget {
     super.key,
     required this.state,
     this.merchantId,
+    this.initialPhone,
   });
 
   final AppState state;
   final String? merchantId;
+  final String? initialPhone;
 
   @override
   State<CustomerInvitationSheet> createState() =>
@@ -27,7 +30,7 @@ class CustomerInvitationSheet extends StatefulWidget {
 class _CustomerInvitationSheetState extends State<CustomerInvitationSheet> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _phone = TextEditingController();
+  late final _phone = TextEditingController(text: widget.initialPhone);
 
   // Search links are safe before the official store listings are published.
   // Replace them with direct listing URLs once the store IDs are assigned.
@@ -59,7 +62,7 @@ class _CustomerInvitationSheetState extends State<CustomerInvitationSheet> {
     }
 
     final name = _name.text.trim();
-    final phone = AuthInputValidation.normalizePhone(_phone.text);
+    final phone = normalizeCustomerContactPhone(_phone.text)!;
     try {
       final next = widget.state.merchantContacts.value.length + 1;
       widget.state.addMerchantContact(MerchantPendingContact(
@@ -302,8 +305,16 @@ class _CustomerInvitationSheetState extends State<CustomerInvitationSheet> {
                     labelText: 'رقم هاتف العميل',
                     prefixIcon: Icon(Icons.phone_android_rounded),
                   ),
-                  validator: AuthInputValidation.phone,
+                  validator: (value) => normalizeCustomerContactPhone(value ?? '') == null
+                      ? 'أدخل رقم جوال يمني أو رقمًا بالمفتاح الدولي.'
+                      : null,
                 ),
+                PhoneContactPickButton(onPick: (selected) {
+                  _phone.text = selected.phone;
+                  if (_name.text.trim().isEmpty && selected.name != null) {
+                    _name.text = selected.name!;
+                  }
+                }),
                 const SizedBox(height: 12),
                 Container(
                   decoration: BoxDecoration(
@@ -347,6 +358,7 @@ Future<void> showCustomerInvitationSheet(
   BuildContext context, {
   required AppState state,
   String? merchantId,
+  String? initialPhone,
 }) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -355,5 +367,6 @@ Future<void> showCustomerInvitationSheet(
       builder: (_) => CustomerInvitationSheet(
         state: state,
         merchantId: merchantId,
+        initialPhone: initialPhone,
       ),
     );

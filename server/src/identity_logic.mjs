@@ -120,20 +120,25 @@ export function createIdentityLogic({ pool, fetchImpl, settings, clock, financeP
       expiresInSeconds:900, refreshToken:session.refreshToken, refreshExpiresInSeconds:REFRESH_TTL_SECONDS,
       account:{id:account.subject,role:account.role,displayName:account.display_name}};
   }
-  async function me(header) {
+  async function me(header,{shareContact=false}={}) {
     let actor;
     try {actor=verify(header);}catch {throw new IdentityError(401,'Invalid or expired session');}
     if(!['merchant','customer'].includes(actor.role) || typeof actor.sid !== 'string')
       throw new IdentityError(401,'Invalid or expired session');
+    if(shareContact && actor.role!=='customer')
+      throw new IdentityError(403,'Contact QR is for the signed-in customer only');
     const result=await pool.query(
-      `SELECT a.subject,a.role,a.display_name,a.finance_provisioned_at
+      `SELECT a.subject,a.role,a.display_name,a.finance_provisioned_at${shareContact ? ' ,a.phone' : ''}
        FROM identity_accounts a JOIN identity_sessions s ON s.subject=a.subject
        WHERE a.subject=$1 AND s.id=$2 AND s.role=$3
          AND s.revoked_at IS NULL AND s.expires_at>now()`,[actor.id,actor.sid,actor.role]);
     if(result.rowCount!==1 || result.rows[0].role!==actor.role || !result.rows[0].finance_provisioned_at)
       throw new IdentityError(401,'Session account mismatch');
     const row=result.rows[0];
-    return {account:{id:row.subject,role:row.role,displayName:row.display_name}};
+    if(shareContact && (typeof row.phone!=='string' || !/^\+[1-9][0-9]{8,14}$/.test(row.phone)))
+      throw new IdentityError(404,'Verified account phone unavailable');
+    return {account:{id:row.subject,role:row.role,displayName:row.display_name,
+      ...(shareContact?{contact_phone:row.phone}:{})}};
   }
   async function refresh({refreshToken,deviceId}) {
     if(typeof refreshToken!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(refreshToken))

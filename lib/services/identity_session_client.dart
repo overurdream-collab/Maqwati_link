@@ -125,6 +125,43 @@ class IdentitySessionClient {
     }
   }
 
+  /// Requested only after the customer opens their QR. Never stored locally.
+  Future<String> customerContactPhone({
+    required String accessToken,
+    required String customerId,
+  }) async {
+    try {
+      final endpoint = baseUri.resolve('v1/identity/me').replace(
+          queryParameters: const {'include': 'contact-qr'});
+      final response = await httpClient.get(endpoint, headers: {
+        'authorization': 'Bearer $accessToken',
+        'accept': 'application/json',
+        if (pilotAccessKey != null) 'x-pilot-key': pilotAccessKey!,
+      }).timeout(timeout);
+      if (response.statusCode != 200) {
+        throw IdentitySessionException('تعذر جلب الرقم الموثق لهذا الحساب.',
+            statusCode: response.statusCode);
+      }
+      final body = jsonDecode(response.body);
+      final account = body is Map ? body['account'] : null;
+      final phone = account is Map ? account['contact_phone'] : null;
+      if (account is! Map || account['id'] != customerId ||
+          account['role'] != 'customer' || phone is! String ||
+          !RegExp(r'^\+[1-9][0-9]{8,14}$').hasMatch(phone)) {
+        throw const IdentitySessionException('رقم الحساب الموثق غير متاح بعد.');
+      }
+      return phone;
+    } on TimeoutException {
+      throw const IdentitySessionException('انتهت مهلة الاتصال بخدمة الهوية.',
+          networkUnavailable: true);
+    } on http.ClientException {
+      throw const IdentitySessionException('تعذر الاتصال بخدمة الهوية.',
+          networkUnavailable: true);
+    } on FormatException {
+      throw const IdentitySessionException('تعذر قراءة رقم الحساب الموثق.');
+    }
+  }
+
   Future<IdentitySession> exchange(
       {required String proofToken,
       required String deviceId,

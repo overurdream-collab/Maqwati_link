@@ -2,6 +2,7 @@ import '../widgets/home/home_currency_summary.dart';
 import '../widgets/workspace_scaffold.dart';
 import '../services/financial_records_pager.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
+import '../widgets/customers/customer_contact_qr_dialog.dart';
 import '../widgets/notifications/maqwati_incoming_notification_host.dart';
 import '../widgets/financial_offline_banner.dart';
 import '../widgets/financial_queue_preview.dart';
@@ -49,6 +50,7 @@ class CustomerAppShell extends StatefulWidget {
     required this.onToggleTheme,
     this.customerId,
     this.verifiedSession = false,
+    this.loadCustomerContactPhone,
     this.customerName = 'حساب العميل',
     this.state,
     this.claimsGateway,
@@ -68,6 +70,7 @@ class CustomerAppShell extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final String? customerId;
   final bool verifiedSession;
+  final Future<String> Function()? loadCustomerContactPhone;
   final String customerName;
   final AppState? state;
   final Fin08ClaimsGateway? claimsGateway;
@@ -323,6 +326,9 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       context,
       accountName: profile?.name ?? widget.customerName,
       roleLabel: 'العميل',
+      onOpenCustomerCode: _canViewPrivateData && widget.loadCustomerContactPhone != null
+          ? () => showMyCustomerContactQr(context, widget.loadCustomerContactPhone!)
+          : null,
       onOpenWorkspaces: widget.claimsGateway is Fin08HttpClaimsGateway
           ? () => _navigator.currentState!.push(MaterialPageRoute<void>(
               builder: (_) => StaffHubScreen(

@@ -10,6 +10,7 @@ import '../services/fin15_amendment_gateway.dart';
 import 'fin15_amendments_screen.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/customers/merchant_claim_dialog.dart';
+import '../widgets/customers/merchant_add_contact_dialog.dart';
 
 /// Restores durable merchant-only contacts/claims from FIN-09 server API.
 /// Requires a real merchant JWT from trusted authentication. Not the full
@@ -21,8 +22,10 @@ class Fin08MerchantBookScreen extends StatefulWidget {
       this.amendmentGateway,
       this.onOpenLedger,
       this.initialAddContact = false,
+      this.initialContactPhone,
       this.initialMovementType});
   final bool initialAddContact;
+  final String? initialContactPhone;
   final MovementType? initialMovementType;
   final Fin08ClaimsGateway gateway;
   final Fin15AmendmentGateway? amendmentGateway;
@@ -184,7 +187,7 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
         !_initialContactOpened) {
       _initialContactOpened = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _addContact();
+        if (mounted) _addContact(initialPhone: widget.initialContactPhone);
       });
     }
   }
@@ -234,67 +237,15 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
       ? error.message
       : 'تعذر الاتصال بالخادم. لم نؤكد حفظ البيانات.';
 
-  Future<void> _addContact() async {
-    var name = '';
-    var phone = '';
-    var saving = false;
-    String? failure;
+  Future<void> _addContact({String? initialPhone}) async {
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (ctx, setDialog) => AlertDialog(
-          scrollable: true,
-          title: const Text('إضافة عميل إلى سجل التاجر'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('جهة اتصال خاصة، وليست حساباً أو مديونية معتمدة.'),
-            TextField(
-                key: const Key('fin08_contact_name'),
-                onChanged: (v) => name = v,
-                decoration: const InputDecoration(labelText: 'اسم العميل')),
-            TextField(
-                key: const Key('fin08_contact_phone'),
-                onChanged: (v) => phone = v,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'رقم الجوال')),
-            if (failure != null)
-              Text(failure!,
-                  style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-          ]),
-          actions: [
-            TextButton(
-                onPressed: saving ? null : () => Navigator.pop(ctx, false),
-                child: const Text('إلغاء')),
-            FilledButton(
-                key: const Key('fin08_save_contact'),
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setDialog(() {
-                          saving = true;
-                          failure = null;
-                        });
-                        var success = false;
-                        try {
-                          await widget.gateway.createMerchantContact(
-                              name: name.trim(), phone: phone.trim());
-                          if (!ctx.mounted) return;
-                          success = true;
-                          Navigator.pop(ctx, true);
-                        } catch (e) {
-                          if (ctx.mounted)
-                            setDialog(() => failure = _message(e));
-                        } finally {
-                          if (!success && ctx.mounted)
-                            setDialog(() => saving = false);
-                        }
-                      },
-                child: const Text('حفظ العميل')),
-          ],
-        ),
+      builder: (_) => MerchantAddContactDialog(
+        gateway: widget.gateway,
+        initialPhone: initialPhone,
       ),
     );
-    // Refresh AFTER the route has closed; never mutate a disposed dialog.
     if (saved == true && mounted) await _loadContacts();
   }
 

@@ -24,6 +24,8 @@ import '../widgets/customers/customer_invitation_sheet.dart';
 import '../widgets/notifications/maqwati_incoming_notification_host.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
 import '../widgets/quick_actions/quick_actions_sheet.dart';
+import '../widgets/quick_actions/customer_qr_scanner.dart';
+import '../services/customer_contact_code.dart';
 import 'customer_details_screen.dart';
 import 'fin15_amendments_screen.dart';
 import 'fin08_merchant_book_screen.dart';
@@ -259,14 +261,27 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
       builder: (_) => const QuickActionsSheet(),
     );
     if (!mounted || action == null) return;
+    String? scannedPhone;
     if (action == QuickActionKind.scanCustomerCode) {
-      action = await showCustomerCodeComingSoon(context);
-      if (!mounted || action == null) return;
+      if (customerQrScannerSupported) {
+        final result = await showCustomerQrScanner(context,
+            accepts: (payload) => CustomerContactCode.read(payload) != null);
+        if (!mounted || result == null) return;
+        if (result.isNotEmpty) {
+          scannedPhone = CustomerContactCode.read(result);
+          if (scannedPhone == null) return;
+        }
+      } else {
+        final useManual = await showCustomerCodeManualFallback(context);
+        if (!mounted || useManual != true) return;
+      }
+      action = QuickActionKind.addCustomer;
     }
     final gateway = widget.gateway;
     if (gateway != null) {
       await _openBook(
         initialAddContact: action == QuickActionKind.addCustomer,
+        initialContactPhone: scannedPhone,
         initialMovementType: action == QuickActionKind.addCustomer
             ? null
             : action == QuickActionKind.addDebt
@@ -284,6 +299,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
         context,
         state: _state,
         merchantId: widget.merchantId,
+        initialPhone: scannedPhone,
       );
       return;
     }
@@ -304,6 +320,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
 
   Future<void> _openBook({
     bool initialAddContact = false,
+    String? initialContactPhone,
     MovementType? initialMovementType,
   }) async {
     final gateway = widget.gateway;
@@ -317,6 +334,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
         amendmentGateway: widget.amendmentGateway,
         onOpenLedger: widget.ledgerGateway == null ? null : _openLedger,
         initialAddContact: initialAddContact,
+        initialContactPhone: initialContactPhone,
         initialMovementType: initialMovementType,
       ),
     ));
