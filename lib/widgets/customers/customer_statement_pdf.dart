@@ -12,6 +12,7 @@ import '../../models/app_models.dart';
 import '../finance_display.dart';
 import 'customer_statement_calculator.dart';
 import 'pdf_brand_mascot.dart';
+import 'customer_statement_columns.dart';
 
 /// Prints a real, paginated A4 PDF by rasterizing Arabic with Flutter's
 /// own shaping engine. Unlike PDF core fonts, this supports Arabic without
@@ -270,16 +271,11 @@ abstract final class CustomerStatementPdf {
         bold: true,
         color: teal);
     rectangle(35, 404, 724, 45, teal, 5);
-    label('التاريخ', 748, 414, 95,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('البيان أو الوصف', 644, 414, 238,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('النوع', 390, 414, 64,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('المبلغ', 310, 414, 119,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('الحالة', 179, 414, 104,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
+    for (final column in CustomerStatementColumn.values) {
+      final (right, width) = column.pdfBounds;
+      label(column.title, right, 414, width,
+          size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
+    }
 
     if (rows.isEmpty) {
       label('لا توجد عمليات في الفترة المحددة', 735, 475, 620,
@@ -291,28 +287,29 @@ abstract final class CustomerStatementPdf {
       if (i.isEven) {
         rectangle(35, y, 724, 32, const ui.Color(0xFFF7F7FF), 3);
       }
-      label(_date(tx.createdAt), 748, y + 7, 95, size: 12);
-      label(
-          tx.description?.trim().isNotEmpty == true
-              ? tx.description!
-              : (tx.type == MovementType.debt ? 'تسجيل دين' : 'تسديد'),
-          644,
-          y + 7,
-          238,
-          size: 12);
-      label(tx.type == MovementType.debt ? 'دين' : 'تسديد', 390, y + 7, 64,
-          size: 12);
-      label(FinanceDisplay.amount(tx.amount), 310, y + 7, 119,
-          size: 12, bold: true);
-      label(_status(tx.status), 179, y + 7, 104,
-          size: 11,
-          color: tx.status == MovementStatus.rejected
-              ? const ui.Color(0xFFC04444)
-              : tx.status == MovementStatus.cancelled
-                  ? const ui.Color(0xFF6B7280)
-                  : tx.status == MovementStatus.pending
-                      ? const ui.Color(0xFF92400E)
-                      : const ui.Color(0xFF07575B));
+      final values = [
+        _date(tx.createdAt),
+        tx.description?.trim().isNotEmpty == true
+            ? tx.description!
+            : (tx.type == MovementType.debt ? 'تسجيل دين' : 'تسديد'),
+        FinanceDisplay.amount(tx.amount),
+        _status(tx.status),
+        tx.type == MovementType.debt ? 'دين' : 'تسديد',
+      ];
+      for (final column in CustomerStatementColumn.values) {
+        final (right, width) = column.pdfBounds;
+        final statusColor = switch (tx.status) {
+          MovementStatus.rejected => const ui.Color(0xFFC04444),
+          MovementStatus.cancelled => const ui.Color(0xFF6B7280),
+          MovementStatus.pending => const ui.Color(0xFF92400E),
+          MovementStatus.approved => const ui.Color(0xFF07575B),
+        };
+        label(values[column.index], right, y + 5, width,
+            size: 11,
+            lines: column == CustomerStatementColumn.description ? 2 : 1,
+            bold: column == CustomerStatementColumn.amount,
+            color: column == CustomerStatementColumn.status ? statusColor : black);
+      }
     }
     rectangle(36, 1050, 722, 1, const ui.Color(0xFFE0E3F9));
     label('العمليات المعلقة والمرفوضة لا تغير الرصيد المعتمد.', 749, 1058, 700,

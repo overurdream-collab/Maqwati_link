@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/models/app_models.dart';
@@ -5,6 +6,7 @@ import 'package:qat_link/screens/customer_details_screen.dart';
 import 'package:qat_link/screens/customers_screen.dart';
 import 'package:qat_link/services/app_state.dart';
 import 'package:qat_link/theme/app_theme.dart';
+import 'package:qat_link/theme/app_colors.dart';
 
 void main() {
   late AppState state;
@@ -81,6 +83,74 @@ void main() {
     expect(find.text('الرصيد الختامي المعتمد'), findsOneWidget);
     expect(state.movements.value, isEmpty);
   });
+
+  for (final (dark, pink, scale) in [(false, false, 1.0), (true, true, 2.0)]) {
+    testWidgets('tinted profile and five RTL columns fit 320 at scale $scale',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 880);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const detail = 'بيان طويل لحركة الاختبار الاصطناعية يبقى ظاهرًا عند التفاف أكثر من سطر';
+      state.movements.value = [
+        MovementModel(
+          id: 'sample-statement-row',
+          relationshipId: 'r1',
+          merchantId: 'm1',
+          customerId: 'c1',
+          type: MovementType.payment,
+          currency: CurrencyCode.yer,
+          amount: Decimal.parse('123456789012.0001'),
+          description: detail,
+          createdBy: 'm1',
+          createdByRole: ParticipantRole.merchant,
+          createdAt: today,
+          approvals: const [],
+          statusOverride: MovementStatus.pending,
+        ),
+      ];
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.build(dark: dark, pink: pink),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: CustomerDetailsScreen(
+            state: state, merchantId: 'm1', customer: client, onBack: () {},
+          ),
+        ),
+      ));
+      final profile = find.byKey(const Key('customer_profile_card'));
+      await tester.scrollUntilVisible(profile, 80, scrollable: find.byType(Scrollable).first);
+      final palette = tester.element(profile).colors;
+      final decoration = tester.widget<Container>(profile).decoration! as BoxDecoration;
+      expect(decoration.color, palette.pale);
+      expect(decoration.color, isNot(palette.card));
+
+      final table = find.byKey(const Key('customer_statement_table'));
+      await tester.scrollUntilVisible(table, 140, scrollable: find.byType(Scrollable).first);
+      final tableRect = tester.getRect(table);
+      expect(tableRect.left, greaterThanOrEqualTo(0));
+      expect(tableRect.right, lessThanOrEqualTo(320));
+      expect(find.descendant(of: table, matching: find.byType(Scrollable)), findsNothing);
+      double lastX = double.infinity;
+      for (final (column, title) in [
+        ('date', 'التاريخ'), ('description', 'البيان'), ('amount', 'المبلغ'),
+        ('status', 'الحالة'), ('type', 'النوع'),
+      ]) {
+        final header = find.byKey(ValueKey('statement_column_$column'));
+        expect(tester.widget<Text>(header).data, title);
+        final x = tester.getCenter(header).dx;
+        expect(x, lessThan(lastX));
+        lastX = x;
+      }
+      final text = tester.widget<Text>(find.descendant(of: table, matching: find.text(detail)));
+      expect(text.maxLines, isNull);
+      expect(find.descendant(of: table, matching: find.text('123,456,789,012.0001 YER')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a relationship that loses approval hides all private data',
       (tester) async {

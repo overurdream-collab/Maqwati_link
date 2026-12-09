@@ -433,6 +433,18 @@
         "test/widgets/movement_report_test.dart"
       ],
       "next_action": "اختبر التصدير وأزرار المتجر وحسابات العملاء على APK مطابق باتصال بخادم التجربة."
+    },
+    {
+      "id": "FC26",
+      "title": "بطاقة بيانات العميل وكشف الحساب بعرض الشاشة",
+      "status": "implemented_pending_live",
+      "source_commit": "7e10f55eebe534cec45fc45af1f3de76a5f66758",
+      "record": "docs/handover/steps/STEP-20261209-16-customer-account-table.md",
+      "evidence": [
+        "test/screens/customer_details_screen_widget_test.dart",
+        "test/widgets/customer_statement_pdf_test.dart"
+      ],
+      "next_action": "ابنِ APK مطابقًا وجرّب قراءة كشف طويل وتصديره بعد اختيار عميل."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

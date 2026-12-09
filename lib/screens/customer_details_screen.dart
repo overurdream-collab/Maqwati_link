@@ -12,6 +12,7 @@ import '../models/app_models.dart';
 import '../services/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/premium_tokens.dart';
+import '../widgets/customers/customer_statement_columns.dart';
 import '../widgets/customers/customer_statement_calculator.dart';
 import '../widgets/customers/customer_statement_pdf.dart';
 import '../widgets/finance_display.dart';
@@ -422,9 +423,12 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         ],
       );
 
-  Widget _surface(AppThemeColors c, Widget child) => Container(
+  Widget _surface(AppThemeColors c, Widget child,
+          {Key? key, bool tinted = false}) =>
+      Container(
+        key: key,
         decoration: BoxDecoration(
-          color: c.card,
+          color: tinted ? c.pale : c.card,
           borderRadius: BorderRadius.circular(17),
           border: Border.all(color: c.cardBorder),
           boxShadow: AppColors.cardShadow,
@@ -437,12 +441,12 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         children: [
           Icon(icon, color: c.petrol, size: 16),
           const SizedBox(width: 6),
-          Text(title,
+          Expanded(child: Text(title,
               style: TextStyle(
                 fontSize: 12,
                 color: c.petrol,
                 fontWeight: FontWeight.w900,
-              )),
+              ))),
         ],
       );
 
@@ -520,7 +524,9 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               ],
             ),
           ],
-        ));
+        ),
+        key: const Key('customer_profile_card'),
+        tinted: true);
   }
 
   Widget _info(AppThemeColors c, String label, String value) => Column(
@@ -751,41 +757,35 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               ),
             ]),
             const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: 700,
-                child: Column(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: c.pale,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: _transactionCells(
-                        c,
-                        [
-                          'التاريخ',
-                          'البيان أو الوصف',
-                          'النوع',
-                          'المبلغ',
-                          'الحالة'
-                        ],
-                        header: true,
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                key: const Key('customer_statement_table'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.pale,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: _transactionCells(
+                      c,
+                      [for (final column in CustomerStatementColumn.values)
+                        column.title],
+                      header: true,
+                    ),
+                  ),
+                  if (statement.rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'لا توجد عمليات تطابق خيارات الكشف المحددة.',
+                        style: TextStyle(color: c.muted, fontSize: 11),
                       ),
                     ),
-                    if (statement.rows.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(19),
-                        child: Text(
-                          'لا توجد عمليات تطابق خيارات الكشف المحددة.',
-                          style: TextStyle(color: c.muted, fontSize: 11),
-                        ),
-                      ),
-                    for (final movement in statement.rows)
-                      _transactionRow(c, movement),
-                  ],
-                ),
+                  for (final movement in statement.rows)
+                    _transactionRow(c, movement),
+                ],
               ),
             ),
           ],
@@ -798,26 +798,30 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     bool header = false,
     List<Color>? colors,
   }) {
-    final widths = [105.0, 228.0, 78.0, 150.0, 130.0];
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (var i = 0; i < values.length; i++)
-          SizedBox(
-            width: widths[i],
+        for (final column in CustomerStatementColumn.values)
+          Expanded(
+            flex: column.weight,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 7,
-                vertical: 11,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
               child: Text(
-                values[i],
-                maxLines: header ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
+                values[column.index],
+                key: header ? ValueKey('statement_column_${column.name}') : null,
+                textDirection: !header &&
+                    (column == CustomerStatementColumn.date ||
+                        column == CustomerStatementColumn.amount)
+                    ? TextDirection.ltr
+                    : TextDirection.rtl,
+                textAlign: column == CustomerStatementColumn.description
+                    ? TextAlign.start
+                    : TextAlign.center,
                 style: TextStyle(
-                  color:
-                      header ? c.petrol : (colors == null ? c.text : colors[i]),
+                  color: header ? c.petrol : (colors?[column.index] ?? c.text),
                   fontWeight: header ? FontWeight.w900 : FontWeight.w600,
-                  fontSize: header ? 11 : 10,
+                  fontSize: 10,
+                  height: 1.3,
                 ),
               ),
             ),
@@ -842,16 +846,16 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             m.description?.trim().isNotEmpty == true
                 ? m.description!
                 : (type ? 'تسجيل دين' : 'تسديد'),
-            type ? 'دين' : 'تسديد',
             '${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencyCode(m.currency)}',
             _statusLabel(m.status),
+            type ? 'دين' : 'تسديد',
           ],
           colors: [
             c.muted,
             c.text,
-            c.text,
             type ? c.danger : c.success,
             stateColor,
+            c.text,
           ],
         ),
         Divider(height: 1, color: c.cardBorder),

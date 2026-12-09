@@ -3,6 +3,9 @@ import 'package:decimal/decimal.dart';
 import 'package:qat_link/services/fin13_ledger_gateway.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/models/app_models.dart';
+import 'package:qat_link/models/merchant_pending_models.dart';
+import 'package:qat_link/widgets/customers/customer_statement_columns.dart';
+import 'package:qat_link/widgets/customers/merchant_pending_statement_pdf.dart';
 import 'package:qat_link/widgets/customers/customer_statement_calculator.dart';
 import 'package:qat_link/widgets/customers/customer_statement_pdf.dart';
 
@@ -48,6 +51,31 @@ void main() {
     expect(ascii.decode(pdf.sublist(0, 4)), '%PDF');
     expect(statement.openingBalance.toString(), '0');
     expect(statement.closingBalance.toString(), '0');
+  });
+
+  test('merchant-only PDF uses the shared right-to-left columns', () async {
+    expect(CustomerStatementColumn.values.map((column) => column.title), [
+      'التاريخ', 'البيان', 'المبلغ', 'الحالة', 'النوع',
+    ]);
+    for (var i = 1; i < CustomerStatementColumn.values.length; i++) {
+      final previous = CustomerStatementColumn.values[i - 1].pdfBounds;
+      final current = CustomerStatementColumn.values[i].pdfBounds;
+      expect(current.$1, lessThan(previous.$1 - previous.$2));
+      expect(current.$1 - current.$2, greaterThanOrEqualTo(36));
+    }
+    final day = DateTime(2026, 12, 8);
+    final contact = MerchantPendingContact(
+        id: 'test-contact', merchantId: 'test-merchant',
+        name: 'عميل اصطناعي', phone: '700000001', createdAt: day);
+    final debt = MerchantPendingDebt(
+        id: 'test-debt', merchantId: contact.merchantId, contactId: contact.id,
+        amount: Decimal.parse('10.0001'), currency: CurrencyCode.yer,
+        createdAt: day, description: 'بيان اصطناعي');
+    final pdf = await MerchantPendingStatementPdf.create(MerchantPendingStatement(
+      contact: contact, from: day, to: day,
+      rows: [debt], byCurrency: {CurrencyCode.yer: debt.amount},
+    ));
+    expect(ascii.decode(pdf.sublist(0, 5)), '%PDF-');
   });
 
   test('approved ledger exports the complete list of pages as a PDF', () async {
