@@ -237,6 +237,19 @@
         "qa/financial/smoke.mjs"
       ],
       "next_action": "المرجع المذكور هو رأس الفشل؛ راجع نتيجة المتصفح على رأس الإصلاح ثم اختبر الهاتفين."
+    },
+    {
+      "id": "FC11",
+      "title": "توحيد حساب العميل وإضافة الدين والتسديد من التفاصيل",
+      "status": "implemented_pending_live",
+      "source_commit": "a3a7639ace4295e21401cfabe94f330e7e1a342e",
+      "record": "docs/handover/steps/STEP-20261209-01-merchant-customer-account.md",
+      "evidence": [
+        "qa/financial/merchant-account.mjs",
+        "test/screens/customers_screen_widget_test.dart",
+        "test/screens/shell_navigation_integration_test.dart"
+      ],
+      "next_action": "المرجع هو الأساس السابق. تحقق من رأس CI الجديد وابنِ نسخة حديثة على عنوان خادم اختبار متوافق قبل اختبار الجوالين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

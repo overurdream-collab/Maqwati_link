@@ -1,3 +1,5 @@
+import 'package:decimal/decimal.dart';
+import 'package:qat_link/models/app_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/screens/merchant_app_shell.dart';
@@ -21,6 +23,22 @@ class _LinkedGateway extends MerchantGatewayFake
             status: 'approved',
             createdAt: DateTime.utc(2026, 12, 1))
       ], null);
+}
+
+class _DetailGateway extends _LinkedGateway {
+  final sent = <(String, MovementType, CurrencyCode, Decimal, String)>[];
+  @override
+  Future<Fin08ClaimReceipt> createMerchantClaim({
+    required String contactId,
+    required Decimal amount,
+    required CurrencyCode currency,
+    required String idempotencyKey,
+    String? description,
+    MovementType type = MovementType.debt,
+  }) async {
+    sent.add((contactId, type, currency, amount, idempotencyKey));
+    return Fin08ClaimReceipt(claimId: 'claim-${sent.length}', replayed: false);
+  }
 }
 
 class _EmptyLedger implements Fin13LedgerGateway {
@@ -57,6 +75,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Fin08MerchantBookScreen), findsNothing);
     expect(find.text('أرصدة المتجر'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'account details submit both transactions to the same verified contact',
+      (tester) async {
+    final gateway = _DetailGateway();
+    await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        home: MerchantAppShell(
+          isDark: false,
+          onToggleTheme: () {},
+          merchantId: 'merchant-1',
+          gateway: gateway,
+          ledgerGateway: _EmptyLedger(),
+          readOnly: true,
+        )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('merchant_nav_3')));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const Key('customer_contact-1_yer'));
+    await tester.scrollUntilVisible(card, 180,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .hitTestable()
+            .first);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    for (final action in ['debt', 'payment']) {
+      final button = find.byKey(Key('customer_details_add_$action'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const Key('fin08_claim_amount')), '20.5000');
+      await tester.tap(find.byKey(const Key('fin08_save_claim')));
+      await tester.pumpAndSettle();
+    }
+    expect(gateway.sent.map((r) => r.$1), ['contact-1', 'contact-1']);
+    expect(gateway.sent.map((r) => r.$2),
+        [MovementType.debt, MovementType.payment]);
+    expect(
+        gateway.sent.every(
+            (r) => r.$3 == CurrencyCode.yer && r.$4 == Decimal.parse('20.5')),
+        isTrue);
+    expect(gateway.sent.map((r) => r.$5).toSet(), hasLength(2));
+    expect(find.byType(CustomerDetailsScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

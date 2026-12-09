@@ -14,6 +14,8 @@ import '../theme/premium_tokens.dart';
 import '../widgets/customers/customer_statement_calculator.dart';
 import '../widgets/customers/customer_statement_pdf.dart';
 import '../widgets/finance_display.dart';
+import '../widgets/customers/merchant_claim_dialog.dart';
+import '../services/fin08_api_client.dart';
 
 /// Customer details body. Lives inside MerchantAppShell so the previously
 /// approved top toolbar, night theme, and five-item bottom bar stay visible.
@@ -24,6 +26,8 @@ class CustomerDetailsScreen extends StatefulWidget {
     required this.state,
     required this.onBack,
     this.merchantId,
+    this.claimsGateway,
+    this.onClaimSaved,
     this.initialCurrency = CurrencyCode.yer,
   });
 
@@ -31,6 +35,8 @@ class CustomerDetailsScreen extends StatefulWidget {
   final AppState state;
   final VoidCallback onBack;
   final String? merchantId;
+  final Fin08ClaimsGateway? claimsGateway;
+  final Future<void> Function()? onClaimSaved;
   final CurrencyCode initialCurrency;
 
   @override
@@ -45,6 +51,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   Uint8List? _temporaryAvatar;
   bool _busy = false, _serverLoading = false, _serverAgain = false;
   String? _serverError;
+  bool _enteringClaim = false;
   FinancialStatementReader? _reader;
   StreamSubscription<Map<String, dynamic>>? _events;
   @override
@@ -106,6 +113,39 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           data['reset'] == true) unawaited(_loadServer());
     });
     if (widget.state.financialGateway != null) unawaited(_loadServer());
+  }
+
+  Future<void> _addClaim(CustomerModel customer, MovementType type) async {
+    final gateway = widget.claimsGateway;
+    if (gateway == null || _enteringClaim) return;
+    setState(() => _enteringClaim = true);
+    try {
+      final receipt = await showMerchantClaimDialog(context,
+          gateway: gateway,
+          contact: Fin08MerchantContact(
+              id: customer.id,
+              name: customer.name,
+              phone: customer.phone,
+              createdAt: customer.createdAt),
+          type: type,
+          initialCurrency: _currency);
+      if (receipt == null || !mounted) return;
+      final warning = receipt.creditWarning;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+        receipt.localQueued
+            ? 'حُفظت العملية على الجهاز، بانتظار المزامنة. لم يتغير الرصيد المعتمد.'
+            : warning != null
+                ? 'أُرسلت العملية؛ تنبيه: المبلغ المتوقع ${warning.projected} ${warning.currency.name.toUpperCase()} يتجاوز الحد ${warning.limit}.'
+                : 'أُرسلت العملية. الرصيد يتغير فقط بعد اعتماد العملية وفق صلاحياتها.',
+      )));
+      if (!receipt.localQueued) {
+        await widget.onClaimSaved?.call();
+        if (mounted) await _loadServer();
+      }
+    } finally {
+      if (mounted) setState(() => _enteringClaim = false);
+    }
   }
 
   Future<void> _chooseDate(bool start) async {
@@ -263,6 +303,39 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                   )),
             ] else ...[
               _profile(c, customer),
+              if (widget.claimsGateway != null) ...[
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  FilledButton.icon(
+                    key: const Key('customer_details_add_debt'),
+                    onPressed: _enteringClaim
+                        ? null
+                        : () => _addClaim(customer, MovementType.debt),
+                    icon: const Icon(Icons.add),
+                    label: const Text('إضافة دين'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('customer_details_add_payment'),
+                    onPressed: _enteringClaim
+                        ? null
+                        : () => _addClaim(customer, MovementType.payment),
+                    icon: const Icon(Icons.payments_outlined),
+                    label: const Text('تسجيل تسديد'),
+                  ),
+                ]),
+                for (final movement in widget.state.movements.value.where((m) =>
+                    m.customerId == customer.id &&
+                    m.merchantId == widget.merchantId &&
+                    m.currency == _currency &&
+                    m.localState != null))
+                  Text(
+                    '${movement.type == MovementType.debt ? 'دين' : 'تسديد'} '
+                    '${FinanceDisplay.amount(movement.amount)} ${FinanceDisplay.currencyCode(movement.currency)}: '
+                    '${movement.localState == 'needs_review' ? 'يحتاج مراجعة المزامنة' : 'على الجهاز، بانتظار تأكيد المزامنة'}',
+                    key: ValueKey('customer_local_claim_${movement.id}'),
+                    style: TextStyle(color: c.pendingText),
+                  ),
+              ],
               const SizedBox(height: 12),
               _period(c),
               const SizedBox(height: 12),

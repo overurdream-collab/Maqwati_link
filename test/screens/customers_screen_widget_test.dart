@@ -1,3 +1,5 @@
+import 'package:http/testing.dart';
+import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,14 +14,97 @@ void main() {
   setUp(() => state = AppState());
   tearDown(() => state.dispose());
 
-  Future<void> pumpCustomers(WidgetTester tester) => tester.pumpWidget(
+  Future<void> pumpCustomers(WidgetTester tester, {CurrencyCode? currency = CurrencyCode.yer}) => tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       home: Scaffold(body: MerchantCustomersTab(
-        state: state, merchantId: 'm1')),
+        state: state, merchantId: 'm1', initialCurrency: currency)),
     ),
   );
+
+  testWidgets(
+      'verified customer stays in one account through approval, even with two currencies',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final client =
+        MockClient((_) async => throw StateError('Unexpected network request'));
+    addTearDown(client.close);
+    state.financialGateway = Fin08HttpClaimsGateway(
+      baseUri: Uri.parse('https://example.test/'),
+      client: client,
+      accessToken: () async => 'unused',
+    );
+    final now = DateTime.utc(2026, 12, 9);
+    const id = 'verified-contact';
+    const name = 'عميل التحقق';
+    state.customers.value = [
+      CustomerModel(
+          id: id,
+          name: name,
+          phone: '771111111',
+          primaryCurrency: CurrencyCode.yer,
+          createdAt: now,
+          updatedAt: now,
+          profileData: {'registered': true})
+    ];
+    state.merchantContacts.value = [
+      MerchantPendingContact(
+          id: id,
+          merchantId: 'm1',
+          name: name,
+          phone: '771111111',
+          createdAt: now)
+    ];
+    final pending = RelationshipModel(
+        id: 'link',
+        merchantId: 'm1',
+        customerId: id,
+        createdBy: 'm1',
+        createdByRole: ParticipantRole.merchant,
+        createdAt: now,
+        approvals: const [],
+        statusOverride: RelationshipStatus.pending);
+    state.relationships.value = [pending];
+    state.movements.value = [
+      MovementModel(
+          id: 'movement',
+          relationshipId: 'link',
+          merchantId: 'm1',
+          customerId: id,
+          amount: Decimal.parse('10'),
+          currency: CurrencyCode.usd,
+          type: MovementType.debt,
+          createdBy: 'm1',
+          createdByRole: ParticipantRole.merchant,
+          createdAt: now,
+          approvals: const [],
+          statusOverride: MovementStatus.pending)
+    ];
+    await pumpCustomers(tester, currency: null);
+    expect(find.text(name), findsOneWidget);
+    expect(find.text('الارتباط بانتظار الموافقة'), findsOneWidget);
+    expect(find.byKey(const Key('merchant_pending_contact_verified-contact')),
+        findsNothing);
+    state.relationships.value = [
+      pending.copyWith(statusOverride: RelationshipStatus.approved)
+    ];
+    await tester.pump();
+    expect(find.text(name), findsOneWidget);
+    expect(find.text('مرتبط'), findsOneWidget);
+    expect(find.text('الارتباط بانتظار الموافقة'), findsNothing);
+    expect(find.text('طلبات ارتباط معلقة'), findsNothing);
+    final card = find.byKey(const Key('customer_verified-contact_yer'));
+    expect(
+        find.descendant(
+            of: card,
+            matching: find
+                .byKey(const Key('customer_currency_verified-contact_usd'))),
+        findsAtLeastNWidgets(1));
+  });
 
   testWidgets('customers page has required CTA, search, metrics and filters',
       (tester) async {

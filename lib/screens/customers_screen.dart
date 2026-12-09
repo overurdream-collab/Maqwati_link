@@ -94,8 +94,19 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
         final customers = widget.state.customers.value;
         final rels = widget.state.relationships.value;
         final movements = widget.state.movements.value;
+        final serverBacked = widget.state.financialGateway != null;
+        final authoritativeIds = {for (final c in customers) c.id};
+        final approvedIds = CustomersViewModel.approvedRelationships(
+          rels,
+          merchantId: widget.merchantId,
+        ).map((r) => r.customerId).toSet();
+        final relationshipStates = {
+          for (final r in rels)
+            if (r.merchantId == widget.merchantId) r.customerId: r.status,
+          for (final id in approvedIds) id: RelationshipStatus.approved,
+        };
         final metricRows = CustomersViewModel.rows(
-          includeUnlinked: widget.state.financialGateway != null,
+          includeUnlinked: serverBacked,
           authoritative: widget.state.financialTotals.value,
           customers: customers,
           relationships: rels,
@@ -104,7 +115,7 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
           currency: _currency,
         );
         final visible = CustomersViewModel.rows(
-          includeUnlinked: widget.state.financialGateway != null,
+          includeUnlinked: serverBacked,
           authoritative: widget.state.financialTotals.value,
           customers: customers,
           relationships: rels,
@@ -128,11 +139,17 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
         final pending = CustomersViewModel.pendingRelationships(
           rels,
           merchantId: widget.merchantId,
-        );
+        )
+            .where((r) =>
+                !approvedIds.contains(r.customerId) &&
+                !(serverBacked && authoritativeIds.contains(r.customerId)))
+            .toList();
         final searchedMerchantContacts = widget.state.merchantContacts.value
             .where((contact) =>
                 widget.merchantId != null &&
                 contact.merchantId == widget.merchantId &&
+                !approvedIds.contains(contact.id) &&
+                !(serverBacked && authoritativeIds.contains(contact.id)) &&
                 (MovementQuery.normalizeSearch(contact.name).contains(
                         MovementQuery.normalizeSearch(
                             _searchController.text)) ||
@@ -150,8 +167,10 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
           for (final customer in customers) customer.id: customer
         };
         final grouped = <CurrencyCode, List<CustomerCurrencyRow>>{};
+        final perContact = <String, List<CustomerCurrencyRow>>{};
         for (final entry in visible) {
           grouped.putIfAbsent(entry.currency, () => []).add(entry);
+          perContact.putIfAbsent(entry.customer.id, () => []).add(entry);
         }
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
@@ -178,7 +197,10 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                             fontWeight: FontWeight.w900,
                             color: c.text,
                             fontSize: 18)),
-                    Text('مقوتي لينك • العلاقات المعتمدة',
+                    Text(
+                        serverBacked
+                            ? 'حساب واحد لكل عميل'
+                            : 'مقوتي لينك • العلاقات المعتمدة',
                         style: TextStyle(color: c.muted, fontSize: 10)),
                   ],
                 )),
@@ -333,12 +355,26 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'العملات منفصلة؛ يُعرض العميل في كل عملة لها حركة مستقلة.',
+                  'العملات منفصلة؛ لكل عملة رصيد مستقل.',
                   style: TextStyle(color: c.muted, fontSize: 10),
                 ),
               ),
             if (visible.isEmpty)
               _emptyState(c)
+            else if (serverBacked)
+              for (final rows in perContact.values) ...[
+                _customerCard(
+                  c,
+                  rows
+                          .where(
+                              (r) => r.currency == r.customer.primaryCurrency)
+                          .firstOrNull ??
+                      rows.first,
+                  accountRows: rows,
+                  relationship: relationshipStates[rows.first.customer.id],
+                ),
+                const SizedBox(height: 10),
+              ]
             else
               for (final group in grouped.entries) ...[
                 if (_currency == null) ...[
@@ -822,9 +858,23 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
         ),
       );
 
-  Widget _customerCard(AppThemeColors c, CustomerCurrencyRow row) {
+  Widget _customerCard(
+    AppThemeColors c,
+    CustomerCurrencyRow row, {
+    List<CustomerCurrencyRow>? accountRows,
+    RelationshipStatus? relationship,
+  }) {
+    final status = accountRows == null
+        ? null
+        : switch (relationship) {
+            RelationshipStatus.approved => 'مرتبط',
+            RelationshipStatus.pending => 'الارتباط بانتظار الموافقة',
+            RelationshipStatus.rejected => 'طلب الارتباط مرفوض',
+            _ => row.customer.profileData['registered'] == true
+                ? 'غير مرتبط'
+                : 'بانتظار الانضمام',
+          };
     final hasDebt = row.balance > Decimal.zero;
-    final credit = row.balance < Decimal.zero;
     final color = hasDebt ? c.danger : c.petrol;
     return Material(
       color: c.card,
@@ -880,6 +930,15 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                       style: TextStyle(color: c.muted, fontSize: 10),
                     )),
                   ]),
+                  if (status != null)
+                    Text(status,
+                        key:
+                            ValueKey('customer_link_status_${row.customer.id}'),
+                        style: TextStyle(
+                            color: relationship == RelationshipStatus.approved
+                                ? c.success
+                                : c.pendingText,
+                            fontSize: 11)),
                 ],
               )),
               Icon(Icons.chevron_left_rounded, color: c.muted, size: 20),
@@ -887,66 +946,79 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
             const SizedBox(height: 12),
             Divider(height: 1, color: c.cardBorder),
             const SizedBox(height: 10),
-            Row(children: [
-              Expanded(
-                  child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(credit ? 'رصيد دائن للعميل' : 'المديونية المتبقية',
-                      style: TextStyle(color: c.muted, fontSize: 10)),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      FinanceDisplay.amount(row.balance),
-                      style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  Text(FinanceDisplay.currencyCode(row.currency),
-                      style: TextStyle(color: c.muted, fontSize: 9)),
-                ],
-              )),
-              Expanded(
-                  child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('مبالغ عالقة',
-                      style: TextStyle(color: c.muted, fontSize: 10)),
-                  const SizedBox(height: 4),
-                  if (row.pendingOperations > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.pendingBackground,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${FinanceDisplay.amount(row.pendingAmount)} ${FinanceDisplay.currencyCode(row.currency)}',
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(
-                          color: c.pendingText,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    )
-                  else
-                    Text('—', style: TextStyle(color: c.muted, fontSize: 12)),
-                ],
-              )),
-            ]),
+            for (final amountRow in accountRows ?? [row]) ...[
+              if (amountRow != (accountRows ?? [row]).first)
+                const SizedBox(height: 8),
+              _customerCurrencyAmounts(c, amountRow),
+            ],
           ]),
         ),
       ),
     );
+  }
+
+  Widget _customerCurrencyAmounts(AppThemeColors c, CustomerCurrencyRow row) {
+    final credit = row.balance < Decimal.zero;
+    final color = row.balance > Decimal.zero ? c.danger : c.petrol;
+    return Row(
+        key: ValueKey(
+            'customer_currency_${row.customer.id}_${row.currency.name}'),
+        children: [
+          Expanded(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(credit ? 'رصيد دائن للعميل' : 'المديونية المتبقية',
+                  style: TextStyle(color: c.muted, fontSize: 10)),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  FinanceDisplay.amount(row.balance),
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              Text(FinanceDisplay.currencyCode(row.currency),
+                  style: TextStyle(color: c.muted, fontSize: 9)),
+            ],
+          )),
+          Expanded(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('مبالغ عالقة',
+                  style: TextStyle(color: c.muted, fontSize: 10)),
+              const SizedBox(height: 4),
+              if (row.pendingOperations > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.pendingBackground,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${FinanceDisplay.amount(row.pendingAmount)} ${FinanceDisplay.currencyCode(row.currency)}',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      color: c.pendingText,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                )
+              else
+                Text('—', style: TextStyle(color: c.muted, fontSize: 12)),
+            ],
+          )),
+        ]);
   }
 
   Widget _pendingRelationshipCard(

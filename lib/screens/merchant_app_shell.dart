@@ -511,6 +511,10 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
                 state: _state,
                 merchantId: widget.merchantId,
                 initialCurrency: _customerDetailCurrency,
+                claimsGateway: widget.gateway,
+                // The live feed refreshes already paginated accounts in
+                // place. A new snapshot would discard manually loaded pages.
+                onClaimSaved: _cycle == null ? _loadProjection : null,
                 onBack: () => setState(() => _selectedCustomer = null),
               ),
         MerchantSpaceTab(

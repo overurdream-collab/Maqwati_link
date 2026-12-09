@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import {chromium} from '../admin/node_modules/playwright/index.mjs';
+
+const base = process.env.FINANCIAL_UI_ORIGIN ?? 'http://127.0.0.1:8788';
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium',
+  headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'],
+});
+const issues = [];
+const name = 'عميل بانتظار الارتباط';
+const balance = s => {
+  const amount = s.currencies.find(x => x.currency === 'YER').balance;
+  return amount === '0' ? '0.0000' : amount;
+};
+async function state() {
+  const r = await fetch(base + '/qa/state');
+  assert.ok(r.ok);
+  return r.json();
+}
+async function eventually(fn, timeout = 24000) {
+  let last;
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    try { return await fn(); } catch (e) { last = e; }
+    await new Promise(r => setTimeout(r, 130));
+  }
+  throw last;
+}
+async function open(actor) {
+  const context = await browser.newContext({viewport: {width: 430, height: 1150}});
+  const page = await context.newPage();
+  page.on('pageerror', e => issues.push(e.message));
+  await page.goto(base + '/?actor=' + actor);
+  await page.getByText(actor === 'merchant' ? 'أرصدة المتجر' : /^ملخص الحسابات/).waitFor({timeout: 45000});
+  return page;
+}
+async function submit(page, type, amount, note) {
+  const payment = type === 'payment';
+  await page.getByRole('button', {name: payment ? 'تسجيل تسديد' : 'إضافة دين', exact: true}).dispatchEvent('click');
+  const dialog = page.getByRole('alertdialog');
+  for (const [label, value] of [['المبلغ', amount], ['الوصف (اختياري)', note]]) {
+    const input = dialog.getByRole('textbox', {name: label, exact: true});
+    await input.focus();
+    await eventually(async () => assert.ok(await input.evaluate(e => e.getRootNode().activeElement === e)), 5000);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await input.fill(value);
+    assert.equal(await input.inputValue(), value);
+  }
+  await dialog.getByRole('button', {name: payment ? 'حفظ كدفعة معلقة' : 'حفظ كدين معلق', exact: true}).dispatchEvent('click');
+  await dialog.waitFor({state:'hidden'});
+}
+async function approve(page, note) {
+  const item = page.getByRole('group', {name: note ? new RegExp(note) : /طلب الارتباط/}).last();
+  const action = note ? item.getByRole('button', {name:'موافقة', exact:true}) : page.getByRole('button', {name:'موافقة', exact:true}).first();
+  await action.dispatchEvent('click');
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', {name:'تأكيد', exact:true}).dispatchEvent('click');
+  await dialog.waitFor({state:'hidden'});
+}
+let merchant, client;
+try {
+  merchant = await open('merchant');
+  client = await open('pending');
+  await merchant.getByRole('button', {name:'العملاء', exact:true}).dispatchEvent('click');
+  const card = merchant.getByRole('button',{name:new RegExp(name)});
+  await card.first().waitFor();
+  assert.equal(await card.count(), 1);
+  const pendingText='الارتباط بانتظار الموافقة';
+  await eventually(async () => assert.ok((await card.ariaSnapshot()).includes(pendingText)));
+  await client.getByRole('button', {name:'الاطلاع على الكل', exact:true}).first().dispatchEvent('click');
+  await client.getByRole('heading', {name:'بحاجة لإجراء', exact:true}).waitFor();
+  await approve(client);
+  await eventually(async () => {
+    assert.equal(await card.count(), 1);
+    const a = await card.ariaSnapshot();
+    assert.ok(a.includes('مرتبط'), a);
+    assert.ok(!a.includes(pendingText), a);
+    assert.equal((await state()).snapshots.pending.contacts.items[0].relationship_status, 'approved');
+  });
+  await card.dispatchEvent('click');
+  await merchant.getByRole('button', {name:'العودة للعملاء', exact:true}).waitFor();
+  for (const [type,amount,note] of [['debt','25','ACCOUNT-DETAIL-DEBT'],['payment','7','ACCOUNT-DETAIL-PAYMENT']]) {
+    const before = await state();
+    await submit(merchant,type,amount,note);
+    await eventually(async () => {
+      const snapshot = await state();
+      const rows = snapshot.snapshots.pending.records.items.filter(x => x.description === note);
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].type, type);
+      assert.equal(rows[0].status, 'pending');
+      assert.equal(balance(snapshot.snapshots.pending), balance(before.snapshots.pending));
+      assert.equal(balance(snapshot.snapshots.merchant), balance(before.snapshots.merchant));
+    });
+    await eventually(async () => assert.ok((await merchant.locator('body').ariaSnapshot()).includes(note)));
+    await client.getByRole('group', {name:new RegExp(note)}).last().waitFor();
+    await approve(client,note);
+    const expected = type === 'debt' ? '25.0000' : '18.0000';
+    await eventually(async () => {
+      const d = await state();
+      assert.equal(balance(d.snapshots.pending), expected);
+      assert.equal(balance(d.snapshots.merchant), expected);
+      assert.equal(d.movements.filter(x => x.customer_id === d.actors.pending.id && x.type === type).length,1);
+    });
+  }
+  await eventually(async () => assert.match(await merchant.locator('body').ariaSnapshot(), /الرصيد الختامي المعتمد 18 YER/));
+  assert.deepEqual(issues,[]);
+  console.log('PASS one merchant card through live approval; debt/payment from the same details, posted once and only after customer approval');
+} catch (e) {
+  for (const [label,page] of [['merchant',merchant],['customer',client]])
+    if (page) console.error(label, (await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(0,12000));
+  throw e;
+} finally { await browser.close(); }
