@@ -250,6 +250,18 @@
         "test/screens/shell_navigation_integration_test.dart"
       ],
       "next_action": "المرجع هو الأساس السابق. تحقق من رأس CI الجديد وابنِ نسخة حديثة على عنوان خادم اختبار متوافق قبل اختبار الجوالين."
+    },
+    {
+      "id": "FC12",
+      "title": "شرائح العملات في قائمة العملاء وتفاصيل الحساب",
+      "status": "implemented_pending_live",
+      "source_commit": "b1da916fdf44cda1b17c3da7a0afa30b2e6dc996",
+      "record": "docs/handover/steps/STEP-20261209-02-merchant-currency-strips.md",
+      "evidence": [
+        "test/screens/merchant_currency_balances_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "المرجع هو الأساس السابق. تحقق من فحوص الرأس الجديد وأعد بناء APK لاختبار العرض على الجوالين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

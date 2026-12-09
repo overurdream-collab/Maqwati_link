@@ -65,6 +65,12 @@ try {
   const card = merchant.getByRole('button',{name:new RegExp(name)});
   await card.first().waitFor();
   assert.equal(await card.count(), 1);
+  const initialList = await merchant.locator('body').ariaSnapshot();
+  const header = initialList.indexOf('إجمالي الرصيد المعتمد');
+  assert.ok(header >= 0 && header < initialList.indexOf('قائمة العملاء'), initialList);
+  for (const label of ['الريال اليمني: 0','الريال السعودي: 0','الدولار الأمريكي: 0']) {
+    assert.ok(initialList.includes(label), initialList);
+  }
   const pendingText='الارتباط بانتظار الموافقة';
   await eventually(async () => assert.ok((await card.ariaSnapshot()).includes(pendingText)));
   await client.getByRole('button', {name:'الاطلاع على الكل', exact:true}).first().dispatchEvent('click');
@@ -91,7 +97,12 @@ try {
       assert.equal(balance(snapshot.snapshots.pending), balance(before.snapshots.pending));
       assert.equal(balance(snapshot.snapshots.merchant), balance(before.snapshots.merchant));
     });
-    await eventually(async () => assert.ok((await merchant.locator('body').ariaSnapshot()).includes(note)));
+    await eventually(async () => {
+      const account = await merchant.locator('body').ariaSnapshot();
+      assert.ok(account.includes(note), account);
+      const approvedBefore = type === 'debt' ? '0' : '25';
+      assert.ok(account.includes(`الريال اليمني: ${approvedBefore}`), account);
+    });
     await client.getByRole('group', {name:new RegExp(note)}).last().waitFor();
     await approve(client,note);
     const expected = type === 'debt' ? '25.0000' : '18.0000';
@@ -102,7 +113,18 @@ try {
       assert.equal(d.movements.filter(x => x.customer_id === d.actors.pending.id && x.type === type).length,1);
     });
   }
-  await eventually(async () => assert.match(await merchant.locator('body').ariaSnapshot(), /الرصيد الختامي المعتمد 18 YER/));
+  await eventually(async () => {
+    const account = await merchant.locator('body').ariaSnapshot();
+    assert.match(account, /الرصيد الختامي المعتمد 18 YER/);
+    for (const label of ['الريال اليمني: 18','الريال السعودي: 0','الدولار الأمريكي: 0']) {
+      assert.ok(account.includes(label), account);
+    }
+  });
+  await merchant.getByRole('button', {name: 'العودة للعملاء', exact: true}).dispatchEvent('click');
+  await eventually(async () => {
+    const list = await merchant.locator('body').ariaSnapshot();
+    assert.ok(list.includes('الريال اليمني: 18'), list);
+  });
   assert.deepEqual(issues,[]);
   console.log('PASS one merchant card through live approval; debt/payment from the same details, posted once and only after customer approval');
 } catch (e) {

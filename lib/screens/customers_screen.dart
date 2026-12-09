@@ -10,6 +10,7 @@ import 'merchant_pending_contact_details_screen.dart';
 import '../theme/app_colors.dart';
 import '../widgets/customers/customers_view_model.dart';
 import '../widgets/customers/merchant_debt_status_summary.dart';
+import '../widgets/customers/merchant_currency_balance_strip.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/movement/movement_view_model.dart';
 import '../widgets/customers/customer_invitation_sheet.dart';
@@ -126,16 +127,28 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
           sort: _sort,
           search: _searchController.text,
         );
-        final statusTotals = MerchantDebtStatusQuery.summarize(
-          merchantId: widget.merchantId,
-          contacts: widget.state.merchantContacts.value,
-          privateClaims: widget.state.merchantPendingDebts.value,
-          relationships: rels,
-          movements: movements,
-          verifiedCustomerMatches: widget.verifiedCustomerMatches,
-          verifiedClaimDecisions: widget.verifiedClaimDecisions,
-          verifiedTransferredClaimIds: widget.verifiedTransferredClaimIds,
-        );
+        final localTotals = serverBacked
+            ? null
+            : MerchantDebtStatusQuery.summarize(
+                merchantId: widget.merchantId,
+                contacts: widget.state.merchantContacts.value,
+                privateClaims: widget.state.merchantPendingDebts.value,
+                relationships: rels,
+                movements: movements,
+                verifiedCustomerMatches: widget.verifiedCustomerMatches,
+                verifiedClaimDecisions: widget.verifiedClaimDecisions,
+                verifiedTransferredClaimIds: widget.verifiedTransferredClaimIds,
+              );
+        final Map<CurrencyCode, Decimal> storeBalances = serverBacked
+            ? {
+                for (final total
+                    in widget.state.financialTotals.value['*'] ?? const [])
+                  total.currency: total.balance,
+              }
+            : {
+                for (final currency in CurrencyCode.values)
+                  currency: localTotals?[currency]?.approvedNet ?? Decimal.zero,
+              };
         final pending = CustomersViewModel.pendingRelationships(
           rels,
           merchantId: widget.merchantId,
@@ -206,7 +219,22 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                 )),
               ],
             ),
-            const SizedBox(height: 15),
+            const SizedBox(height: 12),
+            Text(
+              'إجمالي الرصيد المعتمد',
+              style: TextStyle(
+                color: c.text,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            MerchantCurrencyBalanceStrip(
+              key: const Key('customers_balance_header'),
+              balances: storeBalances,
+              keyPrefix: 'customers_total',
+            ),
+            const SizedBox(height: 13),
             SizedBox(
               height: 47,
               child: FilledButton.icon(
@@ -386,113 +414,16 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                   const SizedBox(height: 10),
                 ],
               ],
-            const SizedBox(height: 14),
-            _threeDebtStages(c, statusTotals),
           ],
         );
       },
     );
   }
 
-  Widget _threeDebtStages(
-      AppThemeColors c, Map<CurrencyCode, MerchantDebtStatusTotals> totals) {
-    final currencies = _currency == null ? CurrencyCode.values : [_currency!];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('الأرصدة حسب حالة العميل',
-            style: TextStyle(
-                color: c.petrol, fontSize: 13, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 5),
-        Text(
-            'لا يُجمع رصيد خارج التطبيق أو طلب موافقة مع الرصيد المعتمد. '
-            'تُعرض العملات منفصلة.',
-            style: TextStyle(color: c.muted, fontSize: 10)),
-        const SizedBox(height: 8),
-        for (final currency in currencies) ...[
-          if (_currency == null)
-            Padding(
-                padding: const EdgeInsets.only(top: 7, bottom: 5),
-                child: Text(FinanceDisplay.currencyCode(currency),
-                    style: TextStyle(
-                        color: c.petrol,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12))),
-          _stageBalanceRow(c, currency, totals[currency]),
-        ],
-      ],
-    );
-  }
-
-  Widget _stageBalanceRow(AppThemeColors c, CurrencyCode currency,
-      MerchantDebtStatusTotals? totals) {
-    final outside = totals?.outsideApp ?? Decimal.zero;
-    final awaiting = totals?.awaitingCustomerApproval ?? Decimal.zero;
-    final approved = totals?.approvedNet ?? Decimal.zero;
-    return Column(children: [
-      _stageLine(c,
-          key: Key('balance_outside_app_${currency.name}'),
-          title: 'ديون مسجلة — بانتظار انضمام العميل',
-          hint: 'عملاء خارج التطبيق؛ راجع صافيهم في ملف العميل',
-          amount: outside,
-          currency: currency,
-          color: c.pendingText),
-      const SizedBox(height: 5),
-      _stageLine(c,
-          key: Key('balance_awaiting_approval_${currency.name}'),
-          title: 'ديون مسجلة — بانتظار موافقة العميل',
-          hint: 'الديون المعلقة بعد الارتباط',
-          amount: awaiting,
-          currency: currency,
-          color: c.pendingText),
-      const SizedBox(height: 5),
-      _stageLine(c,
-          key: Key('balance_approved_${currency.name}'),
-          title: 'الرصيد المعتمد',
-          hint: 'صافي الديون ناقص التسديدات المعتمدة',
-          amount: approved,
-          currency: currency,
-          color: c.petrol),
-    ]);
-  }
-
-  Widget _stageLine(
-    AppThemeColors c, {
-    required Key key,
-    required String title,
-    required String hint,
-    required Decimal amount,
-    required CurrencyCode currency,
-    required Color color,
-  }) =>
-      Container(
-        key: key,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-        decoration: BoxDecoration(
-            color: c.card,
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: c.cardBorder)),
-        child: Row(children: [
-          Expanded(
-              child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: TextStyle(
-                      color: color, fontSize: 12, fontWeight: FontWeight.w900)),
-              Text(hint, style: TextStyle(color: c.muted, fontSize: 9)),
-            ],
-          )),
-          Text(
-              '${FinanceDisplay.amount(amount)} '
-              '${FinanceDisplay.currencyCode(currency)}',
-              style: TextStyle(
-                  color: color, fontSize: 13, fontWeight: FontWeight.w900)),
-        ]),
-      );
-
   Widget _merchantPendingCard(
-      AppThemeColors c, MerchantPendingContact contact) {
+    AppThemeColors c,
+    MerchantPendingContact contact,
+  ) {
     final debtSums = <CurrencyCode, Decimal>{};
     final paymentSums = <CurrencyCode, Decimal>{};
     var debtCount = 0;
@@ -501,15 +432,21 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
       if (claim.contactId != contact.id ||
           claim.merchantId != widget.merchantId) continue;
       debtCount++;
-      debtSums.update(claim.currency, (old) => old + claim.amount,
-          ifAbsent: () => claim.amount);
+      debtSums.update(
+        claim.currency,
+        (old) => old + claim.amount,
+        ifAbsent: () => claim.amount,
+      );
     }
     for (final payment in widget.state.merchantPendingPayments.value) {
       if (payment.contactId != contact.id ||
           payment.merchantId != widget.merchantId) continue;
       paymentCount++;
-      paymentSums.update(payment.currency, (old) => old + payment.amount,
-          ifAbsent: () => payment.amount);
+      paymentSums.update(
+        payment.currency,
+        (old) => old + payment.amount,
+        ifAbsent: () => payment.amount,
+      );
     }
     return Container(
       key: Key('merchant_pending_contact_${contact.id}'),
@@ -519,61 +456,85 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
         border: Border.all(color: c.cardBorder),
       ),
       padding: const EdgeInsets.all(13),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.hourglass_empty_rounded, color: c.pendingText, size: 22),
-          const SizedBox(width: 8),
-          Expanded(
-              child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(contact.name,
-                  style: TextStyle(color: c.text, fontWeight: FontWeight.w900)),
-              Text(contact.phone,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(color: c.muted, fontSize: 11)),
-            ],
-          )),
-          Text('بانتظار الانضمام',
-              style: TextStyle(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            key: Key('pending_open_profile_${contact.id}'),
+            onTap: () => _openPendingContactDetails(contact),
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.hourglass_empty_rounded,
                   color: c.pendingText,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800)),
-        ]),
-        const SizedBox(height: 9),
-        Text('ديون مسجلة: $debtCount • دفعات مسجلة: $paymentCount',
+                  size: 22,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        contact.name,
+                        style: TextStyle(
+                          color: c.text,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        contact.phone,
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(color: c.muted, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  'بانتظار الانضمام',
+                  style: TextStyle(
+                    color: c.pendingText,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          Text(
+            'ديون مسجلة: $debtCount • دفعات مسجلة: $paymentCount',
             style: TextStyle(
-                color: c.pendingText,
-                fontWeight: FontWeight.w800,
-                fontSize: 12)),
-        for (final currency in CurrencyCode.values)
-          if (debtSums[currency] != null || paymentSums[currency] != null)
-            Text(
+              color: c.pendingText,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
+          ),
+          for (final currency in CurrencyCode.values)
+            if (debtSums[currency] != null || paymentSums[currency] != null)
+              Text(
                 'ديون ${FinanceDisplay.amount(debtSums[currency] ?? Decimal.zero)} '
                 '− دفعات ${FinanceDisplay.amount(paymentSums[currency] ?? Decimal.zero)} '
                 '= صافي ${FinanceDisplay.amount((debtSums[currency] ?? Decimal.zero) - (paymentSums[currency] ?? Decimal.zero))} '
                 '${FinanceDisplay.currencyCode(currency)}',
-                style: TextStyle(color: c.text, fontSize: 12)),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          key: Key('pending_open_profile_${contact.id}'),
-          onPressed: () => _openPendingContactDetails(contact),
-          icon: const Icon(Icons.account_circle_outlined, size: 17),
-          label: const Text('ملف العميل والحركة'),
-        ),
-        OutlinedButton.icon(
-          key: Key('pending_copy_statement_${contact.id}'),
-          onPressed: debtCount + paymentCount == 0
-              ? null
-              : () => _copyPendingStatement(contact),
-          icon: const Icon(Icons.copy_rounded, size: 17),
-          label: const Text('نسخ كشف المبالغ لإرساله'),
-        ),
-        Text(
+                style: TextStyle(color: c.text, fontSize: 12),
+              ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: Key('pending_copy_statement_${contact.id}'),
+            onPressed: debtCount + paymentCount == 0
+                ? null
+                : () => _copyPendingStatement(contact),
+            icon: const Icon(Icons.copy_rounded, size: 17),
+            label: const Text('نسخ كشف المبالغ لإرساله'),
+          ),
+          Text(
             'يُنسخ بيان غير معتمد؛ اختر مستلمه بنفسك '
             'عند إرساله عبر واتساب أو أي وسيلة.',
-            style: TextStyle(color: c.muted, fontSize: 10)),
-      ]),
+            style: TextStyle(color: c.muted, fontSize: 10),
+          ),
+        ],
+      ),
     );
   }
 
@@ -941,7 +902,6 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                             fontSize: 11)),
                 ],
               )),
-              Icon(Icons.chevron_left_rounded, color: c.muted, size: 20),
             ]),
             const SizedBox(height: 12),
             Divider(height: 1, color: c.cardBorder),

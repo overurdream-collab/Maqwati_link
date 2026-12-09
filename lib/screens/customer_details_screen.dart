@@ -15,7 +15,9 @@ import '../widgets/customers/customer_statement_calculator.dart';
 import '../widgets/customers/customer_statement_pdf.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/customers/merchant_claim_dialog.dart';
+import '../widgets/customers/merchant_currency_balance_strip.dart';
 import '../services/fin08_api_client.dart';
+import '../services/movement_calculator.dart';
 
 /// Customer details body. Lives inside MerchantAppShell so the previously
 /// approved top toolbar, night theme, and five-item bottom bar stay visible.
@@ -71,20 +73,27 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     try {
       final reader = more
           ? _reader!
-          : FinancialStatementReader(gateway,
+          : FinancialStatementReader(
+              gateway,
               contactId: widget.customer.id,
               subject: widget.state.financialSubject!,
               merchant: true,
               currency: _currency,
               from: _date(_from),
               to: _date(_to),
-              filter: _status);
+              filter: _status,
+            );
       await reader.load(more: more);
-      if (mounted)
+      if (mounted &&
+          reader.currency == _currency &&
+          reader.from == _date(_from) &&
+          reader.to == _date(_to) &&
+          reader.filter == _status) {
         setState(() {
           _reader = reader;
           _serverError = null;
         });
+      }
     } catch (e) {
       if (mounted) setState(() => _serverError = e.toString());
     } finally {
@@ -158,6 +167,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     );
     if (!mounted || selected == null) return;
     setState(() {
+      _reader = null;
+      _serverError = null;
       if (start) {
         _from = selected;
         if (_to.isBefore(_from)) _to = _from;
@@ -260,6 +271,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         widget.state.customers,
         widget.state.relationships,
         widget.state.movements,
+        widget.state.financialTotals,
       ]),
       builder: (context, _) {
         final customers = widget.state.customers.value;
@@ -303,6 +315,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                   )),
             ] else ...[
               _profile(c, customer),
+              const SizedBox(height: 12),
+              _currencySection(c),
               if (widget.claimsGateway != null) ...[
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -338,8 +352,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               ],
               const SizedBox(height: 12),
               _period(c),
-              const SizedBox(height: 12),
-              _currencySection(c),
               const SizedBox(height: 12),
               _statusSection(c),
               const SizedBox(height: 12),
@@ -594,95 +606,62 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         ),
       );
 
+  Map<CurrencyCode, Decimal> _approvedBalances() {
+    final id = widget.customer.id;
+    if (widget.state.financialGateway != null) {
+      return {
+        for (final total in widget.state.financialTotals.value[id] ?? const [])
+          total.currency: total.balance,
+      };
+    }
+    final merchant = widget.merchantId;
+    final approvedRelations = widget.state.relationships.value
+        .where(
+          (r) =>
+              r.customerId == id &&
+              r.merchantId == merchant &&
+              r.status == RelationshipStatus.approved,
+        )
+        .map((r) => r.id)
+        .toSet();
+    return MovementCalculator.balancesByCurrency(
+      widget.state.movements.value.where(
+        (m) =>
+            m.merchantId == merchant &&
+            approvedRelations.contains(m.relationshipId),
+      ),
+      customerId: id,
+    );
+  }
+
   Widget _currencySection(AppThemeColors c) => _surface(
-      c,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeader(c, Icons.currency_exchange_rounded, 'العملة'),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 96 * MediaQuery.textScalerOf(context).scale(1),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: CurrencyCode.values.length,
-              separatorBuilder: (context, index) => const SizedBox(width: 9),
-              itemBuilder: (context, i) {
-                final currency = CurrencyCode.values[i];
-                final selected = _currency == currency;
-                return InkWell(
-                  key: Key('statement_currency_${currency.name}'),
-                  onTap: () {
-                    setState(() {
-                      _currency = currency;
-                      _reader = null;
-                    });
-                    unawaited(_loadServer());
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 139 * MediaQuery.textScalerOf(context).scale(1),
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: selected ? c.pale : c.card,
-                      border: Border.all(
-                        color: selected ? c.petrol : c.cardBorder,
-                        width: selected ? 2 : 1,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                            currency == CurrencyCode.yer
-                                ? 'العملة الافتراضية'
-                                : currency == CurrencyCode.sar
-                                    ? 'عملة خليجية'
-                                    : 'عملة دولية',
-                            style: TextStyle(color: c.muted, fontSize: 9)),
-                        const SizedBox(height: 5),
-                        Text(FinanceDisplay.currencyName(currency),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.text,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12,
-                            )),
-                        const Spacer(),
-                        Text(FinanceDisplay.currencyCode(currency),
-                            style: TextStyle(
-                              color: c.petrol,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 12,
-                            )),
-                      ],
-                    ),
-                  ),
-                );
+        c,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionHeader(
+              c,
+              Icons.currency_exchange_rounded,
+              'رصيد العميل المعتمد',
+            ),
+            const SizedBox(height: 8),
+            MerchantCurrencyBalanceStrip(
+              key: const Key('customer_balance_header'),
+              balances: _approvedBalances(),
+              keyPrefix: 'statement_currency',
+              selected: _currency,
+              onSelect: (currency) {
+                if (_currency == currency) return;
+                setState(() {
+                  _currency = currency;
+                  _reader = null;
+                });
+                unawaited(_loadServer());
               },
             ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final currency in CurrencyCode.values) ...[
-                Container(
-                  height: 7,
-                  width: currency == _currency ? 16 : 7,
-                  decoration: BoxDecoration(
-                    color: currency == _currency ? c.petrol : c.cardBorder,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
-            ],
-          ),
-        ],
-      ));
+          ],
+        ),
+      );
 
   Widget _statusSection(AppThemeColors c) {
     const filters = <(MovementStatus?, String)>[

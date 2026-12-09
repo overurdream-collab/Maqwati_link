@@ -238,8 +238,10 @@ void main() {
     expect(find.text('عملاء بمديونية'), findsOneWidget);
     expect(find.byKey(const Key('customer_p1_yer')), findsNothing);
 
-    await tester.ensureVisible(find.byKey(const Key('pending_open_profile_p1')));
-    await tester.tap(find.byKey(const Key('pending_open_profile_p1')));
+    expect(find.text('ملف العميل والحركة'), findsNothing);
+    final name = find.text('عميل لا يستخدم التطبيق');
+    await tester.ensureVisible(name);
+    await tester.tap(name);
     await tester.pumpAndSettle();
     expect(find.text('ملف عميل خارج التطبيق'), findsOneWidget);
     expect(find.textContaining('لا تدخل الرصيد المشترك المعتمد'), findsOneWidget);
