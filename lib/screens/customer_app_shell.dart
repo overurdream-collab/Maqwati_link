@@ -2,6 +2,7 @@ import '../widgets/home/home_currency_summary.dart';
 import '../widgets/workspace_scaffold.dart';
 import '../services/financial_records_pager.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
+import '../widgets/notifications/maqwati_incoming_notification_host.dart';
 import '../widgets/financial_offline_banner.dart';
 import '../widgets/financial_queue_preview.dart';
 import '../services/financial_sync.dart';
@@ -302,7 +303,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
         builder: (_) => ValueListenableBuilder<Map<String, dynamic>>(
             valueListenable: _state.financialPreview,
             builder: (context, data, _) => MaqwatiNotificationsSheet(
-                events: financialNotificationEvents(data))));
+                events: _canViewPrivateData ? financialNotificationEvents(data) : const [])));
   }
 
   void _settings() {
@@ -382,7 +383,13 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
       gateway: widget.claimsGateway is Fin08HttpClaimsGateway
           ? widget.claimsGateway as Fin08HttpClaimsGateway
           : null,
-      child: _buildWorkspace(context));
+      child: MaqwatiIncomingNotificationHost(
+        event: _canViewPrivateData
+            ? financialNotificationEvent(_cycle?.latestLiveNotification)
+            : null,
+        onOpen: (_) => _notifications(),
+        child: _buildWorkspace(context),
+      ));
 
   Widget _buildWorkspace(BuildContext context) {
     return WorkspaceScaffold(

@@ -21,16 +21,34 @@ class MaqwatiNotificationEvent {
   final DateTime receivedAt;
 }
 
+MaqwatiNotificationEvent? financialNotificationEvent(Object? value) {
+  if (value is! Map) return null;
+  final id = value['id'];
+  final title = value['title'];
+  final message = value['message'];
+  final received = value['received_at'];
+  if (id is! String || title is! String || message is! String ||
+      received is! String) {
+    return null;
+  }
+  final receivedAt = DateTime.tryParse(received);
+  if (receivedAt == null) return null;
+  return MaqwatiNotificationEvent(
+    id: id,
+    title: title,
+    message: message,
+    category: 'financial',
+    receivedAt: receivedAt,
+  );
+}
+
 List<MaqwatiNotificationEvent> financialNotificationEvents(
-        Map<String, dynamic> preview) =>
-    (preview['notifications'] as List? ?? [])
-        .map((n) => MaqwatiNotificationEvent(
-            id: n['id'] as String,
-            title: n['title'] as String,
-            message: n['message'] as String,
-            category: 'financial',
-            receivedAt: DateTime.parse(n['received_at'] as String)))
-        .toList();
+    Map<String, dynamic> preview) {
+  final notices = preview['notifications'];
+  if (notices is! List) return const [];
+  return notices.map(financialNotificationEvent)
+      .whereType<MaqwatiNotificationEvent>().toList();
+}
 
 class MaqwatiNotificationsSheet extends StatefulWidget {
   const MaqwatiNotificationsSheet({

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {chromium} from '../admin/node_modules/playwright/index.mjs';
 
 const base = process.env.FINANCIAL_UI_ORIGIN ?? 'http://127.0.0.1:8788';
@@ -57,6 +58,22 @@ async function approve(page, note) {
   await dialog.getByRole('button', {name:'تأكيد', exact:true}).dispatchEvent('click');
   await dialog.waitFor({state:'hidden'});
 }
+async function downloadPdf(page, locator, filename) {
+  for (let scroll = 0; scroll < 24 && !(await locator.count()); scroll++) {
+    await page.mouse.move(205, 800);
+    await page.mouse.wheel(0, 490);
+    await page.waitForTimeout(160);
+  }
+  await locator.waitFor();
+  const pending = page.waitForEvent('download', {timeout: 35000});
+  await locator.dispatchEvent('click');
+  const download = await pending;
+  assert.match(download.suggestedFilename(), filename);
+  assert.equal(await download.failure(), null);
+  const bytes = await readFile(await download.path());
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(bytes.length > 1000);
+}
 let merchant, client;
 try {
   merchant = await open('merchant');
@@ -103,6 +120,15 @@ try {
       const approvedBefore = type === 'debt' ? '0' : '25';
       assert.ok(account.includes(`الريال اليمني: ${approvedBefore}`), account);
     });
+    if (type === 'debt') {
+      for (const page of [client, merchant]) {
+        await eventually(async () => {
+          const a = await page.locator('body').ariaSnapshot();
+          assert.match(a, /دين — بانتظار الموافقة 25\.0000 YER/);
+        }, 8000);
+      }
+      console.log('PASS live financial arrival shown in both authenticated sessions');
+    }
     await client.getByRole('group', {name:new RegExp(note)}).last().waitFor();
     await approve(client,note);
     const expected = type === 'debt' ? '25.0000' : '18.0000';
@@ -120,11 +146,18 @@ try {
       assert.ok(account.includes(label), account);
     }
   });
+  await downloadPdf(merchant, merchant.getByRole('button', {name:'تصدير PDF', exact:true}),
+    /^maqwati_statement_.*\.pdf$/);
+  console.log('PASS approved financial data exported as a PDF from the merchant account');
   await merchant.getByRole('button', {name: 'العودة للعملاء', exact: true}).dispatchEvent('click');
   await eventually(async () => {
     const list = await merchant.locator('body').ariaSnapshot();
     assert.ok(list.includes('الريال اليمني: 18'), list);
   });
+  await merchant.getByRole('button', {name:'مساحتي', exact:true}).dispatchEvent('click');
+  await downloadPdf(merchant, merchant.getByRole('button', {name:/استخراج كشف التجهيز اليومي PDF/}),
+    /^maqwati_preparation_.*\.pdf$/);
+  console.log('PASS verified daily bookings screen downloaded a PDF');
   assert.deepEqual(issues,[]);
   console.log('PASS one merchant card through live approval; debt/payment from the same details, posted once and only after customer approval');
 } catch (e) {

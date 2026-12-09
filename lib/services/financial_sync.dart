@@ -143,6 +143,8 @@ class FinancialSyncController extends ChangeNotifier {
 
   bool _disposed = false, _running = false, connected = false;
   Object? error;
+  // Session-only. Cached history and initial snapshots never trigger a banner.
+  Map<String, dynamic>? latestLiveNotification;
   DateTime? loadedAt;
   int _generation = 0;
   String _rowKey(Map<String, dynamic> row) => '${row['source']}:${row['id']}';
@@ -283,9 +285,15 @@ class FinancialSyncController extends ChangeNotifier {
                 in financialRows(state.financialPreview.value['notifications']))
               n['id'] as String: n
           };
+          Map<String, dynamic>? newest;
+          final changedContacts = {
+            for (final event in financialRows(data['events']))
+              if (event['source'] == 'contact') event['contact_id'],
+          };
           for (final row in financialRows(data['items'])) {
             final id = '${row['source']}:${row['id']}:${row['status']}';
-            notices[id] = {
+            if (notices.containsKey(id)) continue;
+            newest = notices[id] = {
               'id': id,
               'title':
                   '${row['type'] == 'debt' ? 'دين' : 'تسديد'} — ${row['status'] == 'approved' ? 'معتمد' : row['status'] == 'rejected' ? 'مرفوض' : 'بانتظار الموافقة'}',
@@ -295,19 +303,21 @@ class FinancialSyncController extends ChangeNotifier {
             };
           }
           for (final row in financialRows(data['contacts'])) {
-            if (row['relationship_id'] == null) continue;
+            if (row['relationship_id'] == null ||
+                !changedContacts.contains(row['contact_id'])) continue;
             final id =
                 'relationship:${row['relationship_id']}:${row['relationship_status']}';
-            notices.putIfAbsent(
-                id,
-                () => {
-                      'id': id,
-                      'title': 'تحديث الارتباط المالي',
-                      'message':
-                          '${merchant ? row['name'] : row['merchant_name']} • ${row['relationship_status']}',
-                      'received_at': DateTime.now().toUtc().toIso8601String()
-                    });
+            if (notices.containsKey(id)) continue;
+            notices[id] = {
+              'id': id,
+              'title': 'تحديث الارتباط المالي',
+              'message':
+                  '${merchant ? row['name'] : row['merchant_name']} • ${row['relationship_status']}',
+              'received_at': DateTime.now().toUtc().toIso8601String()
+            };
+            newest ??= notices[id];
           }
+          if (newest != null) latestLiveNotification = Map.unmodifiable(newest);
           final sortedNotices = notices.values.toList()
             ..sort((a, b) => (b['received_at'] as String)
                 .compareTo(a['received_at'] as String));

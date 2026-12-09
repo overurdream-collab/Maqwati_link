@@ -7,6 +7,9 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
 import '../models/app_models.dart';
+import '../services/report_pdf_output.dart';
+import '../widgets/customers/customer_statement_pdf.dart';
+import '../theme/premium_tokens.dart';
 import '../services/fin08_api_client.dart';
 import '../services/fin13_ledger_gateway.dart';
 import '../services/fin14_batch_gateway.dart';
@@ -555,11 +558,15 @@ class _Fin13RelationshipLedgerScreenState
     if (range == null || !mounted) return;
     setState(() => _acting = true);
     try {
+      final currency = _currency;
+      final from = _day(range.start);
+      final to = _day(range.end);
       var result = await widget.gateway.statement(
-          widget.relationshipId, _currency, _day(range.start), _day(range.end));
+          widget.relationshipId, currency, from, to);
       if (!mounted) return;
       final entries = [...result.entries];
       var loadingMore = false;
+      var exporting = false;
       String? pageError;
       await showDialog<void>(
           context: context,
@@ -637,6 +644,38 @@ class _Fin13RelationshipLedgerScreenState
                                         'تحميل المزيد من قيود الكشف')),
                             ]))),
                     actions: [
+                      if (widget.gateway is Fin13HttpLedgerGateway)
+                        FilledButton.icon(
+                          key: const Key('fin13_save_statement_pdf'),
+                          onPressed: exporting || loadingMore ? null : () async {
+                            update(() { exporting = true; pageError = null; });
+                            try {
+                              final feminine = ctx.premium.feminineIdentity;
+                              final (source, all) = await
+                                  (widget.gateway as Fin13HttpLedgerGateway)
+                                      .completeStatement(widget.relationshipId,
+                                          currency, from, to);
+                              if (!ctx.mounted) return;
+                              final bytes = await CustomerStatementPdf.createApprovedLedger(
+                                relationshipId: widget.relationshipId,
+                                source: source, entries: all, feminine: feminine,
+                              );
+                              if (!ctx.mounted) return;
+                              final saved = await ReportPdfOutput.save(bytes,
+                                  'maqwati_ledger_${currency.name}_${from}_$to.pdf');
+                              if (ctx.mounted && !saved) {
+                                update(() => pageError = 'لم يُحفظ الكشف.');
+                              }
+                            } on Object {
+                              if (ctx.mounted) update(() => pageError =
+                                  'تعذر حفظ كشف كامل. تحقق من الاتصال وأعد المحاولة.');
+                            } finally {
+                              if (ctx.mounted) update(() => exporting = false);
+                            }
+                          },
+                          icon: const Icon(Icons.download_outlined),
+                          label: Text(exporting ? 'جارٍ تجهيز الكشف' : 'حفظ PDF'),
+                        ),
                       TextButton(
                           onPressed: () => Navigator.pop(ctx),
                           child: const Text('إغلاق'))

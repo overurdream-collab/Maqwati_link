@@ -231,22 +231,21 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         statement = reader.statement;
       }
       if (!mounted) return;
-      if (share) {
-        await CustomerStatementPdf.share(
-            customer: customer,
-            statement: statement,
-            feminine: context.premium.feminineIdentity);
-      } else {
-        await CustomerStatementPdf.export(
-            customer: customer,
-            statement: statement,
-            feminine: context.premium.feminineIdentity);
+      final feminine = context.premium.feminineIdentity;
+      final completed = share
+          ? await CustomerStatementPdf.share(
+              customer: customer, statement: statement, feminine: feminine)
+          : await CustomerStatementPdf.export(
+              customer: customer, statement: statement, feminine: feminine);
+      if (!completed && mounted && !share) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('لم يُحفظ ملف PDF.')));
       }
-    } catch (error) {
+    } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر إعداد ملف PDF. $error')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('تعذر إصدار كشف PDF. تأكد من الاتصال لاستخراج كشف الخادم، أو جرّب الحفظ بدلاً من المشاركة.'),
+      ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

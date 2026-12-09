@@ -275,6 +275,19 @@
         "qa/ui/home-currencies.mjs"
       ],
       "next_action": "المرجع هو الأساس السابق؛ راجع CI على الرأس الجديد واختبر APK مطابقًا على الهاتفين قبل النشر."
+    },
+    {
+      "id": "FC14",
+      "title": "التنبيه المالي أثناء فتح التطبيق وحفظ كشوف PDF",
+      "status": "implemented_pending_live",
+      "source_commit": "e4d3169f76bb1451895900d1534fd84e175f6b67",
+      "record": "docs/handover/steps/STEP-20261209-04-live-notifications-pdf.md",
+      "evidence": [
+        "test/services/report_pdf_output_test.dart",
+        "test/services/complete_ledger_statement_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "اختبار هاتفين: وصول التنبيهات داخل التطبيق من حساب مقابل وحفظ ملفات الحساب والحجز إلى مجلد يختاره المستخدم؛ إشعارات النظام خارج التطبيق والحملات ليست ضمن الإصلاح."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

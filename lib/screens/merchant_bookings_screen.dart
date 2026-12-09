@@ -27,6 +27,7 @@ class MerchantBookingsScreen extends StatefulWidget {
     required this.state,
     required this.storeName,
     this.merchantId,
+    this.reportsAvailable = true,
     this.intakeSettings = const BookingIntakeSettings(),
     this.onIntakeSettingsChanged,
     this.reminderSettings = const BookingNightReminderSettings(),
@@ -47,6 +48,7 @@ class MerchantBookingsScreen extends StatefulWidget {
   final AppState state;
   final String storeName;
   final String? merchantId;
+  final bool reportsAvailable;
   final BookingIntakeSettings intakeSettings;
   final ValueChanged<BookingIntakeSettings>? onIntakeSettingsChanged;
   final BookingNightReminderSettings reminderSettings;
@@ -491,17 +493,26 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
     }
   }
 
-  Future<void> _workersReport({required bool share}) async {
-    if (_exporting) return;
+  Future<void> _workersReport({required bool share, bool print = false}) async {
+    if (_exporting || !widget.reportsAvailable) return;
     setState(() => _exporting = true);
     try {
-      final summary = ReservationsQuery.forDay(widget.bookings, widget.day);
+      final day = widget.day;
+      final summary = ReservationsQuery.forDay(widget.bookings, day);
       final bytes = await WorkerPreparationPdf.generate(
-          day: widget.day, storeName: widget.storeName, summary: summary);
+          day: day, storeName: widget.storeName, summary: summary);
+      if (!mounted) return;
       if (share) {
-        await WorkerPreparationPdf.share(bytes, widget.day);
+        await WorkerPreparationPdf.share(bytes, day);
+      } else if (print) {
+        await WorkerPreparationPdf.print(bytes, day);
       } else {
-        await WorkerPreparationPdf.print(bytes, widget.day);
+        final saved = await WorkerPreparationPdf.save(bytes, day);
+        if (!saved && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('لم يُحفظ كشف العمال.')),
+          );
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -829,20 +840,31 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
                   child: FilledButton.icon(
                 key: const Key('workers_share_pdf'),
                 onPressed:
-                    _exporting ? null : () => _workersReport(share: true),
+                    _exporting || !widget.reportsAvailable
+                        ? null : () => _workersReport(share: true),
                 icon: const Icon(Icons.share_outlined),
                 label: const Text('مشاركة مع العمال'),
               )),
               const SizedBox(width: 8),
               Expanded(
                   child: OutlinedButton.icon(
-                key: const Key('workers_print_pdf'),
+                key: const Key('workers_save_pdf'),
                 onPressed:
-                    _exporting ? null : () => _workersReport(share: false),
-                icon: const Icon(Icons.print_outlined),
-                label: const Text('طباعة الكشف'),
+                    _exporting || !widget.reportsAvailable
+                        ? null : () => _workersReport(share: false),
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('حفظ الكشف PDF'),
               )),
             ]),
+            if (widget.reportsAvailable)
+              TextButton.icon(
+                key: const Key('workers_print_pdf'),
+                onPressed: _exporting ? null : () => _workersReport(share: false, print: true),
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('طباعة الكشف'),
+              )
+            else
+              const Text('يلزم تحميل حجوزات اليوم قبل حفظ الكشف.'),
           ],
         )),
         const SizedBox(height: 12),

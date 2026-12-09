@@ -1,7 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:printing/printing.dart';
+import '../services/report_pdf_output.dart';
 
 import '../models/app_models.dart';
 import '../models/merchant_pending_models.dart';
@@ -241,11 +241,8 @@ class _MerchantPendingContactDetailsScreenState
           widget.contact.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
       final filename = 'maqwati_unverified_statement_$safeId.pdf';
       final completed = share
-          ? await Printing.sharePdf(bytes: bytes, filename: filename)
-          : await Printing.layoutPdf(
-              name: filename,
-              onLayout: (_) async => bytes,
-            );
+          ? await ReportPdfOutput.share(bytes, filename)
+          : await ReportPdfOutput.save(bytes, filename);
       if (mounted && !share && !completed) {
         _message('لم يكتمل تصدير الكشف.');
       }

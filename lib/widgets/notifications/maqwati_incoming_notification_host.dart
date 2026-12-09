@@ -27,18 +27,23 @@ class _MaqwatiIncomingNotificationHostState
   MaqwatiNotificationEvent? _displayed;
   Timer? _hideTimer;
   bool _visible = false;
+  final _seen = <String>{};
 
   @override
   void initState() {
     super.initState();
-    // A preloaded list of old notifications must not trigger an arrival pop.
+    // A preloaded event must not trigger an arrival pop.
+    if (widget.event != null) _seen.add(widget.event!.id);
   }
 
   @override
   void didUpdateWidget(covariant MaqwatiIncomingNotificationHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     final incoming = widget.event;
-    if (incoming != null && incoming.id != oldWidget.event?.id) {
+    if (incoming != null &&
+        incoming.id != oldWidget.event?.id &&
+        _seen.add(incoming.id)) {
+      if (_seen.length > 100) _seen.remove(_seen.first);
       _hideTimer?.cancel();
       _displayed = incoming;
       _visible = true;
@@ -70,24 +75,31 @@ class _MaqwatiIncomingNotificationHostState
               child: AnimatedSlide(
                 key: const Key('maqwati_heads_up'),
                 offset: _visible ? Offset.zero : const Offset(0, -1.8),
-                duration: reduceMotion ? Duration.zero
+                duration: reduceMotion
+                    ? Duration.zero
                     : const Duration(milliseconds: 540),
                 curve: Curves.easeOutBack,
-                child: Semantics(
-                  liveRegion: true,
-                  child: Material(
-                    elevation: 10,
-                    borderRadius: BorderRadius.circular(22),
-                    child: MaqwatiArrivalCard(
-                      key: ValueKey(_displayed!.id),
-                      title: _displayed!.title,
-                      message: _displayed!.message,
-                      category: _displayed!.category,
-                      isNew: !reduceMotion,
-                      onTap: widget.onOpen == null ? null : () {
-                        widget.onOpen!(_displayed!);
-                        setState(() => _visible = false);
-                      },
+                child: IgnorePointer(
+                  ignoring: !_visible,
+                  child: Semantics(
+                    hidden: !_visible,
+                    liveRegion: _visible,
+                    child: Material(
+                      elevation: 10,
+                      borderRadius: BorderRadius.circular(22),
+                      child: MaqwatiArrivalCard(
+                        key: ValueKey(_displayed!.id),
+                        title: _displayed!.title,
+                        message: _displayed!.message,
+                        category: _displayed!.category,
+                        isNew: !reduceMotion,
+                        onTap: widget.onOpen == null
+                            ? null
+                            : () {
+                                widget.onOpen!(_displayed!);
+                                setState(() => _visible = false);
+                              },
+                      ),
                     ),
                   ),
                 ),

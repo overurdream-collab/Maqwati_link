@@ -400,7 +400,9 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
         projection?.verifiedTransferredClaimIds ??
             widget.verifiedTransferredClaimIds;
     return MaqwatiIncomingNotificationHost(
-      event: widget.incomingNotification,
+      event: widget.incomingNotification ??
+          financialNotificationEvent(_cycle?.latestLiveNotification),
+      onOpen: (_) => _showNotifications(),
       child: WorkspaceScaffold(
         navigatorKey: _navigator,
         navigationToken: (_selectedIndex, _selectedCustomer?.id),

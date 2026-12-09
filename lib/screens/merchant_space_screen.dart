@@ -75,6 +75,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   final _studioDrafts = <_StudioDraft>[];
   bool _bookingsLoading = false;
   String? _bookingsError;
+  String? _verifiedBookingsDay;
   bool _settingsLoaded = false;
   DateTime _day = clock.now();
   bool _isOpen = false;
@@ -357,6 +358,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   Future<void> _loadServerBookings({bool includeSettings = false}) async {
     final gateway = widget.bookingGateway;
     if (gateway == null || !_serverBookingsEnabled || _bookingsLoading) return;
+    final requestedDay = _apiDay(_day);
     setState(() {
       _bookingsLoading = true;
       _bookingsError = null;
@@ -371,7 +373,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
       var pages = 0;
       do {
         final page = await gateway.merchantBookings(
-          day: _apiDay(_day),
+          day: requestedDay,
           cursor: cursor,
           limit: 100,
         );
@@ -379,8 +381,10 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         cursor = page.nextCursor;
         pages++;
       } while (cursor != null && pages < 10);
-      if (!mounted) return;
+      if (!mounted || requestedDay != _apiDay(_day)) return;
+      if (cursor != null) throw StateError('Incomplete booking list');
       setState(() {
+        _verifiedBookingsDay = requestedDay;
         _remoteBookings
           ..clear()
           ..addAll(loaded.map(_draftFromServer));
@@ -395,9 +399,16 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         }
       });
     } catch (error) {
-      if (mounted) setState(() => _bookingsError = _bookingErrorText(error));
+      if (mounted && requestedDay == _apiDay(_day)) {
+        setState(() => _bookingsError = _bookingErrorText(error));
+      }
     } finally {
-      if (mounted) setState(() => _bookingsLoading = false);
+      if (mounted) {
+        setState(() => _bookingsLoading = false);
+        if (requestedDay != _apiDay(_day)) {
+          _loadServerBookings(includeSettings: includeSettings);
+        }
+      }
     }
   }
 
@@ -1032,18 +1043,29 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
     unitPrice.dispose();
   }
 
+  bool get _bookingReportsAvailable => !_serverBookingsEnabled ||
+      (!_bookingsLoading && _bookingsError == null &&
+          _verifiedBookingsDay == _apiDay(_day));
+
   Future<void> _exportBookings(ReservationDailySummary summary) async {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
+      if (!_bookingReportsAvailable) {
+        _message('حدّث حجوزات اليوم من الخادم قبل حفظ الكشف.');
+        return;
+      }
+      final day = _day;
       final pdf = await ReservationDailyPdf.generate(
-        day: _day,
+        day: day,
         storeName: _storeName,
         governorate: _governorate,
         marketName: _marketName,
         summary: summary,
       );
-      await ReservationDailyPdf.printFile(pdf, day: _day);
+      if (!mounted) return;
+      final saved = await ReservationDailyPdf.saveFile(pdf, day: day);
+      if (!saved && mounted) _message('لم يُحفظ كشف التجهيز.');
     } catch (_) {
       if (mounted) _message('تعذر إعداد كشف التجهيز PDF.');
     } finally {
@@ -1111,6 +1133,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
     if (_bookingsOpen) {
       return MerchantBookingsScreen(
         bookings: _allBookings,
+        reportsAvailable: _bookingReportsAvailable,
         day: _day,
         onDayChanged: (day) {
           setState(() => _day = day);

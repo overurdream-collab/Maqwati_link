@@ -287,6 +287,39 @@ class Fin13HttpLedgerGateway implements Fin13LedgerGateway {
         'cursor': cursor,
         'version': version
       }));
+  Future<(Fin13Statement, List<Fin13Entry>)> completeStatement(
+      String id, CurrencyCode currency, String from, String to) async {
+    final initial = await statement(id, currency, from, to);
+    if (initial.currency != currency || initial.from != from || initial.to != to) {
+      throw const FormatException('Unexpected statement scope');
+    }
+    var page = initial;
+    final entries = [...initial.entries];
+    final cursors = <String>{};
+    final version = initial.version;
+    while (page.nextCursor != null) {
+      final cursor = page.nextCursor!;
+      if (version == null || !cursors.add(cursor)) {
+        throw const FormatException('Incomplete statement');
+      }
+      page = await statementPage(id, currency, from, to, cursor, version);
+      if (page.version != version ||
+          page.currency != currency || page.from != from || page.to != to ||
+          page.openingBalance != initial.openingBalance ||
+          page.approvedDebts != initial.approvedDebts ||
+          page.approvedPayments != initial.approvedPayments ||
+          page.closingBalance != initial.closingBalance) {
+        throw const FormatException('Statement changed during export');
+      }
+      entries.addAll(page.entries);
+    }
+    if (entries.any((entry) => entry.currency != currency) ||
+        entries.map((entry) => entry.id).toSet().length != entries.length) {
+      throw const FormatException('Invalid statement entries');
+    }
+    return (initial, List<Fin13Entry>.unmodifiable(entries));
+  }
+
   @override
   Future<Fin13Receipt> create(String id,
       {required MovementType type,

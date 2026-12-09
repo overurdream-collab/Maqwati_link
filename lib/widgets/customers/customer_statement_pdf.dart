@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' as material;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
+import '../../services/report_pdf_output.dart';
+import '../../services/fin13_ledger_gateway.dart';
+import 'package:decimal/decimal.dart';
 
 import '../../models/app_models.dart';
 import '../finance_display.dart';
@@ -24,6 +26,68 @@ abstract final class CustomerStatementPdf {
     required CustomerModel customer,
     required CustomerStatement statement,
     bool feminine = false,
+  }) =>
+      _create(
+        accountLabel: 'العميل: ${customer.name}',
+        contactLine: 'الجوال: ${customer.phone}',
+        statement: statement,
+        feminine: feminine,
+      );
+
+  static Future<Uint8List> createApprovedLedger({
+    required String relationshipId,
+    required Fin13Statement source,
+    required List<Fin13Entry> entries,
+    bool feminine = false,
+  }) {
+    final rows = entries.map((entry) {
+      final isReversal = entry.reversalOf != null;
+      return MovementModel(
+        id: entry.id,
+        relationshipId: relationshipId,
+        merchantId: '',
+        customerId: '',
+        amount: entry.amount,
+        currency: entry.currency,
+        type: entry.type,
+        createdBy: '',
+        createdByRole: ParticipantRole.merchant,
+        createdAt: (entry.recordedAt ?? entry.postedAt)
+            .toUtc().add(const Duration(hours: 3)),
+        description: '${isReversal ? 'قيد عكس • ' : ''}الاعتماد ${_date(entry.postedAt.toUtc().add(const Duration(hours: 3)))}',
+        statusOverride: MovementStatus.approved,
+        approvals: const [],
+      );
+    }).toList(growable: false);
+    return _create(
+      accountLabel: 'مرجع العلاقة: $relationshipId',
+      statement: CustomerStatement(
+        customerId: relationshipId,
+        currency: source.currency,
+        from: DateTime.parse(source.from),
+        to: DateTime.parse(source.to),
+        filter: MovementStatus.approved,
+        openingBalance: source.openingBalance,
+        approvedDebts: source.approvedDebts,
+        approvedPayments: source.approvedPayments,
+        pendingAmount: Decimal.zero,
+        closingBalance: source.closingBalance,
+        rows: rows,
+        allPeriodRows: rows,
+        hasApprovedRelationship: true,
+        serverVerified: true,
+      ),
+      feminine: feminine,
+      approvedOnly: true,
+    );
+  }
+
+  static Future<Uint8List> _create({
+    required String accountLabel,
+    String? contactLine,
+    required CustomerStatement statement,
+    required bool feminine,
+    bool approvedOnly = false,
   }) async {
     final document = pw.Document();
     final rows = statement.rows;
@@ -33,7 +97,9 @@ abstract final class CustomerStatementPdf {
       final start = page * _perPage;
       final end = (start + _perPage).clamp(0, rows.length);
       final imageBytes = await _renderPage(
-        customer: customer,
+        accountLabel: accountLabel,
+        contactLine: contactLine,
+        approvedOnly: approvedOnly,
         statement: statement,
         feminine: feminine,
         page: page,
@@ -61,10 +127,7 @@ abstract final class CustomerStatementPdf {
   }) async {
     final bytes = await create(
         customer: customer, statement: statement, feminine: feminine);
-    return Printing.layoutPdf(
-      name: _fileName(statement),
-      onLayout: (_) async => bytes,
-    );
+    return ReportPdfOutput.save(bytes, _fileName(statement));
   }
 
   static Future<bool> share({
@@ -74,7 +137,7 @@ abstract final class CustomerStatementPdf {
   }) async {
     final bytes = await create(
         customer: customer, statement: statement, feminine: feminine);
-    return Printing.sharePdf(bytes: bytes, filename: _fileName(statement));
+    return ReportPdfOutput.share(bytes, _fileName(statement));
   }
 
   static String _fileName(CustomerStatement statement) =>
@@ -85,7 +148,9 @@ abstract final class CustomerStatementPdf {
       '${date.day.toString().padLeft(2, '0')}';
 
   static Future<Uint8List> _renderPage({
-    required CustomerModel customer,
+    required String accountLabel,
+    required String? contactLine,
+    required bool approvedOnly,
     required CustomerStatement statement,
     bool feminine = false,
     required int page,
@@ -142,9 +207,11 @@ abstract final class CustomerStatementPdf {
     label('مقوتي لينك', 750, 18, 320,
         size: 31, color: const ui.Color(0xFFFFFFFF), bold: true);
     label(
-        statement.serverVerified
-            ? 'كشف حساب العميل • سجل الخادم'
-            : 'كشف حساب العميل • نسخة معاينة غير موثقة',
+        approvedOnly
+            ? 'كشف الدفتر المالي المعتمد • سجل الخادم'
+            : statement.serverVerified
+                ? 'كشف حساب العميل • سجل الخادم'
+                : 'كشف حساب العميل • نسخة معاينة غير موثقة',
         746,
         60,
         510,
@@ -154,8 +221,8 @@ abstract final class CustomerStatementPdf {
         size: 15, color: const ui.Color(0xFFFFFFFF));
 
     rectangle(36, 122, 722, 122, const ui.Color(0xFFF2F3FF), 12);
-    label('العميل: ${customer.name}', 735, 133, 635, size: 20, bold: true);
-    label('الجوال: ${customer.phone}', 735, 172, 600, size: 15);
+    label(accountLabel, 735, 133, 635, size: 20, bold: true);
+    if (contactLine != null) label(contactLine, 735, 172, 600, size: 15);
     label('الفترة: ${_date(statement.from)} إلى ${_date(statement.to)}', 735,
         199, 560,
         size: 15);
@@ -189,7 +256,7 @@ abstract final class CustomerStatementPdf {
             i == 4 ? const ui.Color(0xFFE4E6FF) : const ui.Color(0xFFF6F9FB),
             10);
         label(labels[i], x + 128, 271, 118, size: 12, color: gray);
-        label('${FinanceDisplay.amount(vals[i])}', x + 128, 300, 118,
+        label(approvedOnly && i == 3 ? 'غير مشمولة' : FinanceDisplay.amount(vals[i]), x + 128, 300, 118,
             size: 16, bold: true, color: i == 4 ? teal : black);
       }
     }
