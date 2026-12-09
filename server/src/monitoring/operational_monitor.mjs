@@ -10,7 +10,7 @@ export function safeRoute(raw){
  if(/^\/client\/(unknown|login|home|ledger|approvals|sync)$/.test(path))return path;
  if(path==='/healthz'||path==='/readyz')return path;
  if(!/^\/v1\/(merchant|customer|relationships|financial|identity|otp|diagnostics|subscriptions|staff|engagement)\//.test(path))return '/other';
- const allowed=new Set(['v1','merchant','customer','relationships','financial','identity','otp','diagnostics','subscriptions','staff','engagement','contacts','claims','previous-claims','decision','operations','snapshot','records','changes','queue','statement','balances','auto-approval','requests','proof','events','catalog','mine','refresh','session','me','challenge','verify','request','storefront','stores','bookings','booking-arrivals','notifications','summary','amendments','credit-limits','reports','ledger','staff-self','roles','activity','reversals','batch-decisions','tickets','surveys','settings']);
+ const allowed=new Set(['v1','merchant','customer','relationships','financial','identity','otp','diagnostics','subscriptions','staff','engagement','contacts','claims','previous-claims','decision','operations','snapshot','records','changes','queue','statement','balances','auto-approval','requests','proof','events','catalog','mine','refresh','session','me','challenge','verify','request','storefront','stores','bookings','booking-arrivals','batch','confirm','notifications','summary','amendments','credit-limits','reports','ledger','staff-self','roles','activity','reversals','batch-decisions','tickets','surveys','settings']);
  return path.split('/').map(segment=>!segment||allowed.has(segment)?segment:':id').join('/').slice(0,240);
 }
 export class OperationalMonitor {

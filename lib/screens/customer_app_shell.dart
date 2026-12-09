@@ -224,7 +224,15 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
         description:
             '${booking.item} • ${booking.bundles} ربطة • ${booking.pickupTime}',
         createdAt: booking.createdAt,
-        status: _bookingStatusLabel(booking.status),
+        status: booking.status == 'awaiting_confirmation' &&
+                booking.createdByRole == ParticipantRole.customer
+            ? 'بانتظار اعتماد التاجر' : _bookingStatusLabel(booking.status),
+        offerQuantity: booking.status == 'awaiting_confirmation' &&
+                booking.createdByRole == ParticipantRole.merchant
+            ? booking.bundles : null,
+        offerUnitPrice: booking.unitPrice,
+        currency: booking.currency,
+        debtStatus: booking.debtStatus,
       );
 
   Future<void> _loadBookings() async {
@@ -262,6 +270,18 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
     } finally {
       if (mounted) setState(() => _bookingsLoading = false);
     }
+  }
+
+  Future<void> _confirmBooking(String id, int bundles) async {
+    final gateway = widget.bookingGateway;
+    if (gateway is! BookingFulfillmentGateway || !_canViewPrivateData) return;
+    final confirmed = await (gateway as BookingFulfillmentGateway)
+        .confirmCustomerBooking(id, bundles);
+    if (!mounted) return;
+    setState(() => _bookings = [
+      for (final b in _bookings) b.id == id ? _customerBooking(confirmed) : b,
+    ]);
+    await _loadBookings();
   }
 
   Future<void> _loadPublicStores() async {
@@ -475,6 +495,8 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
                 bookingsError: _bookingsError,
                 onRefreshBookings:
                     widget.bookingGateway == null ? null : _loadBookings,
+                onConfirmBooking: widget.bookingGateway is BookingFulfillmentGateway &&
+                    _canViewPrivateData ? _confirmBooking : null,
               ),
               CustomerMerchantsScreen(
                 state: _state,
@@ -3114,7 +3136,15 @@ class CustomerBooking {
       required this.merchantName,
       required this.description,
       required this.createdAt,
-      required this.status});
+      required this.status,
+      this.offerQuantity,
+      this.offerUnitPrice,
+      this.currency = CurrencyCode.yer,
+      this.debtStatus});
+  final int? offerQuantity;
+  final Decimal? offerUnitPrice;
+  final CurrencyCode currency;
+  final String? debtStatus;
   final String id;
   final String merchantName;
   final String description;
@@ -3130,19 +3160,84 @@ class CustomerStudioScreen extends StatefulWidget {
       required this.verifiedSession,
       this.bookingsLoading = false,
       this.bookingsError,
-      this.onRefreshBookings});
+      this.onRefreshBookings,
+      this.onConfirmBooking});
   final List<CustomerStudioPost> posts;
   final List<CustomerBooking> bookings;
   final bool verifiedSession;
   final bool bookingsLoading;
   final String? bookingsError;
   final Future<void> Function()? onRefreshBookings;
+  final Future<void> Function(String, int)? onConfirmBooking;
   @override
   State<CustomerStudioScreen> createState() => _CustomerStudioScreenState();
 }
 
 class _CustomerStudioScreenState extends State<CustomerStudioScreen> {
   int _tab = 0;
+  String? _confirming;
+
+  Future<void> _confirm(CustomerBooking booking) async {
+    final submit = widget.onConfirmBooking;
+    final initial = booking.offerQuantity;
+    if (submit == null || initial == null || _confirming != null) return;
+    setState(() => _confirming = booking.id);
+    try {
+      final form = GlobalKey<FormState>();
+      var quantity = initial;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('الموافقة على الحجز'),
+          content: SingleChildScrollView(child: Form(key: form, child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (booking.offerUnitPrice != null)
+                Text('سعر الوحدة: ${FinanceDisplay.amount(booking.offerUnitPrice!)} '
+                    '${FinanceDisplay.currencyCode(booking.currency)}'),
+              const Text('حدد الكمية لاعتماد الحجز. هذا لا يُنشئ مديونية.'),
+              TextFormField(
+                key: const Key('customer_booking_confirm_quantity'),
+                initialValue: initial.toString(),
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'الكمية'),
+                validator: (value) {
+                  var input = value?.trim() ?? '';
+                  const digits = '٠١٢٣٤٥٦٧٨٩';
+                  for (var i = 0; i < digits.length; i++) {
+                    input = input.replaceAll(digits[i], '$i');
+                  }
+                  final parsed = int.tryParse(input, radix: 10);
+                  if (parsed == null || parsed < 1 || parsed > 10000) {
+                    return 'أدخل كمية من 1 إلى 10000';
+                  }
+                  quantity = parsed;
+                  return null;
+                },
+              ),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('رجوع')),
+            FilledButton(onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(dialog, true);
+            }, child: const Text('اعتماد الحجز')),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) return;
+      await submit(booking.id, quantity);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم اعتماد الحجز وإبلاغ التاجر داخل التطبيق.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error is Fin08ApiError ? error.message : 'تعذر اعتماد الحجز. حدّث القائمة ثم حاول مجدداً.')));
+    } finally {
+      if (mounted) setState(() => _confirming = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -3168,8 +3263,10 @@ class _CustomerStudioScreenState extends State<CustomerStudioScreen> {
                     icon: Icon(Icons.event_note_outlined))
               ],
               selected: {_tab},
-              onSelectionChanged: (values) =>
-                  setState(() => _tab = values.first)),
+              onSelectionChanged: (values) {
+                setState(() => _tab = values.first);
+                if (_tab == 1) widget.onRefreshBookings?.call();
+              }),
           const SizedBox(height: 11),
           if (_tab == 0) ...[
             if (widget.posts.isEmpty)
@@ -3206,7 +3303,11 @@ class _CustomerStudioScreenState extends State<CustomerStudioScreen> {
                       'حجوزاتك لدى المتاجر ستظهر هنا بعد إرسالها أو تأكيدها.'),
             if (widget.verifiedSession)
               for (final booking in widget.bookings)
-                _BookingCard(booking: booking),
+                _BookingCard(
+                  booking: booking,
+                  onConfirm: booking.offerQuantity != null && widget.onConfirmBooking != null &&
+                      _confirming == null ? () => _confirm(booking) : null,
+                ),
           ],
         ]);
     final refresh = widget.onRefreshBookings;
@@ -3312,7 +3413,8 @@ class _StudioPostCard extends StatelessWidget {
 }
 
 class _BookingCard extends StatelessWidget {
-  const _BookingCard({required this.booking});
+  const _BookingCard({required this.booking, this.onConfirm});
+  final VoidCallback? onConfirm;
   final CustomerBooking booking;
   @override
   Widget build(BuildContext context) {
@@ -3337,7 +3439,15 @@ class _BookingCard extends StatelessWidget {
                         style: TextStyle(
                             color: c.pendingText,
                             fontSize: 10,
-                            fontWeight: FontWeight.w700))
+                            fontWeight: FontWeight.w700)),
+                    if (booking.debtStatus != null)
+                      Text(switch (booking.debtStatus) {
+                        'approved' => 'تم اعتماد المديونية',
+                        'rejected' => 'تم رفض طلب المديونية',
+                        _ => 'طلب المديونية بانتظار قرارك في الحسابات',
+                      }),
+                    if (onConfirm != null)
+                      OutlinedButton(onPressed: onConfirm, child: const Text('موافقة وتحديد الكمية')),
                   ])),
             ])));
   }

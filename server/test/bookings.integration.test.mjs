@@ -5,7 +5,7 @@ import { Fin08Store } from '../src/store.mjs';
 
 const url = process.env.FIN08_TEST_DATABASE_URL;
 
-test('bookings are relationship-scoped, idempotent, non-financial, and tenant-isolated',
+test('bookings isolate tenants and consent; delivered conversion remains manual, exact, atomic and once-only',
   { skip: !url }, async () => {
     const { Pool } = await import('pg');
     const pool = new Pool({ connectionString: url });
@@ -257,6 +257,76 @@ test('bookings are relationship-scoped, idempotent, non-financial, and tenant-is
         [merchant.id],
       );
       assert.equal(movements.rows[0].n, 0);
+
+      // Two-way operational consent; neither approval nor delivery touches money.
+      const mid = first.booking.booking_id;
+      await assert.rejects(store.bookings.updateMerchantStatus(merchant,mid,{status:'confirmed'}),{status:409});
+      await assert.rejects(store.bookings.confirmCustomer(otherCustomer,mid,{bundles:4}),{status:404});
+      await assert.rejects(store.bookings.confirmCustomer(customer,customerCreated.booking.booking_id,{bundles:2}),{status:409});
+      await assert.rejects(store.bookings.confirmCustomer(customer,mid,{bundles:0}),{status:422});
+      assert.equal((await store.bookings.confirmCustomer(customer,mid,{bundles:4})).bundles,4);
+      assert.equal((await store.bookings.confirmCustomer(customer,mid,{bundles:4})).status,'confirmed');
+      assert.equal((await store.bookings.arrivals(merchant)).items.find(row=>row.id===mid).updated_by_role,'customer');
+
+      const second = {id:`booking-${suffix}-second-c`,role:'customer'};
+      const secondPhone = '+96773' + String(Math.floor(Math.random()*10000000)).padStart(7,'0');
+      const secondContact = await store.createContact(merchant,{name:'Second Customer',phone:secondPhone});
+      await store.verifyPhone(identity,{customer_id:second.id,phone:secondPhone,proof_reference:`booking-second-proof-${suffix}`});
+      const secondRel = (await store.requestRelationship(merchant,{contact_id:secondContact.id})).relationship_id;
+      await store.decideRelationship(second,secondRel,{decision:'accept'});
+      const add = async (key, opts={}, owner=customer) => (await store.bookings.createCustomer(owner,{
+        merchant_id:merchant.id, item:'حجز مالي اختباري', bundles:3,
+        pickup_time:'12:00', booking_day:day, unit_price:'0.101', currency:'USD',...opts,
+      },`booking-${suffix}-${key}`)).booking.booking_id;
+      const a = await add('new-a');
+      const b = await add('new-b',{unit_price:null,currency:'SAR'},second);
+      const paid = await add('paid',{settlement:'paid'});
+      const batch = (action, booking_ids, extra={}) => store.bookings.merchantBatch(merchant,{
+        action,booking_ids,...extra,
+      });
+      await assert.rejects(batch('approve',[a,mid]),{status:409});
+      assert.equal((await store.bookings.listMerchant(merchant,{day})).items.find(row=>row.booking_id===a).status,'awaiting_confirmation');
+      await assert.rejects(batch('approve',[a,randomUUID()]),{status:404});
+      await assert.rejects(batch('approve',[a,a]),{status:422});
+      assert.deepEqual((await batch('approve',[a,b,paid])).items.map(row=>row.status),['confirmed','confirmed','confirmed']);
+      const debt = ids => batch('debt',ids,{confirm_unpaid:true});
+      await assert.rejects(debt([mid]),{status:409});
+      assert.deepEqual((await batch('deliver',[mid,a,b,paid])).items.map(row=>row.status),Array(4).fill('collected'));
+      await assert.rejects(batch('debt',[mid]),{status:422});
+      await assert.rejects(debt([mid,paid]),{status:409});
+      await assert.rejects(debt([mid,b]),{status:409}); // atomic, even when some entries are valid.
+      assert.equal((await pool.query('SELECT count(*)::int n FROM relationship_operations WHERE merchant_id=$1',[merchant.id])).rows[0].n,0);
+      const rel = requested.relationship_id;
+      await store.ledger.setAutoApproval(customer,rel,{enabled:true});
+      const races = await Promise.all([debt([mid,a]),debt([a,mid])]);
+      assert.deepEqual(races.map(r=>r.items.map(row=>row.debt_status)),[['pending','pending'],['pending','pending']]);
+      const priced = await batch('debt',[b,a],{confirm_unpaid:true,unit_prices:{[b]:'3.25'}});
+      assert.equal(priced.items.find(row=>row.booking_id===b).debt_status,'pending');
+      assert.equal(priced.items.find(row=>row.booking_id===b).unit_price,'3.2500');
+      await assert.rejects(batch('debt',[b],{confirm_unpaid:true,unit_prices:{[b]:'4'}}),{status:409});
+      const ops = (await pool.query(`SELECT b.id AS booking_id,o.* FROM bookings b
+          JOIN relationship_operations o ON o.id=b.debt_operation_id
+          WHERE b.merchant_id=$1`,[merchant.id])).rows;
+      assert.equal(ops.length,3);
+      assert.ok(ops.every(op=>op.status==='pending' && op.approval_method==='manual'));
+      const operation = id => ops.find(op=>op.booking_id===id);
+      assert.equal(operation(mid).amount,'10000.0000');
+      assert.equal(operation(a).amount,'0.3030');
+      assert.equal(operation(b).amount,'9.7500');
+      assert.equal(operation(b).relationship_id,secondRel);
+      assert.equal(operation(b).customer_id,second.id);
+      await assert.rejects(store.ledger.decideOperation(customer,secondRel,operation(b).id,{decision:'accept'}),{status:404});
+      assert.equal((await pool.query('SELECT count(*)::int n FROM financial_movements WHERE merchant_id=$1',[merchant.id])).rows[0].n,0);
+      await assert.rejects(store.ledger.decideOperation(merchant,rel,operation(mid).id,{decision:'accept'}),{status:403});
+      await store.ledger.decideOperation(customer,rel,operation(mid).id,{decision:'accept'});
+      await store.ledger.decideOperation(customer,rel,operation(mid).id,{decision:'accept'});
+      await store.ledger.decideOperation(customer,rel,operation(a).id,{decision:'reject'});
+      const posted = (await pool.query('SELECT amount,currency FROM financial_movements WHERE merchant_id=$1',[merchant.id])).rows;
+      assert.deepEqual(posted,[{amount:'10000.0000',currency:'YER'}]);
+      assert.equal((await debt([mid])).items[0].debt_status,'approved');
+      assert.equal((await debt([a])).items[0].debt_status,'rejected');
+      await assert.rejects(pool.query('UPDATE bookings SET debt_operation_id=NULL WHERE id=$1',[mid]),{code:'23514'});
+
     } finally {
       await pool.end();
     }

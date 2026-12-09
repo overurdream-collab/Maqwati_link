@@ -304,7 +304,7 @@ void main() {
 
     expect(find.text('متجر السدر'), findsOneWidget);
     expect(find.textContaining('عسل سدر'), findsOneWidget);
-    expect(find.textContaining('بانتظار التأكيد'), findsOneWidget);
+    expect(find.textContaining('بانتظار اعتماد التاجر'), findsOneWidget);
   });
 
   testWidgets(

@@ -448,6 +448,7 @@ class BookingRecord {
     required this.settlement,
     required this.status,
     required this.createdByRole,
+    this.debtStatus,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -468,6 +469,7 @@ class BookingRecord {
   final String settlement;
   final String status;
   final ParticipantRole createdByRole;
+  final String? debtStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -505,6 +507,7 @@ class BookingRecord {
           : ParticipantRole.merchant,
       createdAt: _date(json, 'created_at'),
       updatedAt: _date(json, 'updated_at'),
+      debtStatus: json['debt_status'] as String?,
     );
   }
 }
@@ -557,6 +560,17 @@ class BookingArrival {
 
 abstract interface class BookingArrivalsGateway {
   Future<List<BookingArrival>> bookingArrivals(ParticipantRole role);
+}
+
+enum MerchantBookingAction { approve, deliver, debt }
+
+abstract interface class BookingFulfillmentGateway {
+  Future<List<BookingRecord>> modifyBookings(
+    MerchantBookingAction action,
+    List<String> bookingIds, {
+    Map<String,String> unitPrices = const {},
+  });
+  Future<BookingRecord> confirmCustomerBooking(String bookingId, int bundles);
 }
 
 abstract class BookingGateway {
@@ -654,7 +668,8 @@ class Fin08HttpClaimsGateway
         Fin08ClaimsGateway,
         Fin08MerchantRelationshipsGateway,
         BookingGateway,
-        BookingArrivalsGateway {
+        BookingArrivalsGateway,
+        BookingFulfillmentGateway {
   Fin08HttpClaimsGateway(
       {required this.baseUri,
       required this.client,
@@ -1623,6 +1638,45 @@ class Fin08HttpClaimsGateway
             if (unitPrice != null && unitPrice.trim().isNotEmpty)
               'unit_price': unitPrice.trim(),
           }));
+
+  @override
+  Future<List<BookingRecord>> modifyBookings(
+    MerchantBookingAction action,
+    List<String> bookingIds, {
+    Map<String,String> unitPrices = const {},
+  }) async {
+    final result = _parseBookingPage(await _request(
+      'POST', 'v1/merchant/bookings/batch', body: {
+        'action': action.name,
+        'booking_ids': bookingIds,
+        if (action == MerchantBookingAction.debt) 'confirm_unpaid': true,
+        if (unitPrices.isNotEmpty) 'unit_prices': unitPrices,
+      },
+    ));
+    final ids = result.items.map((b) => b.id).toSet();
+    if (result.items.length != bookingIds.length ||
+        ids.length != bookingIds.length || !ids.containsAll(bookingIds) ||
+        result.items.any((b) => switch (action) {
+          MerchantBookingAction.approve => b.status != 'confirmed',
+          MerchantBookingAction.deliver => b.status != 'collected',
+          MerchantBookingAction.debt => b.debtStatus == null,
+        })) {
+      throw const Fin08ApiError('لم يؤكد الخادم الإجراء لكل الحجوزات المحددة.',
+        code: 'invalid_response');
+    }
+    return result.items;
+  }
+
+  @override
+  Future<BookingRecord> confirmCustomerBooking(String bookingId, int bundles) async {
+    final row = _parseBooking(await _request('POST',
+      'v1/customer/bookings/${Uri.encodeComponent(bookingId)}/confirm',
+      body: {'bundles': bundles}));
+    if (row.id != bookingId || row.bundles != bundles || row.status != 'confirmed') {
+      throw const Fin08ApiError('لم يؤكد الخادم اعتماد الحجز.',code:'invalid_response');
+    }
+    return row;
+  }
 
   @override
   Future<BookingRecord> cancelCustomerBooking(String bookingId) async =>

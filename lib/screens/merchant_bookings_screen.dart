@@ -4,6 +4,7 @@ import '../widgets/maqwati_navigation.dart';
 
 import '../models/app_models.dart';
 import '../services/app_state.dart';
+import '../services/fin08_api_client.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
@@ -24,6 +25,8 @@ class MerchantBookingsScreen extends StatefulWidget {
     required this.onDayChanged,
     required this.onAddBooking,
     required this.onUpdateBooking,
+    this.onModifyBookings,
+    this.onRefreshBookings,
     required this.onBack,
     required this.state,
     required this.storeName,
@@ -45,6 +48,10 @@ class MerchantBookingsScreen extends StatefulWidget {
   final ValueChanged<DateTime> onDayChanged;
   final VoidCallback onAddBooking;
   final void Function(String id, ReservationStatus status) onUpdateBooking;
+  final Future<void> Function(
+          MerchantBookingAction, List<String>, Map<String, String>)?
+      onModifyBookings;
+  final Future<void> Function()? onRefreshBookings;
   final VoidCallback onBack;
   final AppState state;
   final String storeName;
@@ -73,6 +80,7 @@ class MerchantBookingsScreen extends StatefulWidget {
 class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
   final Set<String> _selectedIds = {};
   bool _exporting = false;
+  bool _modifying = false;
   late BookingIntakeSettings _settings;
   late BookingNightReminderSettings _reminder;
   NightReminderAudience _audience = NightReminderAudience.allApproved;
@@ -681,6 +689,142 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
         ),
       ));
 
+  bool _canApprove(ReservationDraft b) =>
+      b.createdByRole == ParticipantRole.customer &&
+      b.status == ReservationStatus.awaitingConfirmation;
+
+  bool _canDeliver(ReservationDraft b) =>
+      b.createdByRole != null &&
+      const {
+        ReservationStatus.confirmed,
+        ReservationStatus.preparing,
+        ReservationStatus.ready,
+      }.contains(b.status);
+
+  bool _canDebt(ReservationDraft b) =>
+      b.createdByRole != null &&
+      b.status == ReservationStatus.collected &&
+      b.settlement != BookingSettlement.paid &&
+      b.debtStatus == null;
+
+  Future<void> _change(
+      MerchantBookingAction action, List<ReservationDraft> orders) async {
+    final submit = widget.onModifyBookings;
+    if (submit == null || _modifying || orders.isEmpty) return;
+    if (orders.length > 100) {
+      _feedback('اختر 100 حجز أو أقل لكل إجراء.');
+      return;
+    }
+    setState(() => _modifying = true);
+    final prices = <String, String>{};
+    final text = switch (action) {
+      MerchantBookingAction.approve => 'اعتماد الحجوزات',
+      MerchantBookingAction.deliver => 'تأكيد التسليم',
+      MerchantBookingAction.debt => 'إرسال طلبات المديونية',
+    };
+    try {
+      if (action != MerchantBookingAction.approve) {
+        final form = GlobalKey<FormState>();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(text),
+            content: SingleChildScrollView(
+                child: Form(
+                    key: form,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(action == MerchantBookingAction.deliver
+                            ? 'هل سلّمت الصنف فعلاً في ${orders.length} حجز؟'
+                            : 'أؤكد أن أصناف ${orders.length} حجز سُلّمت ولم تُسدّد. '
+                                'سيصل طلب لكل حجز ولا يدخل المبلغ في الرصيد حتى يوافق العميل.'),
+                        if (action == MerchantBookingAction.debt)
+                          for (final order
+                              in orders.where((b) => b.unitPrice == null))
+                            TextFormField(
+                              key: Key('booking_debt_unit_price_${order.id}'),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: InputDecoration(
+                                labelText:
+                                    'سعر الوحدة (${FinanceDisplay.currencyCode(order.currency)})',
+                                helperText:
+                                    '${order.customerName} • ${order.item} × ${order.bundles}',
+                              ),
+                              validator: (value) {
+                                var input = value?.trim() ?? '';
+                                const digits = '٠١٢٣٤٥٦٧٨٩';
+                                for (var i = 0; i < digits.length; i++) {
+                                  input = input.replaceAll(digits[i], '$i');
+                                }
+                                input = input.replaceAll('٫', '.');
+                                if (!RegExp(
+                                        r'^(?!0+(?:\.0+)?$)\d{1,16}(?:\.\d{1,4})?$')
+                                    .hasMatch(input)) {
+                                  return 'أدخل سعراً أكبر من صفر';
+                                }
+                                prices[order.id] = input;
+                                return null;
+                              },
+                            ),
+                        if (action == MerchantBookingAction.debt)
+                          for (final entry in _totalsByCurrency(orders).entries)
+                            Text(
+                                '${FinanceDisplay.amount(entry.value)} ${FinanceDisplay.currencyCode(entry.key)}'),
+                      ],
+                    ))),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('إلغاء')),
+              FilledButton(
+                  onPressed: () {
+                    if (form.currentState!.validate())
+                      Navigator.pop(dialog, true);
+                  },
+                  child: Text(text)),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+      await submit(action, orders.map((b) => b.id).toList(), prices);
+      if (mounted) {
+        setState(() => _selectedIds.removeAll(orders.map((b) => b.id)));
+        _feedback(switch (action) {
+          MerchantBookingAction.approve => 'تم اعتماد ${orders.length} حجز.',
+          MerchantBookingAction.deliver =>
+            'تم تسجيل تسليم ${orders.length} حجز.',
+          MerchantBookingAction.debt => 'طلبات المديونية بانتظار قرار العملاء.',
+        });
+      }
+    } catch (error) {
+      if (mounted)
+        _feedback(error is Fin08ApiError
+            ? error.message
+            : 'تعذر تأكيد الإجراء. حدّث الحجوزات ثم أعد المحاولة.');
+    } finally {
+      if (mounted) setState(() => _modifying = false);
+    }
+  }
+
+  Map<CurrencyCode, Decimal> _totalsByCurrency(List<ReservationDraft> orders) {
+    final totals = <CurrencyCode, Decimal>{};
+    for (final order in orders) {
+      final amount = order.proposedDebtAmount;
+      if (amount != null)
+        totals.update(order.currency, (v) => v + amount,
+            ifAbsent: () => amount);
+    }
+    return totals;
+  }
+
+  void _feedback(String message) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(message)));
+
   Widget _bookingCard(AppThemeColors c, ReservationDraft order) {
     final amount = order.proposedDebtAmount;
     return Container(
@@ -696,13 +840,15 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
         Checkbox(
           key: Key('bookings_select_${order.id}'),
           value: _selectedIds.contains(order.id),
-          onChanged: (checked) => setState(() {
-            if (checked == true) {
-              _selectedIds.add(order.id);
-            } else {
-              _selectedIds.remove(order.id);
-            }
-          }),
+          onChanged: _modifying
+              ? null
+              : (checked) => setState(() {
+                    if (checked == true) {
+                      _selectedIds.add(order.id);
+                    } else {
+                      _selectedIds.remove(order.id);
+                    }
+                  }),
         ),
         Expanded(
             child: Column(
@@ -722,13 +868,65 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
                         '${FinanceDisplay.currencyCode(order.currency)}'
                         ' • ${order.settlement == BookingSettlement.paid ? 'مسدد خارج التطبيق' : order.settlement == BookingSettlement.unpaid ? 'غير مسدد' : 'التسوية غير محددة'}',
                 style: TextStyle(color: c.petrol, fontSize: 11)),
+            if (order.debtStatus != null)
+              Text(
+                  switch (order.debtStatus) {
+                    'approved' => 'الدين معتمد',
+                    'rejected' => 'طلب الدين مرفوض',
+                    _ => 'الدين ينتظر موافقة العميل',
+                  },
+                  style: TextStyle(color: c.pendingText, fontSize: 11)),
+            if (widget.onModifyBookings != null)
+              Wrap(spacing: 6, children: [
+                if (_canApprove(order))
+                  TextButton(
+                      onPressed: _modifying
+                          ? null
+                          : () =>
+                              _change(MerchantBookingAction.approve, [order]),
+                      child: const Text('اعتماد الحجز')),
+                if (_canDeliver(order))
+                  TextButton(
+                      onPressed: _modifying
+                          ? null
+                          : () =>
+                              _change(MerchantBookingAction.deliver, [order]),
+                      child: const Text('✓ تم التسليم')),
+                if (_canDebt(order))
+                  TextButton(
+                      onPressed: _modifying
+                          ? null
+                          : () => _change(MerchantBookingAction.debt, [order]),
+                      child: const Text('تحويل إلى مديونية')),
+              ]),
           ],
         )),
         PopupMenuButton<ReservationStatus>(
+          enabled: !_modifying &&
+              (order.createdByRole == null ||
+                  !const {
+                    ReservationStatus.collected,
+                    ReservationStatus.cancelled
+                  }.contains(order.status)),
           tooltip: 'تحديث حالة الحجز',
           onSelected: (status) => widget.onUpdateBooking(order.id, status),
           itemBuilder: (_) => [
-            for (final status in ReservationStatus.values)
+            for (final status in (order.createdByRole == null
+                ? ReservationStatus.values
+                : switch (order.status) {
+                    ReservationStatus.confirmed => [
+                        ReservationStatus.preparing,
+                        ReservationStatus.cancelled
+                      ],
+                    ReservationStatus.preparing => [
+                        ReservationStatus.ready,
+                        ReservationStatus.cancelled
+                      ],
+                    ReservationStatus.ready ||
+                    ReservationStatus.awaitingConfirmation =>
+                      [ReservationStatus.cancelled],
+                    _ => <ReservationStatus>[],
+                  }))
               PopupMenuItem(value: status, child: Text(status.label)),
           ],
           child: Container(
@@ -737,7 +935,11 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
                 color: c.pale, borderRadius: BorderRadius.circular(12)),
             child: Column(
               children: [
-                Text(order.status.label,
+                Text(
+                    order.status == ReservationStatus.awaitingConfirmation &&
+                            order.createdByRole == ParticipantRole.merchant
+                        ? 'بانتظار العميل'
+                        : order.status.label,
                     style: TextStyle(
                         color: c.petrol,
                         fontWeight: FontWeight.w800,
@@ -767,6 +969,121 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
         .map((b) => b.id)
         .toSet();
 
+    final liveActions = widget.onModifyBookings != null;
+    final selected =
+        summary.orders.where((b) => _selectedIds.contains(b.id)).toList();
+    final approvable = summary.orders.where(_canApprove).toList();
+    final selectedApprovals = selected.where(_canApprove).toList();
+    final deliverable = selected.where(_canDeliver).toList();
+    final convertible = selected.where(_canDebt).toList();
+
+    final ordersCard = AppSurface(
+        child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Expanded(
+              child: Text('حجوزات الفترة',
+                  style: TextStyle(
+                      color: c.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900))),
+        ]),
+        Wrap(spacing: 5, runSpacing: 0, children: [
+          TextButton.icon(
+            key: const Key('bookings_select_all'),
+            onPressed: summary.orders.isEmpty
+                ? null
+                : () => setState(() {
+                      _selectedIds
+                        ..clear()
+                        ..addAll(summary.orders.map((order) => order.id));
+                    }),
+            icon: const Icon(Icons.select_all_rounded, size: 17),
+            label: const Text('تحديد الكل'),
+          ),
+          TextButton(
+            key: const Key('bookings_select_all_eligible'),
+            onPressed: qualified.isEmpty
+                ? null
+                : () => setState(() {
+                      _selectedIds
+                        ..clear()
+                        ..addAll(qualified);
+                    }),
+            child: const Text('تحديد المؤهل'),
+          ),
+          TextButton(
+            key: const Key('bookings_clear_selection'),
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () => setState(() => _selectedIds.clear()),
+            child: const Text('إلغاء التحديد'),
+          ),
+        ]),
+        if (liveActions) ...[
+          if (_modifying) const LinearProgressIndicator(),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            FilledButton(
+              onPressed: approvable.isEmpty || _modifying
+                  ? null
+                  : () => _change(MerchantBookingAction.approve, approvable),
+              child: Text('اعتماد الكل (${approvable.length})'),
+            ),
+            if (selectedApprovals.isNotEmpty)
+              OutlinedButton(
+                onPressed: _modifying
+                    ? null
+                    : () => _change(
+                        MerchantBookingAction.approve, selectedApprovals),
+                child: Text('اعتماد المحدد (${selectedApprovals.length})'),
+              ),
+            OutlinedButton(
+              onPressed: deliverable.isEmpty || _modifying
+                  ? null
+                  : () => _change(MerchantBookingAction.deliver, deliverable),
+              child: Text('تسليم المحدد (${deliverable.length})'),
+            ),
+            OutlinedButton(
+              onPressed: convertible.isEmpty || _modifying
+                  ? null
+                  : () => _change(MerchantBookingAction.debt, convertible),
+              child: Text('تحويل المحدد إلى مديونية (${convertible.length})'),
+            ),
+          ]),
+          const Text(
+              'الإجراءات تخص الحجوزات المؤهلة في التاريخ المعروض. التحويل بعد التسليم ولا يشمل الحجوزات المسددة.'),
+        ],
+        const SizedBox(height: 4),
+        if (summary.orders.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Text('لا توجد حجوزات لهذا التاريخ.',
+                style: TextStyle(color: c.muted)),
+          ),
+        for (final order in summary.orders) _bookingCard(c, order),
+        const SizedBox(height: 10),
+        if (!liveActions)
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: const Key('bookings_batch_debt'),
+              onPressed: _selectedIds.isEmpty
+                  ? null
+                  : () => _reviewDebtConversion(summary.orders),
+              icon: const Icon(Icons.fact_check_outlined),
+              label:
+                  Text('مراجعة طلب تحويل ${_selectedIds.length} حجز إلى ديون'),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Text(
+            'اختيار الكل أو حجوزات أشخاص محددين لا ينشئ ديناً. '
+            'يصدر التاجر طلب الدين فقط بعد فحص الأهلية، '
+            'ولا يعتمد إلا بعد موافقة كل عميل.',
+            style: TextStyle(color: c.muted, fontSize: 10)),
+      ],
+    ));
     return ListView(
       key: const Key('merchant_bookings_scroll'),
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
@@ -790,7 +1107,13 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
                   style: TextStyle(fontSize: 11, color: c.muted)),
             ],
           )),
-          Icon(Icons.inventory_2_outlined, color: c.petrol, size: 29),
+          if (widget.onRefreshBookings != null)
+            IconButton(
+                onPressed: _modifying ? null : widget.onRefreshBookings,
+                tooltip: 'تحديث الحجوزات',
+                icon: const Icon(Icons.refresh_rounded))
+          else
+            Icon(Icons.inventory_2_outlined, color: c.petrol, size: 29),
         ]),
         const SizedBox(height: 12),
         AppSurface(
@@ -822,6 +1145,10 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
           ]),
         ])),
         const SizedBox(height: 12),
+        if (widget.onRefreshBookings != null || liveActions) ...[
+          ordersCard,
+          const SizedBox(height: 12),
+        ],
         AppSurface(
             child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -840,9 +1167,9 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
               Expanded(
                   child: FilledButton.icon(
                 key: const Key('workers_share_pdf'),
-                onPressed:
-                    _exporting || !widget.reportsAvailable
-                        ? null : () => _workersReport(share: true),
+                onPressed: _exporting || !widget.reportsAvailable
+                    ? null
+                    : () => _workersReport(share: true),
                 icon: const Icon(Icons.share_outlined),
                 label: const Text('مشاركة مع العمال'),
               )),
@@ -850,9 +1177,9 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
               Expanded(
                   child: OutlinedButton.icon(
                 key: const Key('workers_save_pdf'),
-                onPressed:
-                    _exporting || !widget.reportsAvailable
-                        ? null : () => _workersReport(share: false),
+                onPressed: _exporting || !widget.reportsAvailable
+                    ? null
+                    : () => _workersReport(share: false),
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('حفظ الكشف PDF'),
               )),
@@ -860,7 +1187,9 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
             if (widget.reportsAvailable)
               TextButton.icon(
                 key: const Key('workers_print_pdf'),
-                onPressed: _exporting ? null : () => _workersReport(share: false, print: true),
+                onPressed: _exporting
+                    ? null
+                    : () => _workersReport(share: false, print: true),
                 icon: const Icon(Icons.print_outlined),
                 label: const Text('طباعة الكشف'),
               )
@@ -885,7 +1214,7 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
             const SizedBox(height: 5),
             Text(
                 'الديون التي وافق العميل على تسجيلها في هذا اليوم فقط؛ '
-                'الحجوزات ليست ديوناً قبل الاعتماد.',
+                'اعتماد الحجز وتسليمه لا يُنشئ ديناً.',
                 style: TextStyle(color: c.muted, fontSize: 11)),
             const SizedBox(height: 9),
             for (final currency in CurrencyCode.values) ...[
@@ -915,79 +1244,7 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
           ],
         )),
         const SizedBox(height: 12),
-        AppSurface(
-            child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Expanded(
-                  child: Text('حجوزات الفترة',
-                      style: TextStyle(
-                          color: c.text,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900))),
-            ]),
-            Wrap(spacing: 5, runSpacing: 0, children: [
-              TextButton.icon(
-                key: const Key('bookings_select_all'),
-                onPressed: summary.orders.isEmpty
-                    ? null
-                    : () => setState(() {
-                          _selectedIds
-                            ..clear()
-                            ..addAll(summary.orders.map((order) => order.id));
-                        }),
-                icon: const Icon(Icons.select_all_rounded, size: 17),
-                label: const Text('تحديد الكل'),
-              ),
-              TextButton(
-                key: const Key('bookings_select_all_eligible'),
-                onPressed: qualified.isEmpty
-                    ? null
-                    : () => setState(() {
-                          _selectedIds
-                            ..clear()
-                            ..addAll(qualified);
-                        }),
-                child: const Text('تحديد المؤهل'),
-              ),
-              TextButton(
-                key: const Key('bookings_clear_selection'),
-                onPressed: _selectedIds.isEmpty
-                    ? null
-                    : () => setState(() => _selectedIds.clear()),
-                child: const Text('إلغاء التحديد'),
-              ),
-            ]),
-            const SizedBox(height: 4),
-            if (summary.orders.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Text('لا توجد حجوزات لهذا التاريخ.',
-                    style: TextStyle(color: c.muted)),
-              ),
-            for (final order in summary.orders) _bookingCard(c, order),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                key: const Key('bookings_batch_debt'),
-                onPressed: _selectedIds.isEmpty
-                    ? null
-                    : () => _reviewDebtConversion(summary.orders),
-                icon: const Icon(Icons.fact_check_outlined),
-                label: Text(
-                    'مراجعة طلب تحويل ${_selectedIds.length} حجز إلى ديون'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-                'اختيار الكل أو حجوزات أشخاص محددين لا ينشئ ديناً. '
-                'يصدر التاجر طلب الدين فقط بعد فحص الأهلية، '
-                'ولا يعتمد إلا بعد موافقة كل عميل.',
-                style: TextStyle(color: c.muted, fontSize: 10)),
-          ],
-        )),
+        if (widget.onRefreshBookings == null && !liveActions) ordersCard,
       ],
     );
   }

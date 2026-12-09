@@ -96,6 +96,15 @@ export class FinancialLedgerService {
   }
 
   async createOperation(actor,relationshipId,body,key) {
+    return this._createOperation(actor,relationshipId,body,key);
+  }
+
+  // Only called within the booking transaction, never selected by HTTP input.
+  createBookingDebt(c,actor,relationshipId,body,key) {
+    return this._createOperation(actor,relationshipId,{...body,type:'debt'},key,{c,manualOnly:true});
+  }
+
+  async _createOperation(actor,relationshipId,body,key,{c:tx,manualOnly=false}={}) {
     const id=uuid(relationshipId,'relationship_id');
     const amount=money(body.amount);
     const unit=currency(body.currency);
@@ -111,7 +120,7 @@ export class FinancialLedgerService {
     if(type==='debt' && actor.role!=='merchant') {
       throw new ApiError(403,'forbidden','Only merchants create debt requests');
     }
-    return this.store.tx(async c=>{
+    const create=async c=>{
       const rel=await this.relationship(c,actor,id,{lock:true,write:true});
       const prior=await c.query('SELECT o.id,o.status,o.approval_method,o.auto_policy_version,o.request_digest,fm.id AS movement_id FROM relationship_operations o LEFT JOIN financial_movements fm ON fm.source_operation_id=o.id WHERE o.created_by=$1 AND o.idempotency_key=$2',
         [actor.id,idempotency]);
@@ -125,7 +134,7 @@ export class FinancialLedgerService {
       const creditWarning=type==='debt'
         ?await this.store.credit.evaluateNewDebt(c,id,unit,amount):null;
       const merchantReceipt=type==='payment' && actor.role==='merchant';
-      const policy=type==='debt' ? (await c.query('SELECT enabled,version,(effective_at<=COALESCE($2::timestamptz,clock_timestamp())) AS applies FROM relationship_auto_approval_policies WHERE relationship_id=$1',
+      const policy=type==='debt' && !manualOnly ? (await c.query('SELECT enabled,version,(effective_at<=COALESCE($2::timestamptz,clock_timestamp())) AS applies FROM relationship_auto_approval_policies WHERE relationship_id=$1',
         [id,date])).rows[0] : null;
       const delegated=policy?.enabled===true && policy.applies===true;
       const approved=merchantReceipt || delegated;
@@ -156,7 +165,8 @@ export class FinancialLedgerService {
         approval_method:approvalMethod,
         auto_policy_version:policyVersion,
         ledger_posted:posted,replayed:false,credit_warning:creditWarning};
-    });
+    };
+    return tx?create(tx):this.store.tx(create);
   }
 
   async decideOperation(actor,relationshipId,operationId,body) {

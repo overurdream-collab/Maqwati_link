@@ -372,6 +372,8 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
       unitPrice: booking.unitPrice,
       currency: booking.currency,
       settlement: _bookingSettlement(booking.settlement),
+      createdByRole: booking.createdByRole,
+      debtStatus: booking.debtStatus,
     );
   }
 
@@ -462,6 +464,28 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
     }
   }
 
+  Future<void> _modifyBookings(MerchantBookingAction action,
+      List<String> ids, Map<String,String> unitPrices) async {
+    final gateway = widget.bookingGateway;
+    if (gateway is! BookingFulfillmentGateway || !_serverBookingsEnabled) {
+      throw StateError('Booking actions require the financial server');
+    }
+    try {
+      final rows = await (gateway as BookingFulfillmentGateway)
+          .modifyBookings(action, ids, unitPrices: unitPrices);
+      if (!mounted) return;
+      setState(() {
+        final replacements = {for (final row in rows) row.id: row};
+        for (var i = 0; i < _remoteBookings.length; i++) {
+          final updated = replacements[_remoteBookings[i].id];
+          if (updated != null) _remoteBookings[i] = _draftFromServer(updated);
+        }
+      });
+    } finally {
+      if (mounted) await _loadServerBookings();
+    }
+  }
+
   Future<void> _updateBookingStatus(String id, ReservationStatus status) async {
     final index = _remoteBookings.indexWhere((booking) => booking.id == id);
     final gateway = widget.bookingGateway;
@@ -472,16 +496,14 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
       });
       return;
     }
-    final previous = _remoteBookings[index];
-    setState(() => _remoteBookings[index] = previous.withStatus(status));
     try {
       final updated =
           await gateway.updateMerchantBookingStatus(id, _statusWire(status));
       if (!mounted) return;
-      setState(() => _remoteBookings[index] = _draftFromServer(updated));
+      final at = _remoteBookings.indexWhere((b) => b.id == id);
+      if (at >= 0) setState(() => _remoteBookings[at] = _draftFromServer(updated));
     } catch (error) {
       if (!mounted) return;
-      setState(() => _remoteBookings[index] = previous);
       _message(_bookingErrorText(error));
     }
   }
@@ -1183,6 +1205,11 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
     );
   }
 
+  void _openBookingManager() {
+    setState(() => _bookingsOpen = true);
+    if (_serverBookingsEnabled) _loadServerBookings(includeSettings: true);
+  }
+
   Widget _bookingManager() {
     return MerchantBookingsScreen(
         bookings: _allBookings,
@@ -1194,6 +1221,9 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         },
         onAddBooking: _addBooking,
         onUpdateBooking: _updateBookingStatus,
+        onModifyBookings: widget.bookingGateway is BookingFulfillmentGateway &&
+                _bookingReportsAvailable ? _modifyBookings : null,
+        onRefreshBookings: _serverBookingsEnabled ? _loadServerBookings : null,
         onBack: () => setState(() => _bookingsOpen = false),
         state: widget.state,
         merchantId: widget.merchantId,
@@ -1511,9 +1541,9 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
           children: [
             _section(c, Icons.event_note_outlined, 'حجوزات اليوم',
                 'كشف واحد لتجهيز الطلبات بدلاً من الاتصالات',
-                action: TextButton(
+                action: FilledButton(
                   key: const Key('open_bookings_screen'),
-                  onPressed: () => setState(() => _bookingsOpen = true),
+                  onPressed: _openBookingManager,
                   child: const Text('إدارة الكل'),
                 )),
             if (_bookingsLoading) ...[
@@ -1673,7 +1703,13 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                     fontWeight: FontWeight.w700)),
           ],
         )),
-        PopupMenuButton<ReservationStatus>(
+        if (order.createdByRole != null)
+          IconButton(
+            tooltip: 'إدارة الحجز',
+            onPressed: _openBookingManager,
+            icon: const Icon(Icons.manage_search_rounded),
+          )
+        else PopupMenuButton<ReservationStatus>(
           tooltip: 'حالة الحجز المحلي',
           onSelected: (status) => setState(() {
             final index = _draftBookings.indexWhere((b) => b.id == order.id);

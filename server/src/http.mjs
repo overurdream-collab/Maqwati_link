@@ -314,8 +314,8 @@ export function createApi({store,verify,monitor}) {
         requireRole(actor,'customer');
         return json(res,200,await store.storefront.customer(actor,customerStorefront[1]));
       }
-      // Operational bookings. These routes never create a debt, payment,
-      // ledger entry, or customer financial consent.
+      // Only explicit conversion creates a pending debt request. None of
+      // these routes posts a ledger entry or grants financial consent.
       const bookingArrivals=path.match(/^\/v1\/(merchant|customer)\/booking-arrivals$/);
       if(method==='GET' && bookingArrivals){
         requireRole(actor,bookingArrivals[1]);
@@ -348,6 +348,10 @@ export function createApi({store,verify,monitor}) {
         const result=await store.bookings.createMerchant(actor,body,req.headers['idempotency-key']);
         return json(res,result.replayed?200:201,{...result.booking,replayed:result.replayed});
       }
+      if(method==='POST' && path==='/v1/merchant/bookings/batch'){
+        requireRole(actor,'merchant');
+        return json(res,200,await store.bookings.merchantBatch(actor,body));
+      }
       const merchantBookingStatus=path.match(/^\/v1\/merchant\/bookings\/([\w-]+)\/status$/);
       if(method==='POST' && merchantBookingStatus){
         requireRole(actor,'merchant');
@@ -364,6 +368,11 @@ export function createApi({store,verify,monitor}) {
         requireRole(actor,'customer');
         const result=await store.bookings.createCustomer(actor,body,req.headers['idempotency-key']);
         return json(res,result.replayed?200:201,{...result.booking,replayed:result.replayed});
+      }
+      const customerBookingConfirm=path.match(/^\/v1\/customer\/bookings\/([\w-]+)\/confirm$/);
+      if(method==='POST' && customerBookingConfirm){
+        requireRole(actor,'customer');
+        return json(res,200,await store.bookings.confirmCustomer(actor,customerBookingConfirm[1],body));
       }
       const customerBookingCancel=path.match(/^\/v1\/customer\/bookings\/([\w-]+)\/cancel$/);
       if(method==='POST' && customerBookingCancel){

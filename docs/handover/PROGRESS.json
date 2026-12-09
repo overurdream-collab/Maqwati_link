@@ -485,6 +485,18 @@
         "qa/ui/booking-arrivals.mjs"
       ],
       "next_action": "حدّث خادم التجربة والبوابة، وابنِ APK مطابقًا؛ تحقق على الجهازين من الحركة ومن دخول OTP بقناة SMS الاختبار."
+    },
+    {
+      "id": "FC30",
+      "title": "اعتماد الحجوزات وتسليمها وتحويلها إلى مديونية معلقة",
+      "status": "implemented_pending_live",
+      "source_commit": "08e353bbe6199e11a0f1d4c1a3d653632cfb80e9",
+      "record": "docs/handover/steps/STEP-20261209-20-booking-fulfillment.md",
+      "evidence": [
+        "server/test/bookings.integration.test.mjs",
+        "qa/ui/booking-fulfillment.mjs"
+      ],
+      "next_action": "طبّق 025 في بيئة التجربة بعد 024، وحدّث خادم المالية والبوابة، وابنِ APK مطابقًا واختبر بالجهازين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

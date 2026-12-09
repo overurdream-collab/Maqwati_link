@@ -56,6 +56,10 @@ jobs:
         env:
           FINANCIAL_UI_SUITE: booking-arrivals
         run: node qa/financial/run.mjs
+      - name: Booking approval, delivery and manual debt conversion
+        env:
+          FINANCIAL_UI_SUITE: booking-fulfillment
+        run: node qa/financial/run.mjs
       - name: Financial journeys through the changed UI navigation
         run: node qa/financial/run.mjs
       - uses: actions/upload-artifact@v4

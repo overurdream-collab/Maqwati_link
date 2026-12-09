@@ -1,3 +1,4 @@
+import { fromTenThousandths, toTenThousandths } from './decimal.mjs';
 import { commercialAvailability } from './commercial_policy.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -26,8 +27,8 @@ const STATUSES = [
 const SETTLEMENTS = ['unknown', 'paid', 'unpaid'];
 const MERCHANT_TRANSITIONS = {
   awaiting_confirmation: ['confirmed', 'cancelled'],
-  confirmed: ['preparing', 'cancelled'],
-  preparing: ['ready', 'cancelled'],
+  confirmed: ['preparing', 'collected', 'cancelled'],
+  preparing: ['ready', 'collected', 'cancelled'],
   ready: ['collected', 'cancelled'],
   collected: [],
   cancelled: [],
@@ -39,7 +40,8 @@ const BOOKING_COLUMNS = `
   b.customer_id, b.customer_name, b.customer_phone, b.item, b.bundles,
   to_char(b.booking_day, 'YYYY-MM-DD') AS booking_day, b.pickup_time, b.note,
   b.unit_price, b.currency, b.settlement, b.status, b.created_by_role,
-  b.created_at, b.created_at::text AS cursor_created_at, b.updated_at`;
+  b.created_at, b.created_at::text AS cursor_created_at, b.updated_at, b.debt_operation_id,
+  (SELECT status FROM relationship_operations o WHERE o.id=b.debt_operation_id) AS debt_status`;
 
 function bookingJson(row) {
   return {
@@ -61,6 +63,7 @@ function bookingJson(row) {
     created_by_role: row.created_by_role,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    debt_status: row.debt_status ?? null,
   };
 }
 
@@ -416,7 +419,7 @@ export class BookingService {
         CASE
           WHEN b.updated_at = b.created_at THEN b.created_by_role
           WHEN a.action = 'status_changed' THEN 'merchant'
-          WHEN a.action = 'cancelled' THEN 'customer'
+          WHEN a.action IN ('cancelled','customer_confirmed') THEN 'customer'
           ELSE NULL
         END AS updated_by_role
       FROM recent b
@@ -424,7 +427,7 @@ export class BookingService {
       LEFT JOIN LATERAL (
         SELECT action FROM fin08_audit_events
         WHERE entity_type = 'booking' AND entity_id = b.id::text
-          AND event_time = b.updated_at AND action IN ('status_changed','cancelled')
+          AND event_time = b.updated_at AND action IN ('status_changed','cancelled','customer_confirmed')
         ORDER BY id DESC LIMIT 1
       ) a ON b.updated_at <> b.created_at
       ORDER BY b.updated_at DESC, b.id DESC`, [actor.id, Number(limit)]);
@@ -513,15 +516,18 @@ export class BookingService {
     const next = statusValue(body.status);
     return this.store.tx(async (c) => {
       const { rows } = await c.query(
-        `SELECT id,status FROM bookings WHERE id=$1 AND merchant_id=$2 FOR UPDATE`,
+        `SELECT id,status,created_by_role FROM bookings WHERE id=$1 AND merchant_id=$2 FOR UPDATE`,
         [id, actor.id]);
       const current = rows[0];
       if (!current) throw new ApiError(404, 'not_found', 'Booking not found');
-      if (!MERCHANT_TRANSITIONS[current.status].includes(next)) {
-        throw conflict('لا يمكن الانتقال إلى هذه الحالة من الحالة الحالية');
+      if (next === 'confirmed' && current.created_by_role !== 'customer') {
+        throw conflict('بانتظار موافقة العميل على هذا الحجز');
       }
       if (next === current.status) {
         return this._byId(c, id, { merchantId: actor.id });
+      }
+      if (!MERCHANT_TRANSITIONS[current.status].includes(next)) {
+        throw conflict('لا يمكن الانتقال إلى هذه الحالة من الحالة الحالية');
       }
       await c.query(
         `UPDATE bookings SET status=$2,updated_at=now() WHERE id=$1`,
@@ -531,6 +537,119 @@ export class BookingService {
         to: next,
       });
       return this._byId(c, id, { merchantId: actor.id });
+    });
+  }
+
+  async confirmCustomer(actor, bookingId, body) {
+    if (actor.role !== 'customer') throw new ApiError(403,'forbidden','Customer required');
+    const id = uuid(bookingId, 'booking_id');
+    const bundles = bundleValue(body.bundles);
+    return this.store.tx(async c => {
+      const row = (await c.query(
+        'SELECT * FROM bookings WHERE id=$1 AND customer_id=$2 FOR UPDATE',
+        [id, actor.id])).rows[0];
+      if (!row) throw new ApiError(404,'not_found','Booking not found');
+      if (row.created_by_role !== 'merchant') throw conflict('لا يمكنك اعتماد حجز أرسلته أنت');
+      if (row.status === 'confirmed' && row.bundles === bundles) {
+        return this._byId(c,id,{customerId: actor.id});
+      }
+      if (row.status !== 'awaiting_confirmation') throw conflict('الحجز لا ينتظر الموافقة');
+      const rel = await this.store.ledger.relationship(c,actor,row.relationship_id,{lock:true,write:true});
+      if (rel.status !== 'approved') throw conflict('لا توجد علاقة معتمدة');
+      await c.query("UPDATE bookings SET status='confirmed',bundles=$2,updated_at=now() WHERE id=$1",
+        [id,bundles]);
+      await this.store.audit(c,actor.id,'booking',id,'customer_confirmed',{bundles});
+      return this._byId(c,id,{customerId: actor.id});
+    });
+  }
+
+  async merchantBatch(actor, body) {
+    if (actor.role !== 'merchant') throw new ApiError(403,'forbidden','Merchant required');
+    const action = body.action;
+    if (!['approve','deliver','debt'].includes(action)) throw invalid('إجراء غير مدعوم');
+    if (!Array.isArray(body.booking_ids) || !body.booking_ids.length || body.booking_ids.length > 100) {
+      throw invalid('حدد من حجز واحد إلى 100 حجز');
+    }
+    const ids = body.booking_ids.map(id => uuid(id,'booking_id').toLowerCase());
+    if (new Set(ids).size !== ids.length) throw invalid('قائمة الحجوزات تحتوي تكراراً');
+    const prices = new Map();
+    if (body.unit_prices !== undefined) {
+      if (action !== 'debt' || body.unit_prices === null ||
+          typeof body.unit_prices !== 'object' || Array.isArray(body.unit_prices)) {
+        throw invalid('أسعار الوحدات متاحة عند تحويل الحجوزات فقط');
+      }
+      const selected = new Set(ids);
+      for (const [rawId, value] of Object.entries(body.unit_prices)) {
+        const id = uuid(rawId,'booking_id');
+        if (!selected.has(id) || prices.has(id)) throw invalid('الحجز غير محدد أو مكرر');
+        const price = optionalPrice(value);
+        if (price == null) throw invalid('أدخل سعر وحدة صالحاً');
+        prices.set(id,price);
+      }
+    }
+    if (action === 'debt' && body.confirm_unpaid !== true) {
+      throw invalid('أكد أن الأصناف سُلّمت ولم تُسدّد');
+    }
+
+    return this.store.tx(async c => {
+      const {rows} = await c.query(
+        'SELECT * FROM bookings WHERE merchant_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE',
+        [actor.id,ids]);
+      if (rows.length !== ids.length) throw new ApiError(404,'not_found','أحد الحجوزات غير متاح');
+      // Ledger locks phone ownership; acquire it in canonical order before any
+      // per-customer write or shared quota lock across the entire batch.
+      if (action === 'debt') {
+        const phones = (await c.query(`
+          SELECT DISTINCT normalized_phone FROM merchant_contacts
+          WHERE merchant_id=$1 AND id=ANY($2::uuid[]) ORDER BY normalized_phone`,
+          [actor.id,rows.map(row => row.contact_id)])).rows;
+        for (const phone of phones) await this.store.lockPhone(c,phone.normalized_phone);
+      }
+      for (const row of rows) {
+        if (action === 'debt') {
+          const price = prices.get(row.id);
+          if (row.debt_operation_id) {
+            if (price != null && toTenThousandths(price) !== toTenThousandths(row.unit_price)) {
+              throw conflict('سبق تحويل الحجز بسعر مختلف');
+            }
+            continue;
+          }
+          if (row.status !== 'collected' || row.settlement === 'paid') {
+            throw conflict('لا يُحوّل إلا حجز تم تسليمه ولم يُسدّد');
+          }
+          if (price != null && row.unit_price != null &&
+              toTenThousandths(price) !== toTenThousandths(row.unit_price)) {
+            throw conflict('لا يمكن استبدال سعر الحجز عند التحويل');
+          }
+          const unitPrice = row.unit_price ?? price;
+          if (unitPrice == null) throw conflict('حدد سعر الوحدة للحجز قبل تحويله');
+          const amount = money(fromTenThousandths(toTenThousandths(unitPrice) * BigInt(row.bundles)));
+          const result = await this.store.ledger.createBookingDebt(c,actor,row.relationship_id,{
+            amount,currency:row.currency,description:`حجز: ${row.item} × ${row.bundles}`,
+          },`booking-debt:${row.id}:${randomUUID()}`);
+          if (result.status !== 'pending' || result.ledger_posted) throw conflict('تعذر حفظ الطلب معلقاً');
+          await c.query(
+            "UPDATE bookings SET debt_operation_id=$2,unit_price=$3,settlement='unpaid' WHERE id=$1",
+            [row.id,result.operation_id,unitPrice]);
+          await this.store.audit(c,actor.id,'booking',row.id,'debt_requested',{operation_id:result.operation_id});
+          continue;
+        }
+        const next = action === 'approve' ? 'confirmed' : 'collected';
+        if (action === 'approve' && row.created_by_role !== 'customer') {
+          throw conflict('حجوزات التاجر تنتظر موافقة العميل');
+        }
+        if (row.status === next) continue;
+        if (!MERCHANT_TRANSITIONS[row.status].includes(next)) {
+          throw conflict(action === 'approve' ? 'أحد الحجوزات لا ينتظر الاعتماد' : 'اعتمد الحجز قبل التسليم');
+        }
+        await c.query('UPDATE bookings SET status=$2,updated_at=now() WHERE id=$1',[row.id,next]);
+        await this.store.audit(c,actor.id,'booking',row.id,'status_changed',{from:row.status,to:next});
+      }
+      const result = await c.query(`
+        SELECT ${BOOKING_COLUMNS} FROM bookings b
+        JOIN merchant_profiles mp ON mp.merchant_id=b.merchant_id
+        WHERE b.merchant_id=$1 AND b.id=ANY($2::uuid[]) ORDER BY b.id`,[actor.id,ids]);
+      return {items:result.rows.map(bookingJson),next_cursor:null};
     });
   }
 
