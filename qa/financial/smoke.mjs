@@ -153,7 +153,7 @@ try {
  await fillContactField('رقم الجوال',localContactPhone.slice(1));
  const saveContact=dialog.getByRole('button',{name:'حفظ العميل',exact:true});
  await saveContact.dispatchEvent('click');
- await dialog.getByText('أدخل رقم جوال يمني من 9 أرقام أو رقماً دولياً صالحاً.').waitFor();
+ await dialog.getByText('أدخل رقم جوال يمني أو رقمًا بالمفتاح الدولي.').waitFor();
  await fillContactField('رقم الجوال',localContactPhone);
  await saveContact.dispatchEvent('click');
  await dialog.waitFor({state:'hidden'});
