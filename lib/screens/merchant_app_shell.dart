@@ -413,7 +413,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
     ));
   }
 
-  void _showNotifications() {
+  void _showNotifications({MaqwatiNotificationEvent? booking}) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -422,7 +422,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
       builder: (_) => ValueListenableBuilder<Map<String, dynamic>>(
           valueListenable: _state.financialPreview,
           builder: (context, data, _) => MaqwatiNotificationsSheet(
-              events: financialNotificationEvents(data))),
+              events: [if (booking != null) booking, ...financialNotificationEvents(data)])),
     );
   }
 
@@ -479,7 +479,13 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
     return MaqwatiIncomingNotificationHost(
       event: widget.incomingNotification ??
           financialNotificationEvent(_cycle?.latestLiveNotification),
-      onOpen: (_) => _showNotifications(),
+      bookingGateway: widget.gateway is BookingArrivalsGateway
+          ? widget.gateway as BookingArrivalsGateway
+          : null,
+      bookingRole: ParticipantRole.merchant,
+      bookingScope: widget.merchantId,
+      onOpen: (event) => _showNotifications(
+          booking: event.category == 'حجز' ? event : null),
       child: WorkspaceScaffold(
         navigatorKey: _navigator,
         navigationToken: (_selectedIndex, _selectedCustomer?.id),

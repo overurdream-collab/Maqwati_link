@@ -16,6 +16,7 @@ try {
   ['merchant-account','qa/financial/merchant-account.mjs'],
   ['home-currencies','qa/ui/home-currencies.mjs'],
   ['home-queues','qa/ui/home-queues.mjs'],
+  ['booking-arrivals','qa/ui/booking-arrivals.mjs'],
   ['movement-report','qa/ui/movement-report.mjs'],
   ['settings','qa/ui/settings.mjs'],
  ]);

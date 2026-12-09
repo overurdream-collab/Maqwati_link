@@ -303,7 +303,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
     super.dispose();
   }
 
-  void _notifications() {
+  void _notifications({MaqwatiNotificationEvent? booking}) {
     showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
@@ -311,7 +311,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
         builder: (_) => ValueListenableBuilder<Map<String, dynamic>>(
             valueListenable: _state.financialPreview,
             builder: (context, data, _) => MaqwatiNotificationsSheet(
-                events: _canViewPrivateData ? financialNotificationEvents(data) : const [])));
+                events: _canViewPrivateData ? [if (booking != null) booking, ...financialNotificationEvents(data)] : const [])));
   }
 
   void _settings() {
@@ -398,7 +398,14 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
         event: _canViewPrivateData
             ? financialNotificationEvent(_cycle?.latestLiveNotification)
             : null,
-        onOpen: (_) => _notifications(),
+        bookingGateway: _canViewPrivateData &&
+                widget.bookingGateway is BookingArrivalsGateway
+            ? widget.bookingGateway as BookingArrivalsGateway
+            : null,
+        bookingRole: ParticipantRole.customer,
+        bookingScope: _canViewPrivateData ? widget.customerId : null,
+        onOpen: (event) => _notifications(
+            booking: event.category == 'حجز' ? event : null),
         child: _buildWorkspace(context),
       ));
 

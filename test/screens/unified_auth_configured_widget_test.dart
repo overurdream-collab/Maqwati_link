@@ -23,6 +23,9 @@ void main() {
     expect(otp.identityBaseUri, MaqwatiApiConfig.origin);
     expect(otp.manualRequestIdOnly, isFalse);
     expect(find.byKey(const Key('otp_request')), findsOneWidget);
+    expect(find.byKey(const Key('approved_blue_3d_maqwati_wordmark')),
+        findsOneWidget);
+    expect(find.byKey(const Key('maqwati_horizontal_logo')), findsNothing);
     expect(find.text('التحقق من رقم الجوال'), findsOneWidget);
     expect(find.byKey(const Key('otp_request_id')), findsNothing);
     expect(find.byKey(const Key('pilot_url')), findsNothing);
@@ -30,6 +33,30 @@ void main() {
     expect(find.byKey(const Key('otp_manual_request_id')), findsNothing);
     // Neither a financial dashboard nor an SMS request is created by navigation.
     expect(find.text('الحركة'), findsNothing);
+  }, skip: MaqwatiApiConfig.origin == null);
+
+  testWidgets(
+      'forgot PIN uses the existing OTP route in the selected preview palette',
+      (tester) async {
+    await tester.pumpWidget(const QatLinkApp());
+    await tester.tap(find.byTooltip('اختيار المظهر الوردي'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('login_phone')), '771234567');
+    final recover = find.byKey(const Key('login_forgot_pin'));
+    await tester.ensureVisible(recover);
+    await tester.tap(recover);
+    await tester.pumpAndSettle();
+    final otp = tester.widget<Fin25OtpScreen>(find.byType(Fin25OtpScreen));
+    expect(otp.baseUri, MaqwatiApiConfig.origin);
+    expect(otp.registrationPink, isNull);
+    expect(otp.appearancePreviewPink, isTrue);
+    expect(
+        Theme.of(tester.element(find.byKey(const Key('otp_request'))))
+            .extension<PremiumVisualPalette>()!
+            .feminineIdentity,
+        isTrue);
+    expect(find.byKey(const Key('otp_request')), findsOneWidget);
+    expect(find.byKey(const Key('otp_code')), findsNothing);
   }, skip: MaqwatiApiConfig.origin == null);
 
   testWidgets('registration uses same origin and explicitly requested role',

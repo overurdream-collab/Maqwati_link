@@ -52,6 +52,10 @@ jobs:
         env:
           FINANCIAL_UI_SUITE: movement-report
         run: node qa/financial/run.mjs
+      - name: Booking arrival animation on the verified merchant and customer
+        env:
+          FINANCIAL_UI_SUITE: booking-arrivals
+        run: node qa/financial/run.mjs
       - name: Financial journeys through the changed UI navigation
         run: node qa/financial/run.mjs
       - uses: actions/upload-artifact@v4

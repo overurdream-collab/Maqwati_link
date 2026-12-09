@@ -121,6 +121,22 @@ test('bookings are relationship-scoped, idempotent, non-financial, and tenant-is
       assert.equal(customerCreated.booking.created_by_role, 'customer');
       assert.equal(customerCreated.booking.status, 'awaiting_confirmation');
 
+      const arrivalKeys = ['created_at', 'created_by_role', 'id', 'item',
+        'merchant_name', 'status', 'updated_at', 'updated_by_role'];
+      const merchantArrivals = await store.bookings.arrivals(merchant);
+      const customerArrivals = await store.bookings.arrivals(customer);
+      assert.equal(merchantArrivals.scope, 'booking_arrivals');
+      assert.equal(merchantArrivals.items.length, 2);
+      assert.deepEqual(customerArrivals.items, merchantArrivals.items);
+      assert.deepEqual(Object.keys(merchantArrivals.items[0]).sort(), arrivalKeys);
+      assert.equal(merchantArrivals.items.find(row => row.id === customerCreated.booking.booking_id).updated_by_role, 'customer');
+      assert.equal(customerArrivals.items.find(row => row.id === first.booking.booking_id).updated_by_role, 'merchant');
+      assert.deepEqual((await store.bookings.arrivals(otherMerchant)).items, []);
+      assert.deepEqual((await store.bookings.arrivals(otherCustomer)).items, []);
+      assert.equal((await store.bookings.arrivals(merchant, 1)).items.length, 1);
+      await assert.rejects(() => store.bookings.arrivals(merchant, '51'), { status: 422 });
+      await assert.rejects(() => store.bookings.arrivals(identity), { status: 403 });
+
       const merchantPage = await store.bookings.listMerchant(merchant, {
         day, limit: 1,
       });
@@ -191,6 +207,11 @@ test('bookings are relationship-scoped, idempotent, non-financial, and tenant-is
         customer, awaiting.booking.booking_id,
       );
       assert.equal(cancelled.status, 'cancelled');
+      const updatedArrivals = (await store.bookings.arrivals(merchant)).items;
+      assert.equal(updatedArrivals[0].id, awaiting.booking.booking_id);
+      assert.equal(updatedArrivals[0].updated_by_role, 'customer');
+      assert.equal(updatedArrivals.find(row => row.id === customerCreated.booking.booking_id).updated_by_role, 'merchant');
+
       await assert.rejects(() => store.bookings.cancelCustomer(
         customer, awaiting.booking.booking_id,
       ), { status: 409 });

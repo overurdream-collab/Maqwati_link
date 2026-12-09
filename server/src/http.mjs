@@ -316,6 +316,11 @@ export function createApi({store,verify,monitor}) {
       }
       // Operational bookings. These routes never create a debt, payment,
       // ledger entry, or customer financial consent.
+      const bookingArrivals=path.match(/^\/v1\/(merchant|customer)\/booking-arrivals$/);
+      if(method==='GET' && bookingArrivals){
+        requireRole(actor,bookingArrivals[1]);
+        return json(res,200,await store.bookings.arrivals(actor,url.searchParams.get('limit')??'50'));
+      }
       if(method==='GET' && path==='/v1/merchant/booking-settings'){
         requireRole(actor,'merchant');
         return json(res,200,await store.bookings.settings(actor));

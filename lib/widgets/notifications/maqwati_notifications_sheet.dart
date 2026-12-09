@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
-import '../auth/auth_brand_hero.dart';
+import '../../theme/premium_tokens.dart';
 import 'maqwati_peeking_mascot.dart';
 
 /// The feed is empty until a trusted notifications API supplies real events.
@@ -27,7 +27,9 @@ MaqwatiNotificationEvent? financialNotificationEvent(Object? value) {
   final title = value['title'];
   final message = value['message'];
   final received = value['received_at'];
-  if (id is! String || title is! String || message is! String ||
+  if (id is! String ||
+      title is! String ||
+      message is! String ||
       received is! String) {
     return null;
   }
@@ -43,29 +45,23 @@ MaqwatiNotificationEvent? financialNotificationEvent(Object? value) {
 }
 
 List<MaqwatiNotificationEvent> financialNotificationEvents(
-    Map<String, dynamic> preview) {
+  Map<String, dynamic> preview,
+) {
   final notices = preview['notifications'];
   if (notices is! List) return const [];
-  return notices.map(financialNotificationEvent)
-      .whereType<MaqwatiNotificationEvent>().toList();
+  return notices
+      .map(financialNotificationEvent)
+      .whereType<MaqwatiNotificationEvent>()
+      .toList();
 }
 
-class MaqwatiNotificationsSheet extends StatefulWidget {
+class MaqwatiNotificationsSheet extends StatelessWidget {
   const MaqwatiNotificationsSheet({
     super.key,
     this.events = const <MaqwatiNotificationEvent>[],
   });
 
   final List<MaqwatiNotificationEvent> events;
-
-  @override
-  State<MaqwatiNotificationsSheet> createState() =>
-      _MaqwatiNotificationsSheetState();
-}
-
-class _MaqwatiNotificationsSheetState extends State<MaqwatiNotificationsSheet> {
-  bool _showPreview = false;
-  int _previewCounter = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -77,30 +73,46 @@ class _MaqwatiNotificationsSheetState extends State<MaqwatiNotificationsSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const MaqwatiBrandMark(height: 58),
+            const Center(
+              child: Image(
+                image: AssetImage(PremiumTokens.logoAsset),
+                width: 58,
+                height: 58,
+                semanticLabel: 'شعار مقوتي لينك',
+              ),
+            ),
             const SizedBox(height: 10),
-            Text('التنبيهات والحجوزات',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: c.text, fontSize: 19, fontWeight: FontWeight.w900)),
+            Text(
+              'التنبيهات والحجوزات',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: c.text,
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
             const SizedBox(height: 8),
-            if (widget.events.isEmpty) ...[
+            if (events.isEmpty) ...[
               const MaqwatiPeekingMascot(
-                  key: Key('notifications_empty_mascot'),
-                  animate: false,
-                  size: 75),
+                key: Key('notifications_empty_mascot'),
+                animate: false,
+                size: 75,
+              ),
               const SizedBox(height: 9),
-              Text('لا توجد تنبيهات متصلة بالخادم حالياً.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: c.muted, fontSize: 13)),
+              Text(
+                'لا توجد تنبيهات متصلة بالخادم حالياً.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
             ] else
-              for (final event in widget.events) ...[
+              for (final event in events) ...[
                 MaqwatiArrivalCard(
                   key: ValueKey(event.id),
                   category: event.category,
                   title: event.title,
                   message: event.message,
-                  isNew: DateTime.now()
+                  isNew:
+                      DateTime.now()
                           .difference(event.receivedAt)
                           .inSeconds
                           .abs() <
@@ -108,30 +120,6 @@ class _MaqwatiNotificationsSheetState extends State<MaqwatiNotificationsSheet> {
                 ),
                 const SizedBox(height: 9),
               ],
-            const SizedBox(height: 17),
-            OutlinedButton.icon(
-              key: const Key('preview_mascot_animation'),
-              onPressed: () => setState(() {
-                _showPreview = true;
-                _previewCounter++;
-              }),
-              icon: const Icon(Icons.auto_awesome_outlined),
-              label: const Text('معاينة حركة الشخصية'),
-            ),
-            if (_showPreview) ...[
-              const SizedBox(height: 9),
-              Text('معاينة شكلية فقط — لم يتم إرسال أي إشعار.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: c.muted, fontSize: 11)),
-              const SizedBox(height: 8),
-              MaqwatiArrivalCard(
-                key: ValueKey('preview-$_previewCounter'),
-                isNew: true,
-                category: 'معاينة حركة',
-                title: 'مرحباً بك في مقوتي لينك',
-                message: 'هكذا تطل الشخصية عند ظهور إشعار داخل التطبيق.',
-              ),
-            ],
           ],
         ),
       ),

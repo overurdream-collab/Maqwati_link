@@ -516,6 +516,49 @@ class BookingPage {
   bool get hasMore => nextCursor != null;
 }
 
+/// Minimal role-scoped snapshot used only for foreground booking arrivals.
+class BookingArrival {
+  const BookingArrival({
+    required this.id,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.createdBy,
+    this.updatedBy,
+  });
+
+  final String id, status;
+  final DateTime createdAt, updatedAt;
+  final ParticipantRole createdBy;
+  final ParticipantRole? updatedBy;
+
+  factory BookingArrival.fromJson(Map<String, dynamic> data) {
+    ParticipantRole parseRole(String role) => switch (role) {
+          'merchant' => ParticipantRole.merchant,
+          'customer' => ParticipantRole.customer,
+          _ => throw const FormatException('Invalid booking actor'),
+        };
+    final status = _str(data, 'status');
+    if (!_bookingStatuses.contains(status)) {
+      throw const FormatException('Invalid booking status');
+    }
+    return BookingArrival(
+      id: _str(data, 'id'),
+      status: status,
+      createdAt: _date(data, 'created_at'),
+      updatedAt: _date(data, 'updated_at'),
+      createdBy: parseRole(_str(data, 'created_by_role')),
+      updatedBy: data['updated_by_role'] == null
+          ? null
+          : parseRole(_str(data, 'updated_by_role')),
+    );
+  }
+}
+
+abstract interface class BookingArrivalsGateway {
+  Future<List<BookingArrival>> bookingArrivals(ParticipantRole role);
+}
+
 abstract class BookingGateway {
   Future<BookingSettingsRecord> merchantBookingSettings();
   Future<BookingSettingsRecord> customerMerchantBookingSettings(
@@ -610,7 +653,8 @@ class Fin08HttpClaimsGateway
     implements
         Fin08ClaimsGateway,
         Fin08MerchantRelationshipsGateway,
-        BookingGateway {
+        BookingGateway,
+        BookingArrivalsGateway {
   Fin08HttpClaimsGateway(
       {required this.baseUri,
       required this.client,
@@ -1471,6 +1515,27 @@ class Fin08HttpClaimsGateway
       return BookingSettingsRecord.fromJson(data);
     } on FormatException {
       throw const Fin08ApiError('إعدادات حجز غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  @override
+  Future<List<BookingArrival>> bookingArrivals(ParticipantRole role) async {
+    final data = await _request('GET', 'v1/${role.name}/booking-arrivals');
+    final items = data['items'];
+    if (data['scope'] != 'booking_arrivals' || items is! List || items.length > 50) {
+      throw const Fin08ApiError('رد حجوزات غير صالح من الخادم.',
+          code: 'invalid_response');
+    }
+    try {
+      return items.map((row) {
+        if (row is! Map<String, dynamic>) {
+          throw const FormatException('Invalid booking arrival');
+        }
+        return BookingArrival.fromJson(row);
+      }).toList(growable: false);
+    } on FormatException {
+      throw const Fin08ApiError('رد حجوزات غير صالح من الخادم.',
           code: 'invalid_response');
     }
   }

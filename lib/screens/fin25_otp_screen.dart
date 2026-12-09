@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/maqwati_navigation.dart';
-import '../widgets/auth/auth_brand_hero.dart';
+import '../theme/premium_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../services/fin25_otp_client.dart';
@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 class Fin25OtpScreen extends StatefulWidget {
   const Fin25OtpScreen({super.key, required this.phone, required this.baseUri,
     this.httpClient, this.identityClient, this.requestedRole, this.displayName, this.registrationPink,
+    this.appearancePreviewPink,
     this.manualRequestIdOnly = false, this.pilotAccessKey, this.identityBaseUri,
     this.isDark = false, this.onToggleTheme});
   final String phone;
@@ -24,6 +25,8 @@ class Fin25OtpScreen extends StatefulWidget {
   final String? requestedRole;
   final String? displayName;
   final bool? registrationPink;
+  /// Temporary public-login palette; never passed to account activation.
+  final bool? appearancePreviewPink;
   /// Real Android login test: only verification, not SMS request from Android.
   final bool manualRequestIdOnly;
   final String? pilotAccessKey;
@@ -152,7 +155,7 @@ class _Fin25OtpScreenState extends State<Fin25OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pink = widget.registrationPink;
+    final pink = widget.registrationPink ?? widget.appearancePreviewPink;
     if (pink == null) return _otpForm(context);
     return Theme(
       data: AppTheme.build(
@@ -167,7 +170,29 @@ class _Fin25OtpScreenState extends State<Fin25OtpScreen> {
     body: SafeArea(child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: ListView(padding: const EdgeInsets.all(22), children: [
-        const MaqwatiBrandMark(height: 62),
+        Center(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(
+                alpha: Theme.of(context).brightness == Brightness.dark ? .92 : .5,
+              ),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: context.premium.outline),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Image.asset(
+                PremiumTokens.logoAsset,
+                key: const Key('approved_blue_3d_maqwati_wordmark'),
+                height: 54,
+                width: 160,
+                semanticLabel: 'شعار مقوتي لينك',
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 8),
         const Icon(Icons.verified_user_outlined, size: 52),
         const SizedBox(height: 12),

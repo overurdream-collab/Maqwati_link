@@ -471,6 +471,20 @@
         "qa/financial/smoke.mjs"
       ],
       "next_action": "ابنِ APK مطابقًا وجرّب الحفظ والإلغاء والاختيار والبحث ومسح الكود على الهاتف."
+    },
+    {
+      "id": "FC29",
+      "title": "توحيد هوية الدخول وحركة وصول الحجوزات",
+      "status": "implemented_pending_live",
+      "source_commit": "b3069a3598a0141f4033b84a1ae60b868a9798f0",
+      "record": "docs/handover/steps/STEP-20261209-19-login-booking-notification-identity.md",
+      "evidence": [
+        "test/screens/auth_screens_widget_test.dart",
+        "test/screens/unified_auth_configured_widget_test.dart",
+        "server/test/bookings.integration.test.mjs",
+        "qa/ui/booking-arrivals.mjs"
+      ],
+      "next_action": "حدّث خادم التجربة والبوابة، وابنِ APK مطابقًا؛ تحقق على الجهازين من الحركة ومن دخول OTP بقناة SMS الاختبار."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

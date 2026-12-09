@@ -1,5 +1,7 @@
 # حالة التنفيذ الحالية — 7 ديسمبر 2026
 
+**متابعة 9 ديسمبر (الدخول ووصول الحجوزات):** [الهوية الموحّدة ودخول SMS](handover/steps/STEP-20261209-19-login-booking-notification-identity.md).
+
 **متابعة 9 ديسمبر (اختصارات مستقلة):** [رفع الوسيط بين الاختصار ونموذج التسجيل](handover/steps/STEP-20261209-18-direct-quick-actions.md).
 
 **متابعة 9 ديسمبر (قائمة +):** [تظهر فوق الشريط السفلي](handover/steps/STEP-20261209-17-quick-add-above-bottom-nav.md) دون تغطيته.

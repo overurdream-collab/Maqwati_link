@@ -1,5 +1,9 @@
 # سجل التنفيذ — مقوتي لينك
 
+## 9 ديسمبر 2026 — الدخول وشعار OTP وحركة وصول الحجوزات
+
+[التنفيذ والتحقق](handover/steps/STEP-20261209-19-login-booking-notification-identity.md).
+
 ## 9 ديسمبر 2026 — اختصارات مستقلة عن سجل المطالبات
 
 [التنفيذ والتحقق](handover/steps/STEP-20261209-18-direct-quick-actions.md).

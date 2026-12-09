@@ -395,6 +395,42 @@ export class BookingService {
     });
   }
 
+  async arrivals(actor, limit = '50') {
+    if (!actor || !['merchant', 'customer'].includes(actor.role)) {
+      throw new ApiError(403, 'forbidden', 'Booking participant required');
+    }
+    if (!/^[1-9][0-9]?$/.test(String(limit)) || Number(limit) > 50) {
+      throw invalid('Booking arrivals limit must be between 1 and 50');
+    }
+    const ownedBy = actor.role === 'merchant' ? 'merchant_id' : 'customer_id';
+    // A scoped bounded projection, across all pickup dates. Audit lookup is
+    // indexed by entity and emission time. Do not project private booking details.
+    const { rows } = await this.store.pool.query(`
+      WITH recent AS MATERIALIZED (
+        SELECT id, merchant_id, status, created_at, updated_at, created_by_role, item
+        FROM bookings WHERE ${ownedBy} = $1
+        ORDER BY updated_at DESC, id DESC LIMIT $2
+      )
+      SELECT b.id, b.status, b.created_at, b.updated_at, b.created_by_role,
+        b.item, mp.verified_display_name AS merchant_name,
+        CASE
+          WHEN b.updated_at = b.created_at THEN b.created_by_role
+          WHEN a.action = 'status_changed' THEN 'merchant'
+          WHEN a.action = 'cancelled' THEN 'customer'
+          ELSE NULL
+        END AS updated_by_role
+      FROM recent b
+      JOIN merchant_profiles mp ON mp.merchant_id = b.merchant_id
+      LEFT JOIN LATERAL (
+        SELECT action FROM fin08_audit_events
+        WHERE entity_type = 'booking' AND entity_id = b.id::text
+          AND event_time = b.updated_at AND action IN ('status_changed','cancelled')
+        ORDER BY id DESC LIMIT 1
+      ) a ON b.updated_at <> b.created_at
+      ORDER BY b.updated_at DESC, b.id DESC`, [actor.id, Number(limit)]);
+    return { scope: 'booking_arrivals', items: rows };
+  }
+
   async listMerchant(actor, { day, status, limit, cursor }) {
     const bookingDay = dayValue(day);
     const bookingStatus = status === undefined || status === null || status === ''

@@ -29,6 +29,7 @@ const store={
     publicDetail:async(actor,merchantId)=>({merchant_id:merchantId,store_name:'store',ads:[],media:[]})
   },
   bookings:{
+    arrivals:async(actor,limit)=>({scope:'booking_arrivals',items:[],actor:actor.id,limit}),
     settings:async(actor)=>({merchant_id:actor.id,enabled:false}),
     customerMerchantSettings:async(actor,merchantId)=>({merchant_id:merchantId,enabled:true}),
     updateSettings:async(actor,body)=>({merchant_id:actor.id,...body}),
@@ -200,6 +201,23 @@ test('booking routes are merchant/customer scoped and never expose financial pos
     assert.equal((await request(base,'/v1/merchant/bookings?day=2026-12-02')).status,403);
     assert.equal((await request(base,'/v1/merchant/booking-settings')).status,403);
   });
+});
+
+test('booking arrivals is a read-only authenticated route for the current role', async () => {
+  for (const [actor, wrong] of [[merchant, 'customer'], [customer, 'merchant']]) {
+    await withApi(actor, async base => {
+      const response = await request(base, '/v1/' + actor.role + '/booking-arrivals?limit=10&actor_id=ignored');
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const payload = await response.json();
+      assert.equal(payload.actor, actor.id);
+      assert.equal(payload.limit, '10');
+      assert.equal((await request(base, '/v1/' + wrong + '/booking-arrivals')).status, 403);
+      assert.equal((await request(base, '/v1/' + actor.role + '/booking-arrivals', post({}))).status, 404);
+    });
+  }
+  await withApi(null, async base => assert.equal(
+    (await request(base, '/v1/customer/booking-arrivals')).status, 403));
 });
 
 test('storefront reads/writes are role-scoped and never expose another merchant', async () => {
