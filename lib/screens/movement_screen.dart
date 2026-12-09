@@ -11,6 +11,7 @@ import '../theme/premium_tokens.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/movement/movement_view_model.dart';
+import '../widgets/movement/movement_export_button.dart';
 import '../widgets/movement/financial_name_row.dart';
 
 /// Financial movement page adapted from the approved HTML reference.
@@ -149,8 +150,11 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
         final totals = _pager?.totals ?? MovementQuery.totalsByCurrency(periodRows);
         final groups = MovementQuery.byDay(rows);
 
-        return ListView(
+        return Column(
           children: [
+            Expanded(
+              child: ListView(
+                children: [
             _fixedFilters(context, c, totals),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
@@ -197,7 +201,10 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
               ),
             ),
             if(_pager?.cursor!=null)TextButton(onPressed:_pager!.busy?null:()=>_pager!.load(more:true),child:const Text('تحميل المزيد من الحركات')),
-            if(_pager==null||_pager!.hasLoaded)_reportBar(c, totals),
+                ],
+              ),
+            ),
+            _reportBar(c),
           ],
         );
       },
@@ -802,10 +809,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
         ),
       );
 
-  Widget _reportBar(
-    AppThemeColors c,
-    Map<CurrencyCode, MovementPeriodTotals> totals,
-  ) {
+  Widget _reportBar(AppThemeColors c) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
       decoration: BoxDecoration(
@@ -847,81 +851,25 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                       fontWeight: FontWeight.w800,
                     )),
                 const SizedBox(height: 2),
-                Text('عرض ملخص الفترة المحددة',
+                Text('حفظ PDF للفترة المحددة، بجميع الحالات',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: c.muted, fontSize: 9)),
               ],
             )),
             Flexible(
-                child: FilledButton(
-              onPressed: () => _showReport(c, totals),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(92, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 10),
+              child: MovementExportButton(
+                gateway: widget.state.financialGateway,
+                from: _from,
+                to: _to,
+                currency: _currency,
+                merchant: true,
               ),
-              child: const Text('معاينة التقرير', textAlign: TextAlign.center),
-            )),
+            ),
           ],
         ),
       ),
     );
   }
 
-  void _showReport(
-    AppThemeColors c,
-    Map<CurrencyCode, MovementPeriodTotals> totals,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: c.card,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('كشف الحركة',
-                  style: TextStyle(
-                    color: c.petrol,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  )),
-              const SizedBox(height: 4),
-              Text('الفترة: ${_date(_from)} — ${_date(_to)}',
-                  style: TextStyle(color: c.muted, fontSize: 11)),
-              const SizedBox(height: 10),
-              for (final currency in CurrencyCode.values)
-                if (_currency == null || _currency == currency) ...[
-                  Text(FinanceDisplay.currencyName(currency),
-                      style: TextStyle(
-                          color: c.petrol, fontWeight: FontWeight.w800)),
-                  _detailsLine(
-                      c,
-                      'إجمالي الحركة',
-                      FinanceDisplay.amount(
-                          totals[currency]!.grossNonRejected)),
-                  _detailsLine(c, 'الديون المعتمدة',
-                      FinanceDisplay.amount(totals[currency]!.approvedDebts)),
-                  _detailsLine(c, 'المعلق',
-                      FinanceDisplay.amount(totals[currency]!.pending)),
-                  _detailsLine(
-                      c,
-                      'التسديد المعتمد',
-                      FinanceDisplay.amount(
-                          totals[currency]!.approvedPayments)),
-                  const SizedBox(height: 8),
-                ],
-              Text('التصدير إلى PDF غير متصل بعد بخدمة التقارير.',
-                  style: TextStyle(color: c.muted, fontSize: 10)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

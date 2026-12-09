@@ -269,6 +269,15 @@ void main() {
     await tester.pump();
     expect(find.text('أحمد علي'), findsOneWidget);
     expect(find.text('طلبات ارتباط معلقة'), findsOneWidget);
+    final search = find.byKey(const Key('customers_search'));
+    await tester.enterText(search, 'لا يطابق');
+    await tester.pump();
+    expect(find.text('أحمد علي'), findsNothing);
+    await tester.enterText(search, '777111222');
+    await tester.pump();
+    expect(find.text('أحمد علي'), findsOneWidget);
+    await tester.enterText(search, '');
+    await tester.pump();
 
     state.decideRelationship(
       relationshipId: 'r1', actorId: 'c1',
@@ -308,6 +317,7 @@ void main() {
     await tester.tap(find.byKey(const Key('customer_invite_close')));
     await tester.pumpAndSettle();
     expect(find.text('عملاء غير منضمين إلى التطبيق'), findsOneWidget);
+    expect(find.text('لا يوجد عملاء مطابقون للبحث أو الفلتر'), findsNothing);
     expect(find.byKey(
       Key('merchant_pending_contact_${state.merchantContacts.value.single.id}')),
       findsOneWidget);

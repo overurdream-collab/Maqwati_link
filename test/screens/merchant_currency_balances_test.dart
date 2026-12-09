@@ -132,6 +132,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('customers stay one row per account and separate currencies at large text',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 1150);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.build(dark: true, pink: true),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: Directionality(textDirection: TextDirection.rtl, child: child!),
+      ),
+      home: Scaffold(body: MerchantCustomersTab(
+        state: state, merchantId: 'merchant-test', initialCurrency: null,
+      )),
+    ));
+    final name = find.text(customer.name);
+    await tester.scrollUntilVisible(name, 100, scrollable: find.byType(Scrollable).first);
+    expect(name, findsOneWidget);
+    for (final (code, amount) in [('yer', '150 YER'), ('sar', '27 SAR'), ('usd', '5 USD')]) {
+      expect(currency('customer_currency_${customer.id}', code, amount), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'account shows all live approved balances, independent of the statement currency',
       (tester) async {

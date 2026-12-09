@@ -63,16 +63,21 @@ export class FinancialCycleService {
   const unit=params.get('currency')||null,type=params.get('type')||null,from=params.get('from')||null,to=params.get('to')||null,search=(params.get('search')??params.get('q'))?.trim()||null;
   if(unit&&!units.includes(unit))throw invalid('عملة غير صالحة.');
   if(type&&!['debt','payment'].includes(type))throw invalid('نوع غير صالح.');
+  const report=params.get('report')==='1';
+  if(report&&(!from||!to||bucket))throw invalid('حدد بداية ونهاية تقرير الحركة.');
   if(from||to)statementPeriod(from,to);
+  const reportVersion=report?await this.version(actor,db):null;
+  if(report&&(params.has('cursor')||params.has('report_version'))&&params.get('report_version')!==reportVersion)
+   throw new ApiError(409,'statement_changed','تغيرت الحركات أثناء استخراج التقرير؛ أعد التصدير.');
   if(search&&search.length>160)throw invalid('نص البحث طويل.');
   const time=bucket?'created_at':'occurred_at';
-  const scope=JSON.stringify(['financial_records_v2',contactId,status,bucket,...(unit||type||from||to||search?[unit,type,from,to,search]:[])]),cursor=this.decode(actor,scope,params.get('cursor'));
+  const scope=JSON.stringify(['financial_records_v2',contactId,status,bucket,...(unit||type||from||to||search?[unit,type,from,to,search]:[]),...(report?['report',reportVersion]:[])]),cursor=this.decode(actor,scope,params.get('cursor'));
   const condition=`($2::uuid IS NULL OR f.contact_id=$2) AND ($3::text IS NULL OR f.status=$3) AND ($4::text IS NULL OR (f.status='pending' AND ${bucket==='needs_action'?(actor.role==='merchant'?"(f.amendment_pending OR (f.created_by_role='customer' AND f.decision IS NULL))":"(NOT f.amendment_pending AND f.created_by_role='merchant' AND f.decision IS NULL)"):(actor.role==='merchant'?"(NOT f.amendment_pending AND f.created_by_role='merchant')":"(f.amendment_pending OR f.created_by_role='customer')")} AND $5::text IS NOT NULL)) AND ($10::text IS NULL OR f.currency=$10) AND ($11::text IS NULL OR f.type=$11) AND ($12::date IS NULL OR f.occurred_at >= ($12::date::timestamp AT TIME ZONE 'Asia/Aden')) AND ($13::date IS NULL OR f.occurred_at < (($13::date+1)::timestamp AT TIME ZONE 'Asia/Aden')) AND ($14::text IS NULL OR position(lower($14) in lower(COALESCE(f.description,'')||' '||f.amount::text))>0 OR f.contact_id IN(SELECT c.id FROM merchant_contacts c JOIN merchant_profiles p ON p.merchant_id=c.merchant_id WHERE position(lower($14) in lower(c.display_name||' '||c.normalized_phone||' '||p.verified_display_name))>0)) AND ($6::timestamptz IS NULL OR (f.${time},f.id,f.source)<($6::timestamptz,$7::uuid,$8::text))`;
   const args=[actor.id,contactId,status,bucket,actor.role,cursor?.at??null,cursor?.id??null,cursor?.source??null,limit+1,unit,type,from,to,search];
   const sql=actor.role==='merchant'?`SELECT f.*,f.amount::text AS amount,f.${time}::text AS cursor_time,f.created_at::text AS created_at FROM financial_requests f WHERE f.merchant_id=$1 AND ${condition} ORDER BY f.${time} DESC,f.id DESC,f.source DESC LIMIT $9`:
    `SELECT f.*,f.amount::text AS amount,f.${time}::text AS cursor_time,f.created_at::text AS created_at FROM verified_contact_links v CROSS JOIN LATERAL(SELECT f.* FROM financial_requests f WHERE f.contact_id=v.contact_id AND ${condition} ORDER BY f.${time} DESC,f.id DESC,f.source DESC LIMIT $9) f WHERE v.customer_id=$1 AND financial_customer_for_contact(v.contact_id)=$1 ORDER BY f.${time} DESC,f.id DESC,f.source DESC LIMIT $9`;
   const rows=(await db.query(sql,args)).rows,selected=rows.slice(0,limit),tail=selected.at(-1);
-  return {items:await this.decorate(actor,selected,db),next_cursor:rows.length>limit?this.cursor(actor,scope,{at:tail.cursor_time,id:tail.id,source:tail.source}):null,...(params.get('totals')==='1'?{currencies:await this.periodTotals(actor,params,db)}:{})};
+  return {...(report?{report_version:reportVersion}:{}),items:await this.decorate(actor,selected,db),next_cursor:rows.length>limit?this.cursor(actor,scope,{at:tail.cursor_time,id:tail.id,source:tail.source}):null,...(params.get('totals')==='1'?{currencies:await this.periodTotals(actor,params,db)}:{})};
  }
  async periodTotals(actor,params,db){
   const contactId=params.get('contact_id')||null;

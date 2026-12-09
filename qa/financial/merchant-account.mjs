@@ -178,17 +178,41 @@ try {
     assert.ok(list.includes('الريال اليمني: 18'), list);
   });
   await merchant.getByRole('button', {name:'مساحتي', exact:true}).dispatchEvent('click');
-  const shortcut = name => merchant.getByRole('button', {name});
+  const shortcut = name => merchant.getByRole('button', {name, exact:true});
   const backToSpace = () => shortcut('العودة إلى مساحتي').dispatchEvent('click');
-  await shortcut('واجهة المتجر').waitFor();
+  await merchant.getByRole('group', {name:/^واجهة المتجر/}).waitFor();
+  await shortcut('بيانات المتجر').waitFor();
+  await merchant.getByRole('button', {name:'إضافة أو تعديل عنوان المتجر'}).waitFor();
+  const profile = await (await fetch(base + '/qa/session?actor=merchant')).json();
+  async function storeRead(path) {
+    const response = await fetch(base + '/v1/merchant/' + path, {
+      headers: {Authorization:'Bearer ' + profile.token},
+    });
+    assert.ok(response.ok);
+    return response.json();
+  }
+  const beforeSwitch = await storeRead('booking-settings');
   await eventually(async () => assert.match(await merchant.locator('body').ariaSnapshot(), /مفتوح/));
+  const storeSwitch = merchant.getByRole('switch', {name:'فتح أو إغلاق المتجر'});
+  await storeSwitch.waitFor();
+  await storeSwitch.dispatchEvent('click');
+  await eventually(async () => {
+    assert.equal((await storeRead('storefront')).is_open, false);
+    assert.match(await merchant.locator('body').ariaSnapshot(), /مغلق/);
+  });
+  await storeSwitch.dispatchEvent('click');
+  await eventually(async () => {
+    assert.equal((await storeRead('storefront')).is_open, true);
+    assert.match(await merchant.locator('body').ariaSnapshot(), /مفتوح/);
+  });
+  assert.deepEqual(await storeRead('booking-settings'), beforeSwitch);
+  console.log('PASS storefront switch on the hub published both states without changing booking settings');
   if (process.env.SPACE_UI_SCREENSHOT) {
     await merchant.screenshot({path: process.env.SPACE_UI_SCREENSHOT});
   }
   for (const [name, marker, unrelated] of [
-    ['واجهة المتجر', 'بيانات المتجر', 'استخراج كشف التجهيز اليومي PDF'],
     ['الاستوديو', 'استوديو التاجر', 'بيانات المتجر'],
-    ['تنبيهات العملاء', 'الإرسال المباشر غير متاح', 'استوديو التاجر'],
+    ['تنبيهات', 'الإرسال المباشر غير متاح', 'استوديو التاجر'],
     ['التقييمات', 'تقييمات العملاء غير متصلة بالخادم', 'تفاعل الجمهور'],
     ['الإحصاءات', 'بانتظار التأكيد: 0', 'تقييمات المتجر'],
   ]) {

@@ -60,10 +60,9 @@ class MerchantSpaceTab extends StatefulWidget {
 }
 
 enum _SpaceService {
-  storefront('واجهة المتجر', Icons.storefront_rounded),
-  bookings('الحجوزات', Icons.calendar_month_rounded),
   studio('الاستوديو', Icons.video_collection_rounded),
-  notices('تنبيهات العملاء', Icons.campaign_rounded),
+  bookings('الحجوزات', Icons.calendar_month_rounded),
+  notices('تنبيهات', Icons.campaign_rounded),
   ratings('التقييمات', Icons.star_rounded),
   statistics('الإحصاءات', Icons.bar_chart_rounded);
 
@@ -220,7 +219,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
     }
   }
 
-  Future<void> _saveStorefront({bool notify = true}) async {
+  Future<void> _saveStorefront({bool notify = true, bool? open}) async {
     final gateway = widget.bookingGateway;
     if (_storefrontSaving) return;
     if (gateway == null || !_serverBookingsEnabled) {
@@ -239,7 +238,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         governorate: _governorate ?? '',
         market: _marketName,
         locationUrl: _locationUrl,
-        isOpen: _isOpen,
+        isOpen: open ?? _isOpen,
         banner: _banner == null
             ? null
             : StorefrontBanner(
@@ -602,7 +601,9 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                           )),
                       const SizedBox(height: 5),
                       Text(
-                          'تُحفظ التغييرات هنا كمعاينة فقط حتى ربط خادم المتجر.',
+                          _serverBookingsEnabled
+                              ? 'يظهر العنوان للعملاء بعد حفظه على الخادم.'
+                              : 'تُحفظ التغييرات هنا كمعاينة فقط حتى ربط خادم المتجر.',
                           style: TextStyle(color: c.muted, fontSize: 11)),
                       const SizedBox(height: 17),
                       TextFormField(
@@ -674,7 +675,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                           Navigator.of(sheet).pop(true);
                         },
                         icon: const Icon(Icons.check_rounded),
-                        label: const Text('حفظ المعاينة'),
+                        label: Text(_serverBookingsEnabled ? 'حفظ البيانات' : 'حفظ المعاينة'),
                       ),
                     ],
                   ),
@@ -1215,9 +1216,10 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
     final needsConfirmation = _serverBookingsEnabled && _bookingReportsAvailable
         ? summary.orders.where((r) => r.status == ReservationStatus.awaitingConfirmation).length
         : 0;
-    final status = !_serverBookingsEnabled || !_storefrontLoaded || _storefrontError != null
-        ? 'الحالة غير مؤكدة'
-        : _isOpen ? 'مفتوح' : 'مغلق';
+    const mainServices = [
+      _SpaceService.studio, _SpaceService.bookings,
+      _SpaceService.notices, _SpaceService.ratings,
+    ];
     return ListView(
       key: const PageStorageKey('merchant_space_scroll'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
@@ -1227,32 +1229,29 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
           icon: Icons.storefront_outlined,
         ),
         const SizedBox(height: 12),
-        AppSurface(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            const Icon(Icons.storefront_rounded, size: 25),
-            const SizedBox(width: 10),
-            Expanded(child: Text(_storeName,
-                style: const TextStyle(fontWeight: FontWeight.w800))),
-            const SizedBox(width: 6),
-            Flexible(child: Text(status,
-                key: const Key('merchant_space_store_status'),
-                style: TextStyle(color: status == 'مفتوح' ? c.petrol : c.muted,
-                    fontWeight: FontWeight.w700))),
-          ]),
-        ),
+        _hero(c),
+        ..._storefrontFeedback(c),
         const SizedBox(height: 16),
         const AppSectionTitle(title: 'خدمات المتجر'),
         const SizedBox(height: 8),
-        for (var i = 0; i < _SpaceService.values.length; i += 2) ...[
+        for (var i = 0; i < mainServices.length; i += 2) ...[
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (var j = i; j < i + 2; j++) ...[
               if (j > i) const SizedBox(width: 8),
-              Expanded(child: _serviceTile(_SpaceService.values[j], needsConfirmation)),
+              Expanded(child: _serviceTile(mainServices[j], needsConfirmation)),
             ],
           ]),
           const SizedBox(height: 8),
         ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const Key('space_service_statistics'),
+            onPressed: () => _openService(_SpaceService.statistics),
+            icon: const Icon(Icons.bar_chart_rounded),
+            label: const Text('الإحصاءات'),
+          ),
+        ),
       ],
     );
   }
@@ -1261,7 +1260,6 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         key: ValueKey('space_service_${service.name}'),
         title: service.title,
         icon: service.icon,
-        featured: service == _SpaceService.storefront,
         count: service == _SpaceService.bookings ? needsConfirmation : 0,
         onTap: () => _openService(service),
       );
@@ -1283,10 +1281,9 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
           )),
         ]),
         const SizedBox(height: 8),
-        if ({_SpaceService.storefront, _SpaceService.studio, _SpaceService.notices}.contains(service))
+        if ({_SpaceService.studio, _SpaceService.notices}.contains(service))
           ..._storefrontFeedback(c),
         ...switch (service) {
-          _SpaceService.storefront => [_hero(c), const SizedBox(height: 12), _location(c)],
           _SpaceService.bookings => [_dailyBookings(c, summary)],
           _SpaceService.studio => [_studio(c)],
           _SpaceService.notices => [
@@ -1348,9 +1345,19 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         ],
       ));
 
-  Widget _hero(AppThemeColors c) => Container(
-        constraints: BoxConstraints(
-            minHeight: 178 * MediaQuery.textScalerOf(context).scale(1)),
+  Widget _hero(AppThemeColors c) {
+    final statusKnown = _serverBookingsEnabled &&
+        _storefrontLoaded && _storefrontError == null;
+    final canEdit = !_storefrontSaving &&
+        (!_serverBookingsEnabled || statusKnown);
+    final status = statusKnown
+        ? (_isOpen ? 'مفتوح' : 'مغلق')
+        : 'الحالة غير مؤكدة';
+    final address = [
+      if (_governorate?.isNotEmpty == true) _governorate!,
+      if (_marketName.isNotEmpty) _marketName,
+    ].join(' • ');
+    return Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           gradient: context.premium.forWhiteText(context.premium.action),
@@ -1362,97 +1369,81 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
             Positioned.fill(child: Image.memory(_banner!, fit: BoxFit.cover)),
           if (_banner != null)
             Positioned.fill(
-                child: Container(color: Colors.black.withValues(alpha: .35))),
-          Positioned(
-            left: -50,
-            top: -55,
-            child: Icon(Icons.eco_rounded,
-                size: 220, color: Colors.white.withValues(alpha: .12)),
-          ),
+                child: Container(color: Colors.black.withValues(alpha: .45))),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  Flexible(
-                      child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .17),
-                        border: Border.all(
-                            color: Colors.white.withValues(alpha: .27)),
-                        borderRadius: BorderRadius.circular(20)),
-                    child: const Text('متجر التاجر',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800)),
-                  )),
-                  const Spacer(),
-                  Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    child: InkWell(
-                      key: const Key('store_open_toggle'),
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () {
-                        setState(() => _isOpen = !_isOpen);
-                        _saveStorefront();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 7),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.circle,
-                              size: 10,
-                              color: _isOpen
-                                  ? const Color(0xFF16A34A)
-                                  : const Color(0xFFC04444)),
-                          const SizedBox(width: 5),
-                          Text(_isOpen ? 'مفتوح' : 'مغلق',
-                              style: TextStyle(
-                                  color: _isOpen
-                                      ? const Color(0xFF16845B)
-                                      : const Color(0xFFC04444),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w900)),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 14),
+                const Text('واجهة المتجر',
+                    style: TextStyle(color: Colors.white, fontSize: 12)),
+                const SizedBox(height: 3),
                 Text(_storeName,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w900,
                         fontSize: 23)),
-                const SizedBox(height: 3),
-                Text('واجهة متجرك وعروضك اليومية',
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: .93),
-                        fontSize: 12)),
+                Row(children: [
+                  IconButton(
+                    key: const Key('edit_store_location'),
+                    tooltip: 'إضافة أو تعديل عنوان المتجر',
+                    onPressed: canEdit ? _editProfile : null,
+                    icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                    color: Colors.white,
+                    disabledColor: Colors.white60,
+                  ),
+                  Expanded(child: Text(
+                    address.isEmpty ? 'عنوان المتجر غير محدد' : address,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  )),
+                ]),
+                Material(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(13),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
+                    child: Row(children: [
+                      Expanded(child: Text(status,
+                        key: const Key('merchant_space_store_status'),
+                        style: TextStyle(
+                          color: !statusKnown ? c.muted : _isOpen ? c.success : c.text,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )),
+                      Semantics(
+                        label: 'فتح أو إغلاق المتجر',
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Switch(
+                            key: const Key('store_open_toggle'),
+                            value: statusKnown && _isOpen,
+                            onChanged: statusKnown && !_storefrontSaving
+                                ? (value) => _saveStorefront(open: value)
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   _heroAction(
-                      Icons.edit_outlined, 'بيانات المتجر', _editProfile),
+                      Icons.edit_outlined, 'بيانات المتجر', canEdit ? _editProfile : null),
                   _heroAction(Icons.photo_camera_outlined, 'تغيير البانر',
-                      _chooseBanner),
+                      canEdit ? _chooseBanner : null),
                 ]),
               ],
             ),
           ),
         ]),
       );
+  }
 
-  Widget _heroAction(IconData icon, String text, VoidCallback callback) =>
+  Widget _heroAction(IconData icon, String text, VoidCallback? callback) =>
       Material(
         color: Colors.white.withValues(alpha: .2),
         borderRadius: BorderRadius.circular(11),
@@ -1473,45 +1464,6 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
             ]),
           ),
         ),
-      );
-
-  Widget _location(AppThemeColors c) => AppSurface(
-        padding: const EdgeInsets.all(13),
-        child: Row(children: [
-          Container(
-              height: 42,
-              width: 42,
-              decoration: BoxDecoration(
-                  color: c.pale, borderRadius: BorderRadius.circular(13)),
-              child: Icon(Icons.location_on_outlined, color: c.petrol)),
-          const SizedBox(width: 10),
-          Expanded(
-              child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('عنوان المتجر',
-                  style: TextStyle(
-                      color: c.text,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800)),
-              const SizedBox(height: 3),
-              Text(
-                  _governorate == null
-                      ? 'المحافظة والسوق غير محددين'
-                      : '${_governorate!} • $_marketName',
-                  style: TextStyle(color: c.muted, fontSize: 11)),
-              if (_locationUrl.isNotEmpty)
-                Text('تم إضافة رابط الموقع',
-                    style: TextStyle(color: c.success, fontSize: 10)),
-            ],
-          )),
-          TextButton.icon(
-            key: const Key('edit_store_location'),
-            onPressed: _editProfile,
-            icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-            label: const Text('تحديد'),
-          ),
-        ]),
       );
 
   Widget _section(

@@ -418,6 +418,21 @@
         "test/screens/home_financial_assistant_navigation_test.dart"
       ],
       "next_action": "حدّث خادم التجربة بتطبيق ترحيل SQL ثم ابنِ APK مطابقًا واختبر الدورين على جهازين."
+    },
+    {
+      "id": "FC25",
+      "title": "تصدير الحركة وترتيب مساحتي والعملاء",
+      "status": "implemented_pending_live",
+      "source_commit": "c5052826d4e2ac04c4e808e6a86d4a5901cbdc65",
+      "record": "docs/handover/steps/STEP-20261209-15-movement-space-customers.md",
+      "evidence": [
+        "test/screens/customers_screen_widget_test.dart",
+        "test/screens/merchant_currency_balances_test.dart",
+        "qa/financial/merchant-account.mjs",
+        "qa/ui/movement-report.mjs",
+        "test/widgets/movement_report_test.dart"
+      ],
+      "next_action": "اختبر التصدير وأزرار المتجر وحسابات العملاء على APK مطابق باتصال بخادم التجربة."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

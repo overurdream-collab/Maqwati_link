@@ -95,15 +95,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('merchant_nav_3')));
     await tester.pumpAndSettle();
-    final card = find.byKey(const Key('customer_contact-1_yer'));
-    await tester.scrollUntilVisible(card, 180,
+    final name = find.text('عميل التاجر');
+    await tester.scrollUntilVisible(name, 180,
         scrollable: find
             .byWidgetPredicate(
               (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
             )
             .hitTestable()
             .first);
-    await tester.tap(card);
+    await tester.tap(name.hitTestable());
     await tester.pumpAndSettle();
     for (final action in ['debt', 'payment']) {
       final button = find.byKey(Key('customer_details_add_$action'));
@@ -143,14 +143,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('merchant_nav_3')));
     await tester.pumpAndSettle();
-    final card = find.byKey(const Key('customer_contact-1_yer'));
-    await tester.scrollUntilVisible(card, 180,
+    final name = find.text('عميل التاجر');
+    await tester.scrollUntilVisible(name, 180,
         scrollable: find
             .byWidgetPredicate(
                 (w) => w is Scrollable && w.axisDirection == AxisDirection.down)
             .hitTestable()
             .first);
-    await tester.tap(card);
+    await tester.tap(name.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byType(CustomerDetailsScreen), findsOneWidget);
     await tester.binding.handlePopRoute();

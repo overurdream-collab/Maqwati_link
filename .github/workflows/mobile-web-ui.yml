@@ -48,6 +48,10 @@ jobs:
         env:
           FINANCIAL_UI_SUITE: merchant-account
         run: node qa/financial/run.mjs
+      - name: Download period movement PDF in both roles
+        env:
+          FINANCIAL_UI_SUITE: movement-report
+        run: node qa/financial/run.mjs
       - name: Financial journeys through the changed UI navigation
         run: node qa/financial/run.mjs
       - uses: actions/upload-artifact@v4

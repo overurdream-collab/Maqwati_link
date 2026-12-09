@@ -1,5 +1,8 @@
+import 'package:clock/clock.dart';
 import '../widgets/home/home_currency_summary.dart';
 import '../widgets/home/home_queue_card.dart';
+import '../widgets/movement/movement_export_button.dart';
+import '../services/movement_report.dart';
 import '../widgets/workspace_scaffold.dart';
 import '../services/financial_records_pager.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
@@ -979,8 +982,41 @@ class CustomerMovementsScreen extends StatefulWidget {
 
 class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
   FinancialRecordsPager? _pager;
+  late DateTime _from, _to;
+  bool _limitHistoryToReportDates = false;
+
   @override
-  void initState(){super.initState();if(widget.state.financialGateway!=null){_pager=FinancialRecordsPager(widget.state);_pager!.addListener(_pageChanged);}}
+  void initState() {
+    super.initState();
+    final today = clock.now();
+    _from = DateTime(today.year, today.month, 1);
+    _to = DateTime(today.year, today.month, today.day);
+    if (widget.state.financialGateway != null) {
+      _pager = FinancialRecordsPager(widget.state)..addListener(_pageChanged);
+    }
+  }
+
+  Future<void> _chooseReportDate({required bool isStart}) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: isStart ? _from : _to,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: isStart ? 'تاريخ البداية' : 'تاريخ النهاية',
+    );
+    if (!mounted || date == null) return;
+    setState(() {
+      _limitHistoryToReportDates = true;
+      if (isStart) {
+        _from = date;
+        if (_to.isBefore(date)) _to = date;
+      } else {
+        _to = date;
+        if (_from.isAfter(date)) _from = date;
+      }
+    });
+  }
+
   void _pageChanged(){if(mounted)setState((){});}
   @override
   void dispose(){_pager?.removeListener(_pageChanged);_pager?.dispose();super.dispose();}
@@ -991,7 +1027,19 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    _pager?.filters({if(_currency!=null)'currency':_currency!.name.toUpperCase(),if(_status!=null)'status':_status==MovementStatus.cancelled?'superseded':_status!.name,if(_type!=null)'type':_type!.name,if(_query.isNotEmpty)'search':_query});
+    _pager?.filters({
+      if (_limitHistoryToReportDates) ...{
+        'from': movementReportDate(_from),
+        'to': movementReportDate(_to),
+      },
+      if (_currency != null) 'currency': _currency!.name.toUpperCase(),
+      if (_status != null)
+        'status': _status == MovementStatus.cancelled
+            ? 'superseded'
+            : _status!.name,
+      if (_type != null) 'type': _type!.name,
+      if (_query.isNotEmpty) 'search': _query,
+    });
     return AnimatedBuilder(
         animation: Listenable.merge(
             [widget.state.movements, widget.state.relationships]),
@@ -1001,7 +1049,14 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
           final source = id == null
               ? <MovementModel>[]
               : (_pager?.visibleRows ?? widget.state.movements.value)
-                  .where((m) => m.customerId == id)
+                  .where((m) {
+                    if (m.customerId != id) return false;
+                    if (!_limitHistoryToReportDates) return true;
+                    final day = movementReportDate(m.createdAt.toUtc()
+                        .add(const Duration(hours: 3)));
+                    return day.compareTo(movementReportDate(_from)) >= 0 &&
+                        day.compareTo(movementReportDate(_to)) <= 0;
+                  })
                   .toList()
             ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
           final rows = source.where((m) {
@@ -1048,6 +1103,17 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                       decoration: const InputDecoration(
                           prefixIcon: Icon(Icons.search),
                           hintText: 'ابحث باسم التاجر أو البيان')),
+                  const SizedBox(height: 9),
+                  Wrap(spacing: 8, runSpacing: 5, children: [
+                    OutlinedButton(
+                      onPressed: () => _chooseReportDate(isStart: true),
+                      child: Text('من: ${movementReportDate(_from)}'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => _chooseReportDate(isStart: false),
+                      child: Text('إلى: ${movementReportDate(_to)}'),
+                    ),
+                  ]),
                   const SizedBox(height: 9),
                   SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -1169,9 +1235,27 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
                 ],
               ]);
           final refresh = widget.onRefresh;
-          return refresh == null
-              ? content
-              : RefreshIndicator(onRefresh: refresh, child: content);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: refresh == null
+                    ? content
+                    : RefreshIndicator(onRefresh: refresh, child: content),
+              ),
+              if (id != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                  child: MovementExportButton(
+                    gateway: widget.state.financialGateway,
+                    from: _from,
+                    to: _to,
+                    currency: _currency,
+                    merchant: false,
+                  ),
+                ),
+            ],
+          );
         },
       );
   }
