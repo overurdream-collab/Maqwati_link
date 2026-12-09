@@ -15,6 +15,7 @@ try {
   ['ui','qa/ui/smoke.mjs'],
   ['merchant-account','qa/financial/merchant-account.mjs'],
   ['home-currencies','qa/ui/home-currencies.mjs'],
+  ['settings','qa/ui/settings.mjs'],
  ]);
  const test=spawn(process.execPath,[suites.get(process.env.FINANCIAL_UI_SUITE)??'qa/financial/smoke.mjs'],{env:{...process.env,FINANCIAL_UI_ORIGIN:origin},stdio:'inherit'});
  const [code]=await once(test,'exit');

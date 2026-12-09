@@ -365,6 +365,18 @@
         "qa/financial/merchant-account.mjs"
       ],
       "next_action": "ابنِ APK من الرأس المطابق واختبر المقاسات والكاميرا وتنقل الدورين على الجهازين."
+    },
+    {
+      "id": "FC21",
+      "title": "صفحة ضبط منظمة حسب الدور والوجهات المتاحة",
+      "status": "implemented_pending_live",
+      "source_commit": "ea57aa35ad6ed24a948789e6eadbec2ad4f14efd",
+      "record": "docs/handover/steps/STEP-20261209-11-account-settings.md",
+      "evidence": [
+        "test/widgets/account_settings_page_test.dart",
+        "qa/ui/settings.mjs"
+      ],
+      "next_action": "اختبر APK مطابقًا على الهاتفين، وتحقق من الباقات والعمل وموظفي التاجر وكود العميل بخادم الاختبار."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
