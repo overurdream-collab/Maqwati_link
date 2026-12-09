@@ -288,6 +288,18 @@
         "qa/financial/merchant-account.mjs"
       ],
       "next_action": "اختبار هاتفين: وصول التنبيهات داخل التطبيق من حساب مقابل وحفظ ملفات الحساب والحجز إلى مجلد يختاره المستخدم؛ إشعارات النظام خارج التطبيق والحملات ليست ضمن الإصلاح."
+    },
+    {
+      "id": "FC15",
+      "title": "شبكة مساحتي وصفحات خدمات التاجر",
+      "status": "implemented_pending_live",
+      "source_commit": "5c48ccb6c88395ff7eaf9c91bfe6330989b536ff",
+      "record": "docs/handover/steps/STEP-20261209-05-merchant-space-services.md",
+      "evidence": [
+        "test/screens/merchant_space_screen_widget_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "جرّب الشبكة والرجوع وتعديل المتجر وتنزيل كشف الحجز على APK مطابق. التقييمات وتحليلات المحتوى وإرسال الحملات بحاجة إلى ربط قبل اعتبارها جاهزة."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

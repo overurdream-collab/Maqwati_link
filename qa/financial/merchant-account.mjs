@@ -155,6 +155,31 @@ try {
     assert.ok(list.includes('الريال اليمني: 18'), list);
   });
   await merchant.getByRole('button', {name:'مساحتي', exact:true}).dispatchEvent('click');
+  const shortcut = name => merchant.getByRole('button', {name});
+  const backToSpace = () => shortcut('العودة إلى مساحتي').dispatchEvent('click');
+  await shortcut('واجهة المتجر').waitFor();
+  await eventually(async () => assert.match(await merchant.locator('body').ariaSnapshot(), /مفتوح/));
+  if (process.env.SPACE_UI_SCREENSHOT) {
+    await merchant.screenshot({path: process.env.SPACE_UI_SCREENSHOT});
+  }
+  for (const [name, marker, unrelated] of [
+    ['واجهة المتجر', 'بيانات المتجر', 'استخراج كشف التجهيز اليومي PDF'],
+    ['الاستوديو', 'استوديو التاجر', 'بيانات المتجر'],
+    ['تنبيهات العملاء', 'الإرسال المباشر غير متاح', 'استوديو التاجر'],
+    ['التقييمات', 'تقييمات العملاء غير متصلة بالخادم', 'تفاعل الجمهور'],
+    ['الإحصاءات', 'بانتظار التأكيد: 0', 'تقييمات المتجر'],
+  ]) {
+    await shortcut(name).dispatchEvent('click');
+    await eventually(async () => {
+      const view = await merchant.locator('body').ariaSnapshot();
+      assert.ok(view.includes(marker), view);
+      assert.ok(!view.includes(unrelated), view);
+      assert.equal(await shortcut('الرئيسية').count(), 1, 'bottom navigation remains accessible');
+    });
+    await backToSpace();
+  }
+  console.log('PASS merchant hub opens only the selected tools; disconnected sources are explicit');
+  await merchant.getByRole('button', {name:/^الحجوزات/}).dispatchEvent('click');
   await downloadPdf(merchant, merchant.getByRole('button', {name:/استخراج كشف التجهيز اليومي PDF/}),
     /^maqwati_preparation_.*\.pdf$/);
   console.log('PASS verified daily bookings screen downloaded a PDF');

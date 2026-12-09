@@ -520,6 +520,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
                 onBack: () => setState(() => _selectedCustomer = null),
               ),
         MerchantSpaceTab(
+          active: _selectedIndex == 4,
           state: _state,
           merchantId: widget.merchantId,
           bookingGateway: widget.gateway is BookingGateway

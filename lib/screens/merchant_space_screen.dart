@@ -19,7 +19,7 @@ import '../widgets/app_chrome.dart';
 import '../widgets/merchant_space/merchant_space_models.dart';
 import '../widgets/merchant_space/night_reminder_campaign.dart';
 import '../widgets/merchant_space/booking_intake_policy.dart';
-import '../widgets/merchant_space/merchant_rating_policy.dart';
+import '../widgets/merchant_space/space_service_tile.dart';
 import '../widgets/quick_actions/approved_customer_picker_model.dart';
 import '../widgets/merchant_space/reservation_daily_pdf.dart';
 
@@ -28,6 +28,7 @@ class MerchantSpaceTab extends StatefulWidget {
     super.key,
     required this.state,
     this.merchantId,
+    this.active = true,
     this.verifiedNotificationOptInCustomerIds = const <String>{},
     this.verifiedFavoriteCustomerIds = const <String>{},
     this.verifiedReminderEvents,
@@ -38,6 +39,7 @@ class MerchantSpaceTab extends StatefulWidget {
 
   final AppState state;
   final String? merchantId;
+  final bool active;
 
   /// Authenticated operational booking transport. Null keeps the local-only
   /// preview behavior used by tests and the unauthenticated design shell.
@@ -52,6 +54,20 @@ class MerchantSpaceTab extends StatefulWidget {
 
   @override
   State<MerchantSpaceTab> createState() => _MerchantSpaceTabState();
+}
+
+enum _SpaceService {
+  storefront('واجهة المتجر', Icons.storefront_rounded, Color(0xFF5855CF)),
+  bookings('الحجوزات', Icons.calendar_month_rounded, Color(0xFF176BC4)),
+  studio('الاستوديو', Icons.video_collection_rounded, Color(0xFF6846B9)),
+  notices('تنبيهات العملاء', Icons.campaign_rounded, Color(0xFF8B329D)),
+  ratings('التقييمات', Icons.star_rounded, Color(0xFFA95F12)),
+  statistics('الإحصاءات', Icons.bar_chart_rounded, Color(0xFF1A727D));
+
+  const _SpaceService(this.title, this.icon, this.accent);
+  final String title;
+  final IconData icon;
+  final Color accent;
 }
 
 class _StudioDraft {
@@ -81,6 +97,8 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   bool _isOpen = false;
   bool _exporting = false;
   bool _bookingsOpen = false;
+  _SpaceService? _service;
+  bool _storefrontLoaded = false;
   BookingIntakeSettings _bookingSettings = const BookingIntakeSettings();
   BookingNightReminderSettings _reminderSettings =
       const BookingNightReminderSettings();
@@ -187,6 +205,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
               dataBase64: item.dataBase64,
             );
           }));
+        _storefrontLoaded = true;
         _storefrontError = null;
       });
     } catch (error) {
@@ -1126,12 +1145,35 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
       '${value.month.toString().padLeft(2, '0')}-'
       '${value.day.toString().padLeft(2, '0')}';
 
+  void _returnToGrid() => setState(() {
+        _service = null;
+        _bookingsOpen = false;
+      });
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final summary = ReservationsQuery.forDay(_allBookings, _day);
-    if (_bookingsOpen) {
-      return MerchantBookingsScreen(
+    return PopScope(
+      canPop: !widget.active || _service == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !widget.active || _service == null) return;
+        if (_bookingsOpen) {
+          setState(() => _bookingsOpen = false);
+        } else {
+          _returnToGrid();
+        }
+      },
+      child: _bookingsOpen
+          ? _bookingManager()
+          : _service == null
+              ? _serviceGrid(c, summary)
+              : _servicePage(c, _service!, summary),
+    );
+  }
+
+  Widget _bookingManager() {
+    return MerchantBookingsScreen(
         bookings: _allBookings,
         reportsAvailable: _bookingReportsAvailable,
         day: _day,
@@ -1156,35 +1198,106 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         verifiedReminderEvents: widget.verifiedReminderEvents,
         verifiedReminderCampaignId: widget.verifiedReminderCampaignId,
         verifiedReminderRecipientIds: widget.verifiedReminderRecipientIds,
-      );
-    }
+    );
+  }
+
+  Widget _serviceGrid(AppThemeColors c, ReservationDailySummary summary) {
+    final needsConfirmation = _serverBookingsEnabled && _bookingReportsAvailable
+        ? summary.orders.where((r) => r.status == ReservationStatus.awaitingConfirmation).length
+        : 0;
+    final status = !_serverBookingsEnabled || !_storefrontLoaded || _storefrontError != null
+        ? 'الحالة غير مؤكدة'
+        : _isOpen ? 'مفتوح' : 'مغلق';
     return ListView(
-      key: const Key('merchant_space_scroll'),
+      key: const PageStorageKey('merchant_space_scroll'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+      children: [
+        Semantics(container: true, header: true, child: const Text('مساحتي',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+        const SizedBox(height: 12),
+        AppSurface(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            const Icon(Icons.storefront_rounded, size: 25),
+            const SizedBox(width: 10),
+            Expanded(child: Text(_storeName,
+                style: const TextStyle(fontWeight: FontWeight.w800))),
+            const SizedBox(width: 6),
+            Flexible(child: Text(status,
+                key: const Key('merchant_space_store_status'),
+                style: TextStyle(color: status == 'مفتوح' ? c.petrol : c.muted,
+                    fontWeight: FontWeight.w700))),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const AppSectionTitle(title: 'خدمات المتجر'),
+        const SizedBox(height: 8),
+        for (var i = 0; i < _SpaceService.values.length; i += 2) ...[
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var j = i; j < i + 2; j++) ...[
+              if (j > i) const SizedBox(width: 8),
+              Expanded(child: _serviceTile(_SpaceService.values[j], needsConfirmation)),
+            ],
+          ]),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  Widget _serviceTile(_SpaceService service, int needsConfirmation) => SpaceServiceTile(
+        key: ValueKey('space_service_${service.name}'),
+        title: service.title,
+        icon: service.icon,
+        accent: service.accent,
+        featured: service == _SpaceService.storefront,
+        count: service == _SpaceService.bookings ? needsConfirmation : 0,
+        onTap: () => setState(() => _service = service),
+      );
+
+  Widget _servicePage(AppThemeColors c, _SpaceService service, ReservationDailySummary summary) {
+    return ListView(
+      key: PageStorageKey('merchant_space_${service.name}'),
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
       children: [
         Row(children: [
-          Expanded(
-              child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('مساحتي',
-                  style: TextStyle(
-                      color: c.text,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900)),
-              Text('مركز إدارة المتجر • تجهيز، تسويق، حجوزات',
-                  style: TextStyle(color: c.muted, fontSize: 11)),
-            ],
-          )),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-                color: c.pale, borderRadius: BorderRadius.circular(14)),
-            child: Icon(Icons.storefront_rounded, color: c.petrol),
+          IconButton(
+            key: const Key('space_back_to_grid'),
+            onPressed: _returnToGrid,
+            tooltip: 'العودة إلى مساحتي',
+            icon: const Icon(Icons.arrow_back_rounded),
           ),
+          Expanded(child: Semantics(
+            header: true,
+            child: Text(service.title,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: c.text)),
+          )),
         ]),
-        const SizedBox(height: 13),
-        _hero(c),
+        const SizedBox(height: 8),
+        if ({_SpaceService.storefront, _SpaceService.studio, _SpaceService.notices}.contains(service))
+          ..._storefrontFeedback(c),
+        ...switch (service) {
+          _SpaceService.storefront => [_hero(c), const SizedBox(height: 12), _location(c)],
+          _SpaceService.bookings => [_dailyBookings(c, summary)],
+          _SpaceService.studio => [_studio(c)],
+          _SpaceService.notices => [
+            AnimatedBuilder(
+              animation: Listenable.merge([
+                widget.state.customers, widget.state.relationships, widget.state.movements,
+              ]),
+              builder: (context, _) => _broadcast(c),
+            ),
+          ],
+          _SpaceService.ratings => [_ratings(c)],
+          _SpaceService.statistics => [
+            _bookingStatistics(c, summary), const SizedBox(height: 12), _engagement(c),
+          ],
+        },
+      ],
+    );
+  }
+
+  List<Widget> _storefrontFeedback(AppThemeColors c) => [
         if (_storefrontSaving) ...[
           const SizedBox(height: 8),
           const LinearProgressIndicator(minHeight: 2),
@@ -1206,34 +1319,25 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
             ]),
           ),
         ],
-        const SizedBox(height: 12),
-        _location(c),
-        const SizedBox(height: 14),
-        _dailyBookings(c, summary),
-        const SizedBox(height: 15),
-        _studio(c),
-        const SizedBox(height: 15),
-        AnimatedBuilder(
-          animation: Listenable.merge([
-            widget.state.customers,
-            widget.state.relationships,
-            widget.state.movements,
-          ]),
-          builder: (context, _) => _broadcast(c),
-        ),
-        const SizedBox(height: 15),
-        _engagement(c),
-        const SizedBox(height: 13),
-        _ratings(c),
-        const SizedBox(height: 13),
-        Text(
-            'تُحفظ واجهة المتجر والبانر والوسائط والإعلانات في الخادم '
-            'عند توفر الاتصال، وتظهر للعملاء المرتبطين فقط.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: c.muted, fontSize: 10, height: 1.6)),
-      ],
-    );
-  }
+      ];
+
+  Widget _bookingStatistics(AppThemeColors c, ReservationDailySummary summary) =>
+      AppSurface(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppSectionTitle(title: 'إحصاءات الحجوزات'),
+          const SizedBox(height: 8),
+          if (!_serverBookingsEnabled || !_bookingReportsAvailable)
+            const Text('حمّل الحجوزات من الخادم لعرض الأرقام الموثقة.')
+          else ...[
+            Text('تاريخ الحجوزات: ${_formatDay(_day)}'),
+            Text('بانتظار التأكيد: ${summary.orders.where((r) => r.status == ReservationStatus.awaitingConfirmation).length}'),
+            Text('قيد التجهيز: ${summary.orders.where((r) => r.status == ReservationStatus.preparing).length}'),
+            Text('جاهز للاستلام: ${summary.readyCount}'),
+            Text('تم الاستلام: ${summary.orders.where((r) => r.status == ReservationStatus.collected).length}'),
+          ],
+        ],
+      ));
 
   Widget _hero(AppThemeColors c) => Container(
         constraints: BoxConstraints(
@@ -1786,7 +1890,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _section(c, Icons.campaign_outlined, 'تنبيهات العملاء',
-              'رسائل دقيقة حسب الفئة، دون إزعاج'),
+              'معاينة للحملات فقط؛ الإرسال المباشر غير متاح حاليًا.'),
           const SizedBox(height: 12),
           SizedBox(
               height: 48 * MediaQuery.textScalerOf(context).scale(1),
@@ -1924,7 +2028,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                 c,
                 Icons.insights_rounded,
                 'الأكثر مشاهدة ومشاركة',
-                'لا توجد إحصاءات منشورة بعد. سيظهر ترتيب المحتوى '
+                'إحصاءات المشاهدات والتفاعل غير متصلة حاليًا. سيظهر ترتيب المحتوى '
                     'عند توفر بيانات مشاهدة ومشاركة حقيقية.'),
           ],
         ),
@@ -1948,9 +2052,6 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         ]),
       ));
   Widget _ratings(AppThemeColors c) {
-    // Live scores are not present without authenticated, verified reviews.
-    final summary = MerchantReviewPolicy.summarize(
-        widget.merchantId ?? '', const <MerchantReview>[]);
     return AppSurface(
       padding: const EdgeInsets.all(13),
       child: Column(
@@ -1959,20 +2060,8 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
           _section(c, Icons.star_border_rounded, 'تقييمات المتجر',
               'تقييمات العملاء بعد اعتماد الدين'),
           const SizedBox(height: 12),
-          Row(children: [
-            Icon(Icons.star_rounded, color: c.pendingText, size: 27),
-            const SizedBox(width: 7),
-            Text(
-                summary.average == null
-                    ? '—'
-                    : summary.average!.toStringAsFixed(1),
-                style: TextStyle(
-                    color: c.text, fontSize: 25, fontWeight: FontWeight.w900)),
-            const SizedBox(width: 9),
-            Expanded(
-                child: Text('${summary.publishedCount} تقييم موثق',
-                    style: TextStyle(color: c.muted, fontSize: 12))),
-          ]),
+          Text('تقييمات العملاء غير متصلة بالخادم حاليًا.',
+              style: TextStyle(color: c.muted, fontSize: 13)),
           const SizedBox(height: 9),
           Text(
             'بعد موافقة العميل على تسجيل دين، يمكنه تقييم التاجر من '
