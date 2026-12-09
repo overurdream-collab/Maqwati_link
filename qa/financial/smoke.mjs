@@ -35,7 +35,7 @@ async function home(page){
 async function debt(page,customer,amount,currency,marker){
  await home(page);
  await page.getByRole('button',{name:'إضافة سريعة',exact:true}).dispatchEvent('click');
- await page.getByRole('button',{name:'تسجيل دين جديد',exact:true}).dispatchEvent('click');
+ await page.getByRole('button',{name:'تسجيل دين',exact:true}).dispatchEvent('click');
  await page.getByRole('button',{name:new RegExp('^'+customer+' ')}).dispatchEvent('click');
  const dialog=page.getByRole('alertdialog');
  const amountInput=dialog.getByRole('textbox',{name:'المبلغ',exact:true});

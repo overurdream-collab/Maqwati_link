@@ -82,10 +82,10 @@ void main() {
     ));
     await tester.tap(find.text('فتح الإضافة'));
     await tester.pumpAndSettle();
-    expect(find.text('الإضافة السريعة'), findsOneWidget);
+    expect(find.text('إضافة سريعة'), findsOneWidget);
     expect(find.text('تسجيل عميل جديد'), findsOneWidget);
-    expect(find.text('مسح الكود لإضافة عميل'), findsOneWidget);
-    expect(find.text('تسجيل دين جديد'), findsOneWidget);
+    expect(find.text('مسح الباركود'), findsOneWidget);
+    expect(find.text('تسجيل دين'), findsOneWidget);
     expect(find.text('استلام مبلغ'), findsOneWidget);
   });
 
@@ -104,8 +104,12 @@ void main() {
     final qr = find.byKey(const Key('quick_action_scanCustomerCode'));
     expect(tester.getCenter(debt).dx, greaterThan(tester.getCenter(payment).dx));
     expect(tester.getCenter(debt).dy, tester.getCenter(payment).dy);
-    expect(tester.getCenter(customer).dy, greaterThan(tester.getCenter(debt).dy));
+    expect(tester.getCenter(customer).dy, lessThan(tester.getCenter(debt).dy));
+    expect(tester.getCenter(customer).dy, tester.getCenter(qr).dy);
     expect(tester.getCenter(customer).dx, greaterThan(tester.getCenter(qr).dx));
+    for (final tile in [customer, qr, debt, payment]) {
+      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+    }
     await tester.ensureVisible(qr);
     expect(tester.takeException(), isNull);
   });

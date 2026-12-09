@@ -257,8 +257,12 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   Future<void> _showQuickAddSheet() async {
     var action = await showModalBottomSheet<QuickActionKind>(
       context: context,
-      backgroundColor: context.colors.card,
-      showDragHandle: true,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      showDragHandle: false,
+      isScrollControlled: true,
+      barrierColor: const Color(0x5514244D),
+      constraints: const BoxConstraints(maxWidth: 480),
       builder: (_) => const QuickActionsSheet(),
     );
     if (!mounted || action == null) return;

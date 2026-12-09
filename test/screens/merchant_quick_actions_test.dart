@@ -40,6 +40,41 @@ void main() {
     expect(find.byType(QuickActionsSheet), findsOneWidget);
   }
 
+  testWidgets('plus shows an RTL glass sheet only a quarter of a typical phone',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final gateway = MerchantGatewayFake();
+    await open(tester, gateway);
+    final glass = find.byKey(const Key('quick_add_glass_surface'));
+    expect(tester.getSize(glass).height, inInclusiveRange(175, 210));
+    expect(find.descendant(of: glass, matching: find.byType(BackdropFilter)),
+        findsOneWidget);
+    final first = find.byKey(const Key('quick_action_addCustomer'));
+    final second = find.byKey(const Key('quick_action_scanCustomerCode'));
+    expect(
+        tester.getCenter(first).dx, greaterThan(tester.getCenter(second).dx));
+    expect(tester.getCenter(first).dy, tester.getCenter(second).dy);
+    await tester.tap(find.byTooltip('إغلاق'));
+    await tester.pumpAndSettle();
+    expect(glass, findsNothing);
+    expect(gateway.lastContactName, isNull);
+    expect(gateway.attempts, 0);
+  });
+
+  testWidgets(
+      'record debt opens the selected customer workflow without posting',
+      (tester) async {
+    final gateway = MerchantGatewayFake();
+    await open(tester, gateway);
+    await tester.tap(find.byKey(const Key('quick_action_addDebt')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('اختر العميل'), findsOneWidget);
+    expect(gateway.attempts, 0);
+  });
+
   testWidgets(
       'verified plus opens four actions; payment selection opens payment form without writing',
       (tester) async {

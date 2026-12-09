@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,71 +9,117 @@ import '../../models/app_models.dart';
 import '../../models/merchant_pending_models.dart';
 import '../../services/app_state.dart';
 import '../../theme/app_colors.dart';
+import '../../theme/premium_tokens.dart';
 import '../finance_display.dart';
 import 'approved_customer_picker_model.dart';
 import '../movement/movement_view_model.dart';
 
-enum QuickActionKind { addCustomer, addDebt, addAmount, scanCustomerCode }
+import 'quick_action_sculpture.dart';
 
-/// Shared (+) menu: two rows, ordered right-to-left like the approved reference.
+export 'quick_action_sculpture.dart' show QuickActionKind;
+
+/// Compact merchant (+) palette; action routing lives in the caller.
 class QuickActionsSheet extends StatelessWidget {
   const QuickActionsSheet({super.key});
+
+  static const _entries = [
+    (QuickActionKind.addCustomer, 'تسجيل عميل جديد'),
+    (QuickActionKind.scanCustomerCode, 'مسح الباركود'),
+    (QuickActionKind.addDebt, 'تسجيل دين'),
+    (QuickActionKind.addAmount, 'استلام مبلغ'),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final entries = <(QuickActionKind, String, IconData)>[
-      (QuickActionKind.addDebt, 'تسجيل دين جديد', Icons.assignment_add),
-      (QuickActionKind.addAmount, 'استلام مبلغ', Icons.payments_rounded),
-      (
-        QuickActionKind.addCustomer,
-        'تسجيل عميل جديد',
-        Icons.person_add_alt_1_rounded
-      ),
-      (
-        QuickActionKind.scanCustomerCode,
-        'مسح الكود لإضافة عميل',
-        Icons.qr_code_scanner_rounded
-      ),
-    ];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final border = BorderRadius.vertical(top: Radius.circular(24));
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                Expanded(
-                    child: Text('الإضافة السريعة',
-                        style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            color: c.text))),
-                IconButton(
-                    tooltip: 'إغلاق',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, color: c.muted)),
-              ]),
-              const SizedBox(height: 12),
-              for (var row = 0; row < 2; row++) ...[
-                if (row > 0) const SizedBox(height: 12),
-                IntrinsicHeight(
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                      for (var col = 0; col < 2; col++) ...[
-                        if (col > 0) const SizedBox(width: 12),
+      child: ClipRRect(
+        key: const Key('quick_add_glass_surface'),
+        borderRadius: border,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: border,
+              border: Border.all(
+                color: c.cardBorder.withValues(alpha: .78),
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+                  c.card.withValues(alpha: dark ? .92 : .83),
+                  c.pale.withValues(alpha: dark ? .89 : .73),
+                ],
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: c.link.withValues(alpha: .37),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    Row(
+                      children: [
                         Expanded(
-                            child: _QuickActionCard(
-                          action: entries[row * 2 + col].$1,
-                          label: entries[row * 2 + col].$2,
-                          icon: entries[row * 2 + col].$3,
-                        )),
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              'إضافة سريعة',
+                              style: TextStyle(
+                                fontSize: 17,
+                                height: 1.3,
+                                fontWeight: FontWeight.w900,
+                                color: c.text,
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'إغلاق',
+                          onPressed: () => Navigator.of(context).pop(),
+                          iconSize: 19,
+                          color: c.link,
+                          icon: const Icon(Icons.close_rounded),
+                        ),
                       ],
-                    ])),
-              ],
-            ]),
+                    ),
+                    const SizedBox(height: 4),
+                    for (var row = 0; row < 2; row++) ...[
+                      if (row > 0) const SizedBox(height: 8),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var col = 0; col < 2; col++) ...[
+                              if (col > 0) const SizedBox(width: 8),
+                              Expanded(
+                                child: _QuickActionCard(
+                                  action: _entries[row * 2 + col].$1,
+                                  label: _entries[row * 2 + col].$2,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -80,71 +128,57 @@ class QuickActionsSheet extends StatelessWidget {
 }
 
 class _QuickActionCard extends StatelessWidget {
-  const _QuickActionCard(
-      {required this.action, required this.label, required this.icon});
+  const _QuickActionCard({required this.action, required this.label});
   final QuickActionKind action;
   final String label;
-  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final visual = context.premium;
+    final accents = visual.accessibleAction.colors;
+    final radius = BorderRadius.circular(12);
+    void open() => Navigator.of(context).pop(action);
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
-      onTap: () => Navigator.of(context).pop(action),
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: c.cardBorder),
-          boxShadow: [
-            BoxShadow(
-                color: c.text.withValues(alpha: .06),
-                blurRadius: 12,
-                offset: const Offset(0, 4))
-          ],
+      onTap: open,
+      child: Material(
+        color: c.card.withValues(alpha: .64),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: c.cardBorder.withValues(alpha: .88)),
         ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-          child: InkWell(
-            key: Key('quick_action_${action.name}'),
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => Navigator.of(context).pop(action),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 116),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(children: [
-                  Container(
-                      width: 44,
-                      height: 54,
-                      decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: [c.petrol, c.mint]),
-                          borderRadius: BorderRadius.circular(14)),
-                      child: Icon(icon, color: Colors.white, size: 28)),
-                  const SizedBox(width: 9),
+        child: InkWell(
+          key: Key('quick_action_${action.name}'),
+          borderRadius: radius,
+          onTap: open,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+              child: Row(
+                children: [
+                  QuickActionSculpture(
+                    action: action,
+                    highlight: Color.lerp(visual.accent, accents.first, .25)!,
+                    depth: accents.last,
+                  ),
+                  const SizedBox(width: 7),
                   Expanded(
-                      child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                        Text(label,
-                            style: TextStyle(
-                                color: c.text,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                height: 1.5)),
-                        const SizedBox(height: 9),
-                        Container(
-                            height: 3,
-                            decoration: BoxDecoration(
-                                color: c.petrol,
-                                borderRadius: BorderRadius.circular(4))),
-                      ])),
-                ]),
+                    child: Text(
+                      label,
+                      softWrap: true,
+                      style: TextStyle(
+                        color: c.text,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

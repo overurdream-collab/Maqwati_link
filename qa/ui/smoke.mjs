@@ -60,9 +60,9 @@ try {
     await home(page);
     if(actor==='merchant'){
       await tap(page,'إضافة سريعة');
-      for(const name of ['تسجيل دين جديد','استلام مبلغ','تسجيل عميل جديد','مسح الكود لإضافة عميل'])assert.equal(await button(page,name).count(),1);
+      for(const name of ['تسجيل دين','استلام مبلغ','تسجيل عميل جديد','مسح الباركود'])assert.equal(await button(page,name).count(),1);
       await tap(page,'إغلاق');
-      await tap(page,'إضافة سريعة');await tap(page,'تسجيل دين جديد');
+      await tap(page,'إضافة سريعة');await tap(page,'تسجيل دين');
       await page.getByRole('heading',{name:'اختر العميل لتسجيل دين جديد',exact:true}).waitFor();
       assert.equal(await button(page,'الرئيسية').count(),1,'book retains global navigation');
       await home(page);

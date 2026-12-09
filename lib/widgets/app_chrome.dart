@@ -183,6 +183,7 @@ class AppBottomBar extends StatelessWidget {
     final scaled = MediaQuery.textScalerOf(context).scale(11);
     final height = 84.0 + (scaled > 11 ? (scaled - 11) * 2.4 : 0);
     final centerLabel = customer ? 'استديو' : 'إضافة سريعة';
+    final actionGradient = context.premium.accessibleAction;
     return SizedBox(
       key: Key(
           customer ? 'customer_green_bottom_bar' : 'merchant_green_bottom_bar'),
@@ -191,8 +192,13 @@ class AppBottomBar extends StatelessWidget {
         Positioned.fill(
             top: 8,
             child: DecoratedBox(
+                key: const Key('workspace_nav_surface'),
                 decoration: BoxDecoration(
-              color: c.card,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [c.pale, c.card],
+              ),
               border: Border(top: BorderSide(color: c.cardBorder)),
               boxShadow: [
                 BoxShadow(
@@ -233,7 +239,7 @@ class AppBottomBar extends StatelessWidget {
               child: Tooltip(
                   message: centerLabel,
                   child: Material(
-                    color: c.petrol,
+                    color: actionGradient.colors.first,
                     elevation: 4,
                     shape: const CircleBorder(),
                     child: InkWell(
@@ -242,9 +248,14 @@ class AppBottomBar extends StatelessWidget {
                           : const Key('merchant_quick_add'),
                       onTap: customer ? () => onSelect(2) : onCenter,
                       customBorder: const CircleBorder(),
-                      child: SizedBox(
+                      child: Ink(
+                          key: const Key('workspace_nav_center_art'),
                           width: 64,
                           height: 64,
+                          decoration: BoxDecoration(
+                            gradient: actionGradient,
+                            shape: BoxShape.circle,
+                          ),
                           child: Padding(
                             padding: const EdgeInsets.all(6),
                             child: Column(
@@ -255,9 +266,7 @@ class AppBottomBar extends StatelessWidget {
                                           ? Icons.photo_library_rounded
                                           : Icons.add_rounded,
                                       size: customer ? 25 : 31,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimary),
+                                      color: Colors.white),
                                   if (customer)
                                     Flexible(
                                         child: FittedBox(
@@ -267,9 +276,7 @@ class AppBottomBar extends StatelessWidget {
                                                     fontSize: 11,
                                                     height: 1.1,
                                                     fontWeight: FontWeight.w800,
-                                                    color: Theme.of(context)
-                                                        .colorScheme
-                                                        .onPrimary)))),
+                                                    color: Colors.white)))),
                                 ]),
                           )),
                     ),
@@ -281,7 +288,7 @@ class AppBottomBar extends StatelessWidget {
 
   Widget _item(BuildContext context, int index, String label, IconData icon) {
     final c = context.colors, active = selectedIndex == index;
-    final ink = active ? c.text : c.link;
+    final ink = active ? c.link : c.text;
     return Expanded(
         child: Semantics(
       key: Key('${customer ? 'customer' : 'merchant'}_nav_$index'),
@@ -296,8 +303,9 @@ class AppBottomBar extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
           decoration: BoxDecoration(
-              color:
-                  active ? c.pale.withValues(alpha: .38) : Colors.transparent,
+              color: active
+                  ? Color.alphaBlend(c.link.withValues(alpha: .09), c.pale)
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(18)),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),

@@ -4,6 +4,7 @@ import '../helpers/merchant_shell_test_app.dart';
 import 'package:qat_link/theme/app_colors.dart';
 import 'package:qat_link/theme/app_theme.dart';
 import 'package:qat_link/theme/premium_tokens.dart';
+import 'package:qat_link/widgets/app_chrome.dart';
 
 void main() {
   test('approved daylight tokens are exact', () {
@@ -98,6 +99,39 @@ void main() {
     expect(calls, 1);
   });
 
+  testWidgets('merchant and client bars share their active theme surfaces',
+      (tester) async {
+    for (final dark in [false, true]) {
+      for (final pink in [false, true]) {
+        final theme = AppTheme.build(dark: dark, pink: pink);
+        final colors = theme.extension<AppThemeColors>()!;
+        final visual = theme.extension<PremiumVisualPalette>()!;
+        for (final customer in [false, true]) {
+          await tester.pumpWidget(MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              bottomNavigationBar: customer
+                  ? AppBottomBar.customer(selectedIndex: 0, onSelect: (_) {})
+                  : AppBottomBar(
+                      selectedIndex: 0, onSelect: (_) {}, onAdd: () {}),
+            ),
+          ));
+          await tester.pumpAndSettle();
+          final nav = tester.widget<DecoratedBox>(
+              find.byKey(const Key('workspace_nav_surface')));
+          expect(
+              ((nav.decoration as BoxDecoration).gradient as LinearGradient)
+                  .colors,
+              [colors.pale, colors.card]);
+          final center = tester
+              .widget<Ink>(find.byKey(const Key('workspace_nav_center_art')));
+          expect((center.decoration! as BoxDecoration).gradient,
+              visual.accessibleAction);
+        }
+      }
+    }
+  });
+
   testWidgets('shared chrome has the five approved tabs and top buttons',
       (tester) async {
     await tester.pumpWidget(const MerchantShellTestApp());
@@ -126,8 +160,8 @@ void main() {
     await tester.tap(find.byTooltip('إضافة سريعة'));
     await tester.pumpAndSettle();
     expect(find.text('تسجيل عميل جديد'), findsOneWidget);
-    expect(find.text('مسح الكود لإضافة عميل'), findsOneWidget);
-    expect(find.text('تسجيل دين جديد'), findsOneWidget);
+    expect(find.text('مسح الباركود'), findsOneWidget);
+    expect(find.text('تسجيل دين'), findsOneWidget);
     expect(find.text('استلام مبلغ'), findsOneWidget);
   });
 }

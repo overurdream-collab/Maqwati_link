@@ -200,7 +200,23 @@ try {
   console.log('PASS verified daily bookings screen downloaded a PDF');
   const beforeManual = (await state()).snapshots.merchant.contacts.items.length;
   await merchant.getByRole('button', {name:'إضافة سريعة', exact:true}).dispatchEvent('click');
-  await merchant.getByRole('button', {name:'مسح الكود لإضافة عميل', exact:true}).dispatchEvent('click');
+  const quickActionsOrder = ['تسجيل عميل جديد', 'مسح الباركود', 'تسجيل دين', 'استلام مبلغ'];
+  await eventually(async () => {
+    // Read the semantic order without relying on browser engine internals.
+    const snapshot = await merchant.locator('body').ariaSnapshot();
+    let prior = -1;
+    for (const label of quickActionsOrder) {
+      const button = merchant.getByRole('button', {name:label, exact:true});
+      assert.equal(await button.count(), 1);
+      const index = snapshot.indexOf('button "'+label+'"');
+      assert.ok(index > prior, label+' is out of order');
+      prior = index;
+    }
+  });
+  if (process.env.FINANCIAL_UI_CAPTURE_QUICK_ACTIONS === '1')
+    await merchant.screenshot({path:'.audit/financial-cycle/quick-actions-glass.png'});
+  console.log('PASS compact quick actions expose four ordered accessible buttons');
+  await merchant.getByRole('button', {name:'مسح الباركود', exact:true}).dispatchEvent('click');
   await merchant.getByRole('button', {name:'تسجيل العميل يدويًا', exact:true}).dispatchEvent('click');
   const contactDialog = merchant.getByRole('alertdialog');
   await contactDialog.getByRole('textbox', {name:'رقم الجوال', exact:true}).waitFor();

@@ -352,6 +352,19 @@
         "qa/admin/smoke.mjs"
       ],
       "next_action": "طبّق 023 على قاعدة المالية في الاختبار، حدّث الأدمن والمالية والهوية وHTTPS، وابنِ APK مطابقًا ثم افحص جمهور كل إعلان من جهازين."
+    },
+    {
+      "id": "FC20",
+      "title": "قائمة إضافة زجاجية صغيرة وألوان شريط التنقل",
+      "status": "implemented_pending_live",
+      "source_commit": "98050f60a4fe272ffb1826f94ea86970e67cbb47",
+      "record": "docs/handover/steps/STEP-20261209-10-glass-quick-add-bottom-bar.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "test/theme/approved_ui_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "ابنِ APK من الرأس المطابق واختبر المقاسات والكاميرا وتنقل الدورين على الجهازين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
