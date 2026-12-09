@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_on": "2026-12-08",
+  "updated_on": "2026-12-09",
   "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
   "branch": "fix/financial-cycle-sync-scale",
   "pull_request": "https://github.com/overurdream-collab/Maqwati_link/pull/2",
@@ -262,6 +262,19 @@
         "qa/financial/merchant-account.mjs"
       ],
       "next_action": "المرجع هو الأساس السابق. تحقق من فحوص الرأس الجديد وأعد بناء APK لاختبار العرض على الجوالين."
+    },
+    {
+      "id": "FC13",
+      "title": "توحيد وتصغير شرائح عملات رئيسية التاجر والعميل",
+      "status": "implemented_pending_live",
+      "source_commit": "222ba6a5cf47e74deccbf8918d2106a575bbd067",
+      "record": "docs/handover/steps/STEP-20261209-03-shared-home-currencies.md",
+      "evidence": [
+        "test/screens/home_currency_layout_test.dart",
+        "test/screens/customer_app_shell_widget_test.dart",
+        "qa/ui/home-currencies.mjs"
+      ],
+      "next_action": "المرجع هو الأساس السابق؛ راجع CI على الرأس الجديد واختبر APK مطابقًا على الهاتفين قبل النشر."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

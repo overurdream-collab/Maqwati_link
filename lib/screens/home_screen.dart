@@ -1,4 +1,3 @@
-import '../theme/app_layout.dart';
 import '../widgets/financial_queue_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
@@ -13,7 +12,7 @@ import '../theme/premium_tokens.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/home/hero_carousel.dart';
-import '../widgets/home/new_currency_card.dart';
+import '../widgets/home/home_currency_summary.dart';
 import 'merchant_approval_center_screen.dart';
 
 /// Merchant home screen body only.
@@ -42,54 +41,23 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final PageController _currencyController =
-      PageController(viewportFraction: .73, initialPage: 150);
-  int _currencyPage = 0;
-
-  @override
-  void dispose() {
-    _currencyController.dispose();
-    super.dispose();
-  }
-
-  List<CurrencyCardData> _currencyData(List<MovementModel> movements) {
-    final cards = <CurrencyCardData>[];
-    for (final currency in CurrencyCode.values) {
-      final debts = widget.state.serverTotals(currency)?.approvedDebts ??
-          MovementCalculator.approvedDebts(
-            movements,
-            currency: currency,
-          );
-      final payments = widget.state.serverTotals(currency)?.approvedPayments ??
-          MovementCalculator.approvedPayments(
-            movements,
-            currency: currency,
-          );
-      final pending = widget.state.serverTotals(currency)?.pendingDebts ??
-          MovementCalculator.pendingTotal(
-            movements,
-            currency: currency,
-          );
-      final unknown = widget.state.financialGateway != null &&
-          widget.state.financialPreview.value['_unknown_balances'] == true;
-      final debtDouble = double.tryParse(debts.toString()) ?? 0;
-      final paidDouble = double.tryParse(payments.toString()) ?? 0;
-      final ratio = debtDouble <= 0
-          ? double.nan
-          : (paidDouble / debtDouble).clamp(0.0, 1.0).toDouble();
-      cards.add(
-        CurrencyCardData(
-          currency: currency,
-          debts: unknown ? '—' : FinanceDisplay.amount(debts),
-          balance: unknown ? '—' : FinanceDisplay.amount(debts - payments),
-          isCredit: (debts - payments) < Decimal.zero,
-          payments: unknown ? '—' : FinanceDisplay.amount(payments),
-          pending: unknown ? '—' : FinanceDisplay.amount(pending),
-          collectionRate: ratio,
-        ),
-      );
+  Map<CurrencyCode, HomeCurrencyFigures> _currencyData(
+      List<MovementModel> movements) {
+    if (widget.state.financialGateway != null &&
+        widget.state.financialPreview.value['_unknown_balances'] == true) {
+      return const {};
     }
-    return cards;
+    return {
+      for (final currency in CurrencyCode.values)
+        currency: HomeCurrencyFigures(
+          debt: widget.state.serverTotals(currency)?.approvedDebts ??
+              MovementCalculator.approvedDebts(movements, currency: currency),
+          payment: widget.state.serverTotals(currency)?.approvedPayments ??
+              MovementCalculator.approvedPayments(movements, currency: currency),
+          pending: widget.state.serverTotals(currency)?.pendingDebts ??
+              MovementCalculator.pendingTotal(movements, currency: currency),
+        ),
+    };
   }
 
   @override
@@ -167,28 +135,13 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
           children: [
             const HeroCarousel(),
-            const SizedBox(height: 21),
-            const AppSectionTitle(title: 'أرصدة المتجر'),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: AppLayout.financialCardHeight(context) + 10,
-              child: PageView.builder(
-                controller: _currencyController,
-                itemCount: currencies.length * 101,
-                onPageChanged: (index) =>
-                    setState(() => _currencyPage = index % currencies.length),
-                itemBuilder: (context, index) => AnimatedScale(
-                  scale: _currencyPage == index % currencies.length ? 1 : .89,
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  child: NewCurrencyCard(
-                      data: currencies[index % currencies.length]),
-                ),
-              ),
+            const SizedBox(height: 16),
+            HomeCurrencySummary(
+              title: 'أرصدة المتجر',
+              figures: currencies,
+              showCollectionRate: true,
             ),
-            const SizedBox(height: 11),
-            _buildDots(c, currencies.length),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
             if (widget.state.financialGateway != null)
               FinancialQueuePreview(state: widget.state)
             else ...[
@@ -251,23 +204,6 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
-
-  Widget _buildDots(AppThemeColors c, int count) => Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (var i = 0; i < count; i++)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: _currencyPage == i ? 20 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: _currencyPage == i ? c.petrol : c.cardBorder,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-        ],
-      );
 
   Widget _emptyState(String text, AppThemeColors c) => AppSurface(
         padding: const EdgeInsets.all(20),

@@ -150,31 +150,25 @@ void main() {
       ),
     ));
 
-    // The new home puts a full-width 16:9 banner above a *lazy* PageView.
-    // Bring the currency pager into view before testing its content.
-    await tester.drag(find.byType(ListView).first, const Offset(0, -260));
-    await tester.pumpAndSettle();
-    final pager = find.byKey(const Key('customer_currency_pager'));
-    expect(pager, findsOneWidget);
-
-    expect(find.byKey(const Key('customer_balance_yer')), findsOneWidget);
-    expect(find.textContaining('700 ﷼'), findsOneWidget,
-        reason: 'Only 1000 approved debt minus 300 approved payment = 700 YER. Rejected debt is excluded.');
-    expect(find.textContaining('130'), findsOneWidget,
+    // All currencies are visible together; tapping selects the breakdown only.
+    final strip = find.byKey(const Key('home_currency_strip'));
+    await tester.scrollUntilVisible(strip, 120, scrollable: find.byType(Scrollable).first);
+    Finder amount(String code, String value) => find.descendant(
+      of: find.byKey(ValueKey('home_currency_$code')),
+      matching: find.text(value),
+    );
+    expect(amount('yer', '700'), findsOneWidget,
+        reason: '1000 approved debt minus 300 approved payment; rejected debt is excluded.');
+    expect(amount('sar', '150'), findsOneWidget);
+    expect(amount('usd', '5'), findsOneWidget);
+    expect(find.textContaining('المعلّق خارج الرصيد 130', findRichText: true),
+        findsOneWidget,
         reason: '90 + 40 pending YER remain visible without entering the approved balance.');
-
-    // SAR and USD are separate pages, not simultaneously rendered cards.
-    await tester.drag(pager, const Offset(-420, 0));
+    await tester.tap(find.byKey(const Key('home_currency_sar')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('customer_balance_sar')), findsOneWidget);
-    expect(find.textContaining('150 ر.س'), findsOneWidget,
-        reason: '200 approved debt minus 50 approved payment = 150 SAR.');
-
-    await tester.drag(pager, const Offset(-420, 0));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('customer_balance_usd')), findsOneWidget);
-    expect(find.textContaining('5 '), findsOneWidget,
-        reason: 'Five approved USD must remain independent of YER and SAR.');
+    expect(find.textContaining('المسدد المعتمد 50', findRichText: true), findsOneWidget);
+    expect(amount('yer', '700'), findsOneWidget);
+    expect(amount('usd', '5'), findsOneWidget);
   });
 
   testWidgets('discover keeps store opening and booking availability independent',
