@@ -100,7 +100,7 @@ const api=createServer(async(req,res)=>{
     // Validate this session before calling FIN08; FIN08 also verifies its JWT.
     const isFinancePath=path.startsWith('/v1/financial/') || path.startsWith('/v1/diagnostics/') || path.startsWith('/v1/merchant/') ||
       path.startsWith('/v1/customer/') || path.startsWith('/v1/relationships/') || path.startsWith('/v1/subscriptions/') || path.startsWith('/v1/staff/') || path.startsWith('/v1/engagement/');
-    if(req.method==='GET' && (isFinancePath || path==='/v1/home/banners')) {
+    if(req.method==='GET' && (isFinancePath || path==='/v1/home/banners' || path==='/v1/notifications/inbox')) {
       const account=(await logic.me(req.headers.authorization)).account;
       const budget=financeLimiter.check(account.id,'read');
       if(!budget.allowed) return respond(res,429,{error:'Too many financial requests'},

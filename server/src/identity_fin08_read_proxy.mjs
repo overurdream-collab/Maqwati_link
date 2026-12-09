@@ -5,6 +5,9 @@ import { COMMERCIAL_ERRORS } from './commercial_errors.mjs';
 import { IdentityError } from './identity_logic.mjs';
 
 const routeRole = [
+  {pattern:/^\/v1\/notifications\/inbox$/,roles:['merchant','customer']},
+  {pattern:/^\/v1\/merchant\/booking-arrivals$/,roles:['merchant']},
+  {pattern:/^\/v1\/customer\/booking-arrivals$/,roles:['customer']},
   {pattern:/^\/v1\/home\/banners$/,roles:['merchant','customer']},
   {pattern:/^\/v1\/relationships\/[a-f0-9-]{36}\/operations\/[a-f0-9-]{36}\/evidence$/i,roles:['merchant','customer']},
   {pattern:/^\/v1\/financial\/(snapshot|contacts|records|changes|queue|statement)$/,roles:['merchant','customer']},

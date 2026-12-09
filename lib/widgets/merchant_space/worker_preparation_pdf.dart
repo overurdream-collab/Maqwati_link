@@ -137,12 +137,16 @@ abstract final class WorkerPreparationPdf {
       write(r.item, 517, y + 12, 188, size: 19);
       write('${r.bundles}', 312, y + 10, 75, size: 25, bold: true);
       write(r.pickupTime, 218, y + 12, 105, size: 20);
+      if (r.status == ReservationStatus.awaitingConfirmation) {
+        write('غير معتمد', 218, y + 38, 105, size: 14, bold: true,
+            color: const ui.Color(0xFFA15214));
+      }
     }
     rect(35, 1060, 724, 1, const ui.Color(0xFFE0E3F9));
     write('نسخة للتجهيز فقط • لا تتضمن بيانات مالية أو أرقام هواتف', 751, 1072,
         695,
         size: 15);
-    write('مسودة محلية: تأكد من مطابقة الطلبات قبل التسليم', 751, 1091, 695,
+    write('لا تجهّز الحجز غير المعتمد قبل تأكيده.', 751, 1091, 695,
         size: 14);
     final picture = recorder.endRecording();
     final image =

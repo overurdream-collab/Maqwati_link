@@ -23,6 +23,7 @@ import '../widgets/merchant_space/booking_intake_policy.dart';
 import '../widgets/merchant_space/space_service_tile.dart';
 import '../widgets/quick_actions/approved_customer_picker_model.dart';
 import '../widgets/merchant_space/reservation_daily_pdf.dart';
+import '../widgets/merchant_space/worker_preparation_pdf.dart';
 
 class MerchantSpaceTab extends StatefulWidget {
   const MerchantSpaceTab({
@@ -94,7 +95,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   String? _bookingsError;
   String? _verifiedBookingsDay;
   bool _settingsLoaded = false;
-  DateTime _day = clock.now();
+  DateTime _day = BookingIntakePolicy.firstBookingDay(clock.now());
   bool _isOpen = false;
   bool _exporting = false;
   bool _bookingsOpen = false;
@@ -741,6 +742,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   }
 
   Future<void> _addBooking() async {
+    DateTime targetDay() => BookingIntakePolicy.selectableBookingDay(_day, clock.now());
     final form = GlobalKey<FormState>();
     final name = TextEditingController();
     final phone = TextEditingController();
@@ -804,8 +806,8 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                             fontWeight: FontWeight.w900)),
                     const SizedBox(height: 5),
                     Text(
-                        'طلب تجهيز محلي ليوم ${_formatDay(_day)} — '
-                        'لا ينشئ عملية مالية أو موافقة من العميل.',
+                        'تاريخ الاستلام: ${_formatDay(targetDay())}. '
+                        'من ٣ عصرًا بتوقيت صنعاء يبدأ حجز اليوم التالي. لا ينشئ الحجز دينًا.',
                         style: TextStyle(color: c.muted, fontSize: 11)),
                     const SizedBox(height: 13),
                     DropdownButtonFormField<String>(
@@ -988,8 +990,8 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                           customerId: linkedCustomerId,
                           customers: widget.state.customers.value,
                           relationships: widget.state.relationships.value,
-                          now: DateTime.now(),
-                          bookingDay: _day,
+                          now: clock.now(),
+                          bookingDay: targetDay(),
                         );
                         if (!decision.allowed) {
                           ScaffoldMessenger.of(sheet).showSnackBar(
@@ -999,7 +1001,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                         Navigator.of(sheet).pop(true);
                       },
                       icon: const Icon(Icons.playlist_add_check_rounded),
-                      label: const Text('إضافة إلى كشف التجهيز المحلي'),
+                      label: Text(_serverBookingsEnabled ? 'إرسال الحجز' : 'حفظ مسودة الحجز'),
                     ),
                   ],
                 ),
@@ -1020,7 +1022,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
           customerId: linkedCustomerId!,
           item: item.text.trim(),
           bundles: int.parse(bundles.text),
-          bookingDay: _apiDay(_day),
+          bookingDay: _apiDay(targetDay()),
           pickupTime: time.text.trim(),
           idempotencyKey: 'booking-${DateTime.now().microsecondsSinceEpoch}',
           note: note.text.trim(),
@@ -1029,12 +1031,17 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
           settlement: _settlementWire(settlement),
         );
         if (!mounted) return;
+        final record = _draftFromServer(created);
+        final dayChanged = _apiDay(record.day) != _apiDay(_day);
         setState(() {
+          _day = record.day;
+          if (dayChanged) _remoteBookings.clear();
           _remoteBookings.removeWhere((b) => b.id == created.id);
-          _remoteBookings.add(_draftFromServer(created));
+          _remoteBookings.add(record);
           _bookingsError = null;
         });
-        _message('تم حفظ الحجز على الخادم وسيظهر في كشف التجهيز.');
+        _message('تم إرسال الحجز ليوم ${_formatDay(record.day)}.');
+        await _loadServerBookings();
       } catch (error) {
         if (mounted) _message(_bookingErrorText(error));
       }
@@ -1045,20 +1052,22 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         customerId: linkedCustomerId,
         customers: widget.state.customers.value,
         relationships: widget.state.relationships.value,
-        now: DateTime.now(),
-        bookingDay: _day,
+        now: clock.now(),
+        bookingDay: targetDay(),
       );
       if (!decision.allowed) {
         _message(decision.reason);
       } else {
+        final day = targetDay();
         setState(() {
+          _day = day;
           _draftBookings.add(ReservationDraft(
             id: 'local-${DateTime.now().microsecondsSinceEpoch}',
             customerName: name.text.trim(),
             phone: phone.text.trim(),
             item: item.text.trim(),
             bundles: int.parse(bundles.text),
-            day: DateTime(_day.year, _day.month, _day.day),
+            day: day,
             pickupTime: time.text.trim(),
             createdAt: DateTime.now(),
             note: note.text.trim(),
@@ -1090,6 +1099,27 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
   bool get _bookingReportsAvailable => !_serverBookingsEnabled ||
       (!_bookingsLoading && _bookingsError == null &&
           _verifiedBookingsDay == _apiDay(_day));
+
+  Future<void> _shareBookingPreparation(ReservationDailySummary summary) async {
+    if (_exporting || !_bookingReportsAvailable) return;
+    final day = _day;
+    final storeName = _storeName;
+    setState(() => _exporting = true);
+    try {
+      final pdf = await WorkerPreparationPdf.generate(
+        day: day,
+        storeName: storeName,
+        summary: summary,
+      );
+      if (!mounted) return;
+      final opened = await WorkerPreparationPdf.share(pdf, day);
+      if (!opened && mounted) _message('لم تُفتح مشاركة كشف التجهيز.');
+    } catch (_) {
+      if (mounted) _message('تعذرت المشاركة. احفظ كشف التجهيز من شاشة الإدارة وحاول من تطبيق آخر.');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   Future<void> _exportBookings(ReservationDailySummary summary) async {
     if (_exporting) return;
@@ -1539,7 +1569,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _section(c, Icons.event_note_outlined, 'حجوزات اليوم',
+            _section(c, Icons.event_note_outlined, 'الحجوزات حسب التاريخ',
                 'كشف واحد لتجهيز الطلبات بدلاً من الاتصالات',
                 action: FilledButton(
                   key: const Key('open_bookings_screen'),
@@ -1632,6 +1662,22 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
                     style: const TextStyle(fontWeight: FontWeight.w800)),
               ),
             ),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('booking_share_preparation_pdf'),
+                onPressed: _exporting || !_bookingReportsAvailable
+                    ? null
+                    : () => _shareBookingPreparation(summary),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('مشاركة كشف التجهيز'),
+              ),
+            ),
+            Text(
+                'اختر واتساب أو أي تطبيق من قائمة المشاركة على الجوال. '
+                'نسخة التجهيز لا تتضمن أرقام الهواتف أو المبالغ.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10, color: c.muted)),
             Text(
                 _serverBookingsEnabled
                     ? 'حجوزات تشغيلية فقط • لا تنشئ ديناً أو حركة مالية.'

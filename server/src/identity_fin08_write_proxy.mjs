@@ -24,9 +24,11 @@ const routeRole = [
   { pattern: /^\/v1\/merchant\/booking-settings$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/storefront$/, roles: ['merchant'] },
   { pattern: /^\/v1\/merchant\/bookings$/, roles: ['merchant'] },
+  { pattern: /^\/v1\/merchant\/bookings\/batch$/, roles: ['merchant'], ownerOnly: true },
   { pattern: new RegExp(`^/v1/merchant/bookings/${ID}/status$`, 'i'), roles: ['merchant'] },
   { pattern: /^\/v1\/customer\/bookings$/, roles: ['customer'] },
   { pattern: new RegExp(`^/v1/customer/bookings/${ID}/cancel$`, 'i'), roles: ['customer'] },
+  { pattern: new RegExp(`^/v1/customer/bookings/${ID}/confirm$`, 'i'), roles: ['customer'], ownerOnly: true },
   { pattern: new RegExp(`^/v1/customer/relationships/${ID}/decision$`, 'i'), roles: ['customer'] },
   { pattern: new RegExp(`^/v1/customer/relationships/${ID}/auto-approval$`, 'i'), roles: ['customer'] },
   { pattern: new RegExp(`^/v1/customer/previous-claims/${ID}/decision$`, 'i'), roles: ['customer'] },
@@ -57,6 +59,7 @@ export function createIdentityFinanceWriteProxy({ fetchImpl, financeBaseUrl }) {
     const match = routeRole.find(item => item.pattern.test(path.pathname));
     if (!match) throw new IdentityError(404, 'Not found');
     if(workspace!==undefined&&(typeof workspace!=='string'||!/^[a-f0-9-]{36}$/i.test(workspace)))throw new IdentityError(400,'Invalid workspace');
+    if (workspace !== undefined && match.ownerOnly) throw new IdentityError(403,'Role not allowed');
     if (!account || (!match.roles.includes(account.role)&&!(workspace&&match.roles.includes('merchant')&&['merchant','customer'].includes(account.role)))) throw new IdentityError(403, 'Role not allowed');
     if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
       throw new IdentityError(401, 'Authentication required');

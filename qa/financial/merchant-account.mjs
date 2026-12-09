@@ -171,7 +171,9 @@ try {
   });
   await downloadPdf(merchant, merchant.getByRole('button', {name:'تصدير PDF', exact:true}),
     /^maqwati_statement_.*\.pdf$/);
-  console.log('PASS approved financial data exported as a PDF from the merchant account');
+  await downloadPdf(merchant, merchant.getByRole('button', {name:'مشاركة الكشف', exact:true}),
+    /^maqwati_statement_.*\.pdf$/);
+  console.log('PASS export and the web share fallback each deliver the merchant statement PDF');
   await merchant.getByRole('button', {name: 'العودة للعملاء', exact: true}).dispatchEvent('click');
   await eventually(async () => {
     const list = await merchant.locator('body').ariaSnapshot();
@@ -229,7 +231,9 @@ try {
   await merchant.getByRole('button', {name:/^الحجوزات/}).dispatchEvent('click');
   await downloadPdf(merchant, merchant.getByRole('button', {name:/استخراج كشف التجهيز اليومي PDF/}),
     /^maqwati_preparation_.*\.pdf$/);
-  console.log('PASS verified daily bookings screen downloaded a PDF');
+  await downloadPdf(merchant, merchant.getByRole('button', {name:'مشاركة كشف التجهيز', exact:true}),
+    /^maqwati_workers_.*\.pdf$/);
+  console.log('PASS bookings download and web share fallback produce separate preparation PDFs');
   const beforeManual = (await state()).snapshots.merchant.contacts.items.length;
   await merchant.getByRole('button', {name:'العملاء', exact:true}).dispatchEvent('click');
   await merchant.getByRole('button', {name:'سجل مطالبات التاجر', exact:true}).dispatchEvent('click');

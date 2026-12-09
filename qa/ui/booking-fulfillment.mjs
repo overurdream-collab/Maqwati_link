@@ -40,15 +40,19 @@ async function eventually(fn,timeout=25000) {
 try {
   const ms=await api('/qa/session?actor=merchant'),cs=await api('/qa/session?actor=linked');
   await api('/v1/merchant/booking-settings',ms,{enabled:true,all_day:true});
-  const today=new Date(Date.now()+3*3600000).toISOString().slice(0,10);
+  const localNow = new Date(Date.now()+3*3600000);
+  const today=localNow.toISOString().slice(0,10);
+  if (localNow.getUTCHours() >= 15) localNow.setUTCDate(localNow.getUTCDate()+1);
+  const expected=localNow.toISOString().slice(0,10);
   const common={booking_day:today,pickup_time:'11:00',bundles:2,settlement:'unpaid'};
   const offer=await api('/v1/merchant/bookings',ms,{
     ...common,customer_id:cs.id,item:'عرض التاجر',unit_price:'5',currency:'USD',
   });
+  assert.equal(offer.booking_day,expected);
   const draft=async(item,price)=>api('/v1/customer/bookings',cs,{
     ...common,merchant_id:ms.id,item,unit_price:price,currency:'YER',
   });
-  await draft('حجز العميل الأول','6');
+  assert.equal((await draft('حجز العميل الأول','6')).booking_day,expected);
   await draft('حجز العميل الثاني','7.5');
   const settings={viewport:{width:430,height:980},timezoneId:'Asia/Aden'};
   const merchant=await browser.newPage(settings),customer=await browser.newPage(settings);
@@ -104,6 +108,19 @@ try {
     ]));
   });
   assert.deepEqual((await api('/qa/state')).movements.map(m=>[m.amount,m.currency]),[['10.0000','USD']]);
+  for (const [page, actor] of [[merchant,'merchant'],[customer,'linked']]) {
+    // Reload first: the inbox must not depend on an event having appeared as
+    // an animation in this browser instance.
+    await page.goto(base+'/?actor='+actor);
+    await click(page,'التنبيهات');
+    await page.getByText('التنبيهات والحجوزات',{exact:true}).waitFor();
+    await eventually(async()=>{
+      const inbox=await page.locator('body').ariaSnapshot();
+      assert.match(inbox,/تحديث حالة الحجز/);
+      assert.match(inbox,/تحديث حركة مالية/);
+    });
+  }
+  console.log('PASS both role bells reload persisted booking and financial notifications from the server');
   assert.deepEqual(errors,[]);
   console.log('PASS two-role booking consent and quantity, bulk approval/delivery/debt across currencies, independent approval/rejection and one ledger posting');
 } catch(error) {

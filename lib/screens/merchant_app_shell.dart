@@ -414,15 +414,22 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   }
 
   void _showNotifications({MaqwatiNotificationEvent? booking}) {
+    final gateway = widget.gateway;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       backgroundColor: context.colors.card,
-      builder: (_) => ValueListenableBuilder<Map<String, dynamic>>(
-          valueListenable: _state.financialPreview,
-          builder: (context, data, _) => MaqwatiNotificationsSheet(
-              events: [if (booking != null) booking, ...financialNotificationEvents(data)])),
+      builder: (_) => MaqwatiNotificationsSheet(
+        gateway: (widget.merchantId?.isNotEmpty ?? false) &&
+                gateway is NotificationInboxGateway
+            ? gateway as NotificationInboxGateway
+            : null,
+        events: [
+          if (booking != null) booking,
+          ...financialNotificationEvents(_state.financialPreview.value),
+        ],
+      ),
     );
   }
 

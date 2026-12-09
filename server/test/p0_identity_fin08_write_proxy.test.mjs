@@ -128,3 +128,19 @@ test('subscription submission uses explicit role/session routes and permits boun
  await assert.rejects(()=>proxy({url:`/v1/subscriptions/requests/${relationship}/proof`,authorization:session,account:merchant,body:JSON.stringify({receipt_base64:'A'.repeat(6800001)})}),{status:413});
  assert.equal(calls.length,3);assert.equal(calls[2].options.headers.authorization,session);
 });
+
+test('booking confirmation and batch actions are forwarded only for their owner roles', async () => {
+  const seen = [];
+  const proxy = proxyWith(async (url) => {
+    seen.push(url.pathname);
+    return new Response('{}', {headers:{'content-type':'application/json'}});
+  });
+  const m = '/v1/merchant/bookings/batch';
+  const c = `/v1/customer/bookings/${relationship}/confirm`;
+  for (const [url, account, wrong] of [[m, merchant, customer],[c, customer, merchant]]) {
+    await proxy({url, account, authorization:session,body:'{}'});
+    await assert.rejects(proxy({url,account:wrong,authorization:session,body:'{}'}),{status:403});
+    await assert.rejects(proxy({url,account,authorization:session,body:'{}',workspace:relationship}),{status:403});
+  }
+  assert.deepEqual(seen,[m,c]);
+});

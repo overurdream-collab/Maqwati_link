@@ -512,7 +512,12 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
           day: day, storeName: widget.storeName, summary: summary);
       if (!mounted) return;
       if (share) {
-        await WorkerPreparationPdf.share(bytes, day);
+        final opened = await WorkerPreparationPdf.share(bytes, day);
+        if (!opened && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('لم تُفتح مشاركة كشف التجهيز.')),
+          );
+        }
       } else if (print) {
         await WorkerPreparationPdf.print(bytes, day);
       } else {

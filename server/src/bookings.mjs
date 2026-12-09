@@ -25,6 +25,7 @@ const STATUSES = [
   'cancelled',
 ];
 const SETTLEMENTS = ['unknown', 'paid', 'unpaid'];
+const BOOKING_CUTOFF_HOUR_SANAA = 15;
 const MERCHANT_TRANSITIONS = {
   awaiting_confirmation: ['confirmed', 'cancelled'],
   confirmed: ['preparing', 'collected', 'cancelled'],
@@ -167,6 +168,15 @@ export class BookingService {
     return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, '0')}-${String(local.getUTCDate()).padStart(2, '0')}`;
   }
 
+  _effectiveBookingDay(requestedDay, now) {
+    const sanaa = this._sanaa(now);
+    if (requestedDay !== this._today(now) || sanaa.getUTCHours() < BOOKING_CUTOFF_HOUR_SANAA) {
+      return requestedDay;
+    }
+    sanaa.setUTCDate(sanaa.getUTCDate() + 1);
+    return dayValue(sanaa.toISOString().slice(0,10));
+  }
+
   _windowOpen(settings, now = this.now()) {
     if (!settings.enabled) return false;
     if (settings.all_day) return true;
@@ -278,7 +288,7 @@ export class BookingService {
       : assertText(body.customer_id, 'customer_id', 200);
     const item = assertText(body.item, 'item', 160);
     const bundles = bundleValue(body.bundles);
-    const bookingDay = dayValue(body.booking_day);
+    const requestedDay = dayValue(body.booking_day);
     const pickupTime = pickupValue(body.pickup_time);
     const note = optionalNote(body.note);
     const unitPrice = optionalPrice(body.unit_price);
@@ -290,7 +300,7 @@ export class BookingService {
       customerId,
       item,
       bundles,
-      bookingDay,
+      requestedDay,
       pickupTime,
       note,
       unitPrice,
@@ -315,7 +325,8 @@ export class BookingService {
       }
 
       const relationship = await this._relationship(c, merchantId, customerId);
-      await this._assertIntake(c, merchantId, bookingDay, now);
+      await this._assertIntake(c, merchantId, requestedDay, now);
+      const bookingDay = this._effectiveBookingDay(requestedDay, now);
 
       const id = randomUUID();
       await c.query(`
@@ -339,6 +350,7 @@ export class BookingService {
         customer_id: customerId,
         created_by_role: role,
         booking_day: bookingDay,
+        ...(bookingDay !== requestedDay ? {requested_booking_day:requestedDay} : {}),
       });
       const booking = await this._byId(c, id, { merchantId });
       return { booking, replayed: false };

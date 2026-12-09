@@ -241,9 +241,12 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               customer: customer, statement: statement, feminine: feminine)
           : await CustomerStatementPdf.export(
               customer: customer, statement: statement, feminine: feminine);
-      if (!completed && mounted && !share) {
+      if (!completed && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('لم يُحفظ ملف PDF.')));
+          SnackBar(content: Text(share
+              ? 'لم تُفتح مشاركة كشف الحساب.'
+              : 'لم يُحفظ ملف PDF.')),
+        );
       }
     } on Object {
       if (!mounted) return;

@@ -497,6 +497,23 @@
         "qa/ui/booking-fulfillment.mjs"
       ],
       "next_action": "طبّق 025 في بيئة التجربة بعد 024، وحدّث خادم المالية والبوابة، وابنِ APK مطابقًا واختبر بالجهازين."
+    },
+    {
+      "id": "FC31",
+      "title": "تاريخ الحجز بتوقيت صنعاء ومشاركة الكشوف وصندوق التنبيهات",
+      "status": "implemented_pending_live",
+      "source_commit": "c5e7d9a9d9789de567df233a522c279b036e1a92",
+      "record": "docs/handover/steps/STEP-20261210-01-booking-cutoff-pdf-inbox.md",
+      "evidence": [
+        "server/test/bookings.integration.test.mjs",
+        "test/screens/client_store_booking_sheet_widget_test.dart",
+        "qa/financial/merchant-account.mjs",
+        "qa/ui/booking-fulfillment.mjs",
+        "server/test/notifications_inbox.integration.test.mjs",
+        "server/test/p0_identity_fin08_write_proxy.test.mjs",
+        "test/widgets/notification_inbox_test.dart"
+      ],
+      "next_action": "حدّث خادم المالية والهوية والبوابة وAPK في بيئة تجربة معزولة، ثم جرّب قائمة المشاركة من Android والدورين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

@@ -1,3 +1,4 @@
+import { readNotificationInbox } from './notifications_inbox.mjs';
 import { readHomeBanners } from './home_banners.mjs';
 import { readPaymentEvidence } from './payment_evidence.mjs';
 import { actorContext } from './actor_context.mjs';
@@ -58,6 +59,10 @@ export function createApi({store,verify,monitor}) {
         const banners=await readHomeBanners(store.pool,actor.role);
         return json(res,200,version!==null&&Number(version)===banners.version
           ? {version:banners.version,unchanged:true} : banners);
+      }
+      if(method==='GET' && path==='/v1/notifications/inbox'){
+        requireParticipant(actor);
+        return json(res,200,await readNotificationInbox(store,actor,url.searchParams));
       }
       if(path.startsWith('/v1/financial/')){
         requireParticipant(actor);

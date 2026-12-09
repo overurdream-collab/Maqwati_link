@@ -29,6 +29,25 @@ class Fin08Page<T> {
   bool get hasMore => nextCursor != null;
 }
 
+class InboxNotice {
+  const InboxNotice(this.id, this.title, this.message, this.source, this.at);
+
+  final String id, title, message, source;
+  final DateTime at;
+
+  factory InboxNotice.fromJson(Map<String, dynamic> row) => InboxNotice(
+        _str(row, 'id'),
+        _str(row, 'title'),
+        _str(row, 'message'),
+        _str(row, 'source'),
+        _date(row, 'received_at'),
+      );
+}
+
+abstract interface class NotificationInboxGateway {
+  Future<Fin08Page<InboxNotice>> notificationInbox({String? cursor});
+}
+
 enum Fin08Stage {
   outsideApp,
   awaitingReview,
@@ -669,6 +688,7 @@ class Fin08HttpClaimsGateway
         Fin08MerchantRelationshipsGateway,
         BookingGateway,
         BookingArrivalsGateway,
+        NotificationInboxGateway,
         BookingFulfillmentGateway {
   Fin08HttpClaimsGateway(
       {required this.baseUri,
@@ -1530,6 +1550,32 @@ class Fin08HttpClaimsGateway
       return BookingSettingsRecord.fromJson(data);
     } on FormatException {
       throw const Fin08ApiError('إعدادات حجز غير صالحة من الخادم.',
+          code: 'invalid_response');
+    }
+  }
+
+  @override
+  Future<Fin08Page<InboxNotice>> notificationInbox({String? cursor}) async {
+    final data = await _request('GET', 'v1/notifications/inbox',
+        query: _pagination(cursor, 30));
+    final items = data['items'];
+    final next = data['next_cursor'];
+    if (data['scope'] != 'notification_inbox' ||
+        items is! List || items.length > 30 ||
+        (next != null && (next is! String || next.isEmpty || next == cursor))) {
+      throw const Fin08ApiError('رد التنبيهات غير صالح من الخادم.',
+          code: 'invalid_response');
+    }
+    try {
+      final notices = items.map((row) {
+        if (row is! Map<String, dynamic>) {
+          throw const FormatException('Invalid inbox notice');
+        }
+        return InboxNotice.fromJson(row);
+      }).toList(growable: false);
+      return Fin08Page(notices, next as String?);
+    } on FormatException {
+      throw const Fin08ApiError('رد التنبيهات غير صالح من الخادم.',
           code: 'invalid_response');
     }
   }

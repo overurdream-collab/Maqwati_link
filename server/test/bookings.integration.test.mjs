@@ -12,9 +12,10 @@ test('bookings isolate tenants and consent; delivered conversion remains manual,
     const now = new Date();
     const sanaa = new Date(now.getTime() + 3 * 60 * 60 * 1000);
     const sanaaMinute = sanaa.getUTCHours() * 60 + sanaa.getUTCMinutes();
+    let receivedAt = now;
     const store = new Fin08Store(pool, {
       cursorSecret: 'bookings-ci-only-secret-' + 'b'.repeat(40),
-      now: () => now,
+      now: () => receivedAt,
     });
     const suffix = randomUUID().slice(0, 8);
     const merchant = { id: `booking-${suffix}-m`, role: 'merchant' };
@@ -326,6 +327,44 @@ test('bookings isolate tenants and consent; delivered conversion remains manual,
       assert.equal((await debt([mid])).items[0].debt_status,'approved');
       assert.equal((await debt([a])).items[0].debt_status,'rejected');
       await assert.rejects(pool.query('UPDATE bookings SET debt_operation_id=NULL WHERE id=$1',[mid]),{code:'23514'});
+
+      // UTC noon is exactly 15:00 Sana'a, including year/month rollover.
+      const currentDay = '2097-12-31';
+      const nextDay = '2098-01-01';
+      const beforeBoundary = new Date(currentDay+'T11:59:59.999Z');
+      const atBoundary = new Date(currentDay+'T12:00:00.000Z');
+      const cutoffPayload = {item:'اختبار موعد الحجز',bundles:1,booking_day:currentDay,pickup_time:'11:00'};
+      const cutoffRequest = `booking-${suffix}-cutoff-same`;
+      receivedAt = beforeBoundary;
+      const before = await store.bookings.createMerchant(merchant,{
+        ...cutoffPayload,customer_id:customer.id,
+      },cutoffRequest);
+      assert.equal(before.booking.booking_day,currentDay);
+      receivedAt = atBoundary;
+      const replayAcrossCutoff = await store.bookings.createMerchant(merchant,{
+        ...cutoffPayload,customer_id:customer.id,
+      },cutoffRequest);
+      assert.equal(replayAcrossCutoff.replayed,true);
+      assert.equal(replayAcrossCutoff.booking.booking_id,before.booking.booking_id);
+      assert.equal(replayAcrossCutoff.booking.booking_day,currentDay);
+      const merchantAfter = await store.bookings.createMerchant(merchant,{
+        ...cutoffPayload,customer_id:customer.id,
+      },`booking-${suffix}-cutoff-merchant`);
+      assert.equal(merchantAfter.booking.booking_day,nextDay);
+      const customerAfter = await store.bookings.createCustomer(customer,{
+        ...cutoffPayload,merchant_id:merchant.id,
+      },`booking-${suffix}-cutoff-customer`);
+      assert.equal(customerAfter.booking.booking_day,nextDay);
+      const future = await store.bookings.createCustomer(customer,{
+        ...cutoffPayload,merchant_id:merchant.id,booking_day:'2098-01-05',
+      },`booking-${suffix}-cutoff-explicit`);
+      assert.equal(future.booking.booking_day,'2098-01-05');
+      const persisted = (await pool.query(
+        'SELECT booking_day::text FROM bookings WHERE id=ANY($1::uuid[]) ORDER BY booking_day',
+        [[before.booking.booking_id,merchantAfter.booking.booking_id,customerAfter.booking.booking_id]],
+      )).rows;
+      assert.deepEqual(persisted,[{booking_day:currentDay},{booking_day:nextDay},{booking_day:nextDay}]);
+
 
     } finally {
       await pool.end();

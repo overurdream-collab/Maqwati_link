@@ -224,6 +224,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
         description:
             '${booking.item} • ${booking.bundles} ربطة • ${booking.pickupTime}',
         createdAt: booking.createdAt,
+        pickupDay: booking.bookingDay,
         status: booking.status == 'awaiting_confirmation' &&
                 booking.createdByRole == ParticipantRole.customer
             ? 'بانتظار اعتماد التاجر' : _bookingStatusLabel(booking.status),
@@ -324,14 +325,23 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
   }
 
   void _notifications({MaqwatiNotificationEvent? booking}) {
+    final gateway = widget.claimsGateway;
     showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (_) => ValueListenableBuilder<Map<String, dynamic>>(
-            valueListenable: _state.financialPreview,
-            builder: (context, data, _) => MaqwatiNotificationsSheet(
-                events: _canViewPrivateData ? [if (booking != null) booking, ...financialNotificationEvents(data)] : const [])));
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => MaqwatiNotificationsSheet(
+        gateway: _canViewPrivateData && gateway is NotificationInboxGateway
+            ? gateway as NotificationInboxGateway
+            : null,
+        events: _canViewPrivateData
+            ? [
+                if (booking != null) booking,
+                ...financialNotificationEvents(_state.financialPreview.value),
+              ]
+            : const [],
+      ),
+    );
   }
 
   void _settings() {
@@ -1701,7 +1711,8 @@ class _CustomerMerchantStoreScreenState
   Future<void> _book() async {
     final settings = _settings;
     if (settings == null || !settings.enabled) return;
-    await showModalBottomSheet<void>(
+    BookingRecord? saved;
+    final completed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -1716,7 +1727,7 @@ class _CustomerMerchantStoreScreenState
             ? null
             : (request) async {
                 try {
-                  await widget.bookingGateway!.createCustomerBooking(
+                  saved = await widget.bookingGateway!.createCustomerBooking(
                     merchantId: request.merchantId,
                     item: request.item,
                     bundles: request.bundles,
@@ -1734,6 +1745,11 @@ class _CustomerMerchantStoreScreenState
                 }
               },
       ),
+    );
+    final booking = saved;
+    if (!mounted || completed != true || booking == null) return;
+    ScaffoldMessenger.of(this.context).showSnackBar(
+      SnackBar(content: Text('تم إرسال الحجز ليوم ${_dayString(booking.bookingDay)}.')),
     );
   }
 
@@ -2844,7 +2860,8 @@ class _CustomerPublicStoreDetailsScreenState
     }
     final settings = _effectiveSettings;
     if (!_displayStore.acceptsBookings || settings == null) return;
-    await showModalBottomSheet<void>(
+    BookingRecord? saved;
+    final completed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -2859,7 +2876,7 @@ class _CustomerPublicStoreDetailsScreenState
             ? null
             : (request) async {
                 try {
-                  await widget.bookingGateway!.createCustomerBooking(
+                  saved = await widget.bookingGateway!.createCustomerBooking(
                     merchantId: request.merchantId,
                     item: request.item,
                     bundles: request.bundles,
@@ -2877,6 +2894,11 @@ class _CustomerPublicStoreDetailsScreenState
                 }
               },
       ),
+    );
+    final booking = saved;
+    if (!mounted || completed != true || booking == null) return;
+    ScaffoldMessenger.of(this.context).showSnackBar(
+      SnackBar(content: Text('تم إرسال الحجز ليوم ${_dayString(booking.bookingDay)}.')),
     );
   }
 
@@ -3137,10 +3159,12 @@ class CustomerBooking {
       required this.description,
       required this.createdAt,
       required this.status,
+      this.pickupDay,
       this.offerQuantity,
       this.offerUnitPrice,
       this.currency = CurrencyCode.yer,
       this.debtStatus});
+  final DateTime? pickupDay;
   final int? offerQuantity;
   final Decimal? offerUnitPrice;
   final CurrencyCode currency;
@@ -3435,7 +3459,8 @@ class _BookingCard extends StatelessWidget {
                             color: c.text, fontWeight: FontWeight.w900)),
                     Text(booking.description,
                         style: TextStyle(color: c.muted, fontSize: 10)),
-                    Text('${_dateLabel(booking.createdAt)} • ${booking.status}',
+                    Text('${booking.pickupDay == null ? '' : 'الاستلام: '}'
+                        '${_dateLabel(booking.pickupDay ?? booking.createdAt)} • ${booking.status}',
                         style: TextStyle(
                             color: c.pendingText,
                             fontSize: 10,

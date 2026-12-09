@@ -40,6 +40,21 @@ abstract final class BookingIntakePolicy {
   static DateTime sanaaTime(DateTime instant) =>
       instant.toUtc().add(const Duration(hours: 3));
 
+  static const cutoffHour = 15;
+
+  // Local DateTime values here carry calendar labels only, not instants.
+  static DateTime firstBookingDay(DateTime instant) {
+    final sanaa = sanaaTime(instant);
+    return DateTime(sanaa.year, sanaa.month,
+        sanaa.day + (sanaa.hour >= cutoffHour ? 1 : 0));
+  }
+
+  static DateTime selectableBookingDay(DateTime requested, DateTime instant) {
+    final date = DateTime(requested.year, requested.month, requested.day);
+    final first = firstBookingDay(instant);
+    return date.isBefore(first) ? first : date;
+  }
+
   static bool isWindowOpen(BookingIntakeSettings settings, DateTime now) {
     if (!settings.enabled || !settings.valid) return false;
     if (settings.allDay) return true;
