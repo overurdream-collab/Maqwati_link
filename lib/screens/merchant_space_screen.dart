@@ -60,17 +60,16 @@ class MerchantSpaceTab extends StatefulWidget {
 }
 
 enum _SpaceService {
-  storefront('واجهة المتجر', Icons.storefront_rounded, Color(0xFF5855CF)),
-  bookings('الحجوزات', Icons.calendar_month_rounded, Color(0xFF176BC4)),
-  studio('الاستوديو', Icons.video_collection_rounded, Color(0xFF6846B9)),
-  notices('تنبيهات العملاء', Icons.campaign_rounded, Color(0xFF8B329D)),
-  ratings('التقييمات', Icons.star_rounded, Color(0xFFA95F12)),
-  statistics('الإحصاءات', Icons.bar_chart_rounded, Color(0xFF1A727D));
+  storefront('واجهة المتجر', Icons.storefront_rounded),
+  bookings('الحجوزات', Icons.calendar_month_rounded),
+  studio('الاستوديو', Icons.video_collection_rounded),
+  notices('تنبيهات العملاء', Icons.campaign_rounded),
+  ratings('التقييمات', Icons.star_rounded),
+  statistics('الإحصاءات', Icons.bar_chart_rounded);
 
-  const _SpaceService(this.title, this.icon, this.accent);
+  const _SpaceService(this.title, this.icon);
   final String title;
   final IconData icon;
-  final Color accent;
 }
 
 class _StudioDraft {
@@ -1262,7 +1261,6 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         key: ValueKey('space_service_${service.name}'),
         title: service.title,
         icon: service.icon,
-        accent: service.accent,
         featured: service == _SpaceService.storefront,
         count: service == _SpaceService.bookings ? needsConfirmation : 0,
         onTap: () => _openService(service),

@@ -3383,7 +3383,7 @@ class _FilterChip extends StatelessWidget {
             selectedColor: c.pale,
             labelStyle: TextStyle(
                 fontFamily: 'Cairo',
-                color: selected ? c.petrol : c.muted,
+                color: selected ? c.link : c.muted,
                 fontSize: 10,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w500),
             side: BorderSide(color: selected ? c.mint : c.cardBorder)));

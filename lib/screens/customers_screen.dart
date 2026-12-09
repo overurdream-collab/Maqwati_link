@@ -219,8 +219,6 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                 key: const Key('customers_add'),
                 onPressed: _openRequestModal,
                 style: FilledButton.styleFrom(
-                  backgroundColor: c.petrol,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
                   elevation: 2,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(13),

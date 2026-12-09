@@ -551,24 +551,19 @@ class _MovementEntrySheetState extends State<MovementEntrySheet> {
                     ),
                   ),
                   const SizedBox(height: 15),
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: AppGradients.assistant,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: FilledButton(
-                      key: const Key('movement_save'),
-                      onPressed: _submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        minimumSize: const Size.fromHeight(49),
+                  FilledButton(
+                    key: const Key('movement_save'),
+                    onPressed: _submit,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(49),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
                       ),
-                      child: const Text('حفظ العملية', style: TextStyle(
-                        color: Colors.white, fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      )),
                     ),
+                    child: const Text('حفظ العملية', style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    )),
                   ),
                 ],
               ),

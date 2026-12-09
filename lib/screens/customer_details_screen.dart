@@ -934,12 +934,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           CustomerStatement statement) =>
       Row(children: [
         Expanded(
-            child: Container(
-          decoration: BoxDecoration(
-            gradient: context.premium.accessibleAction,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: FilledButton.icon(
+            child: FilledButton.icon(
             key: const Key('statement_export_pdf'),
             onPressed: _busy
                 ? null
@@ -947,13 +942,13 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
             label: Text(_busy ? 'جارٍ الإعداد' : 'تصدير PDF'),
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              foregroundColor: Colors.white,
-              shadowColor: Colors.transparent,
               minimumSize: const Size.fromHeight(47),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
-        )),
+        ),
         const SizedBox(width: 8),
         Expanded(
             child: OutlinedButton.icon(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/premium_tokens.dart';
 
 /// Lightweight depth effect inspired by the approved mockup. No image
 /// downloads, animations, shaders or 3D model are required at runtime.
@@ -9,7 +10,6 @@ class SpaceServiceTile extends StatelessWidget {
     super.key,
     required this.title,
     required this.icon,
-    required this.accent,
     required this.onTap,
     this.featured = false,
     this.count = 0,
@@ -17,7 +17,6 @@ class SpaceServiceTile extends StatelessWidget {
 
   final String title;
   final IconData icon;
-  final Color accent;
   final VoidCallback onTap;
   final bool featured;
   final int count;
@@ -47,7 +46,7 @@ class SpaceServiceTile extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    _RaisedGlyph(icon: icon, accent: accent),
+                    _RaisedGlyph(icon: icon),
                     if (count > 0)
                       PositionedDirectional(
                         top: -3,
@@ -103,24 +102,20 @@ class SpaceServiceTile extends StatelessWidget {
 }
 
 class _RaisedGlyph extends StatelessWidget {
-  const _RaisedGlyph({required this.icon, required this.accent});
+  const _RaisedGlyph({required this.icon});
 
   final IconData icon;
-  final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    final bottom = Color.lerp(accent, const Color(0xFF1A224A), .55)!;
+    final gradient = context.premium.accessibleAction;
+    final bottom = gradient.colors.last;
     return Container(
       width: 46,
       height: 46,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color.lerp(accent, Colors.white, .23)!, accent, bottom],
-        ),
+        gradient: gradient,
         border: Border.all(color: Colors.white.withValues(alpha: .30)),
         boxShadow: [
           BoxShadow(

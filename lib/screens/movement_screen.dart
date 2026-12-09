@@ -325,10 +325,10 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
 
   Widget _currencyPicker(AppThemeColors c) {
     final options = <(CurrencyCode?, String)>[
+      (null, 'كل العملات'),
       (CurrencyCode.yer, 'YER'),
       (CurrencyCode.sar, 'SAR'),
       (CurrencyCode.usd, 'USD'),
-      (null, 'كل العملات'),
     ];
     return SizedBox(
       height: 30,
@@ -340,30 +340,28 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
           final option = options[index];
           final selected = option.$1 == _currency;
           return Material(
-            color: selected ? c.petrol : c.card,
+            color: c.card,
             borderRadius: BorderRadius.circular(9),
             child: InkWell(
               onTap: () => setState(() => _currency = option.$1),
               borderRadius: BorderRadius.circular(9),
-              child: Container(
+              child: Ink(
                 padding: const EdgeInsets.symmetric(horizontal: 13),
-                alignment: Alignment.center,
                 decoration: BoxDecoration(
+                  gradient: selected ? context.premium.accessibleAction : null,
                   border: Border.all(
-                    color: selected ? c.petrol : c.cardBorder,
+                    color: selected ? Colors.transparent : c.cardBorder,
                   ),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: Text(
-                  option.$2,
-                  style: TextStyle(
-                    color: selected
-                        ? (Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.darkBackground
-                            : Colors.white)
-                        : c.text,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
+                child: Center(
+                  child: Text(
+                    option.$2,
+                    style: TextStyle(
+                      color: selected ? Colors.white : c.text,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -571,18 +569,21 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
           if (index > 0) const SizedBox(width: 5),
           Expanded(
               child: Material(
-            color: _status == options[index].$1 ? c.petrol : c.card,
+            color: c.card,
             borderRadius: BorderRadius.circular(9),
             child: InkWell(
               onTap: () => setState(() => _status = options[index].$1),
               borderRadius: BorderRadius.circular(9),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 32),
+              child: Ink(
+                height: 32,
                 decoration: BoxDecoration(
+                  gradient: _status == options[index].$1
+                      ? context.premium.accessibleAction
+                      : null,
                   borderRadius: BorderRadius.circular(9),
                   border: Border.all(
                       color: _status == options[index].$1
-                          ? c.petrol
+                          ? Colors.transparent
                           : c.cardBorder),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -594,9 +595,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                       Icon(options[index].$3,
                           size: 12,
                           color: _status == options[index].$1
-                              ? (Theme.of(context).brightness == Brightness.dark
-                                  ? AppColors.darkBackground
-                                  : Colors.white)
+                              ? Colors.white
                               : c.petrol),
                       const SizedBox(width: 3),
                       Text(
@@ -605,9 +604,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           color: _status == options[index].$1
-                              ? (Theme.of(context).brightness == Brightness.dark
-                                  ? AppColors.darkBackground
-                                  : Colors.white)
+                              ? Colors.white
                               : c.text,
                         ),
                       ),

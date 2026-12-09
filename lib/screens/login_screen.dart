@@ -153,7 +153,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           height: 90,
                           width: double.infinity,
                           child: CustomPaint(
-                            painter: const _ApprovedLoginWavesPainter(),
+                            painter: _ApprovedLoginWavesPainter(context.premium),
                           ),
                         ),
                       ),
@@ -428,8 +428,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                       SizedBox(height: compact ? 8 : 12),
                                       DecoratedBox(
                                         decoration: BoxDecoration(
-                                          gradient:
-                                              context.premium.accessibleAction,
                                           borderRadius:
                                               BorderRadius.circular(32),
                                           boxShadow: [
@@ -447,8 +445,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                             minimumSize: const Size.fromHeight(
                                               54,
                                             ),
-                                            backgroundColor: Colors.transparent,
-                                            foregroundColor: Colors.white,
                                             shadowColor: Colors.transparent,
                                             shape: RoundedRectangleBorder(
                                               borderRadius:
@@ -695,7 +691,9 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 class _ApprovedLoginWavesPainter extends CustomPainter {
-  const _ApprovedLoginWavesPainter();
+  const _ApprovedLoginWavesPainter(this.palette);
+
+  final PremiumVisualPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -744,19 +742,20 @@ class _ApprovedLoginWavesPainter extends CustomPainter {
     canvas.drawPath(
       back,
       Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFFBA8CF5), Color(0xFF8F80F6), Color(0xFF82CBFF)],
+        ..shader = LinearGradient(
+          colors: [palette.selected, palette.accent.withValues(alpha: .45)],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
       front,
       Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFFE1B6FB), Color(0xFFA279F9), Color(0xFF70CAFA)],
+        ..shader = LinearGradient(
+          colors: [palette.accent.withValues(alpha: .65), palette.selected],
         ).createShader(Offset.zero & size),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _ApprovedLoginWavesPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ApprovedLoginWavesPainter oldDelegate) =>
+      oldDelegate.palette != palette;
 }

@@ -4,6 +4,37 @@ import 'package:flutter/material.dart';
 import '../helpers/merchant_shell_test_app.dart';
 
 void main() {
+  testWidgets('all currencies is rightmost and returns to separate totals',
+      (tester) async {
+    await tester.pumpWidget(const MerchantShellTestApp());
+    await tester.tap(find.text('الحركة'));
+    await tester.pumpAndSettle();
+    final all = find.text('كل العملات');
+    final yer = find.text('YER');
+    final sar = find.text('SAR');
+    final usd = find.text('USD');
+    expect(tester.getCenter(all).dx, greaterThan(tester.getCenter(yer).dx));
+    expect(tester.getCenter(yer).dx, greaterThan(tester.getCenter(sar).dx));
+    expect(tester.getCenter(sar).dx, greaterThan(tester.getCenter(usd).dx));
+
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    final banner = find
+        .ancestor(
+          of: find.text('إجمالي الحركة للفترة المحددة'),
+          matching: find.byWidgetPredicate((w) =>
+              w is Container &&
+              w.decoration is BoxDecoration &&
+              (w.decoration! as BoxDecoration).gradient != null),
+        )
+        .first;
+    for (final currency in ['YER', 'SAR', 'USD']) {
+      expect(
+          find.descendant(of: banner, matching: find.textContaining(currency)),
+          findsOneWidget);
+    }
+  });
+
   testWidgets(
     'movement screen retains approved global header and bottom navigation',
     (tester) async {

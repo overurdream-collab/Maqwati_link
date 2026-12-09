@@ -327,6 +327,18 @@
         "qa/financial/merchant-account.mjs"
       ],
       "next_action": "اختبر الرجوع من القوائم والدفتر وتكبير الخط في APK بنفس الرأس من حسابين، ثم تحقق من CI قبل النشر."
+    },
+    {
+      "id": "FC18",
+      "title": "الثيم الأزرق الملكي وخيار كل العملات أولاً",
+      "status": "implemented_pending_live",
+      "source_commit": "18cde10bbd1d37f7bddd6f8c38b23f821780ecbe",
+      "record": "docs/handover/steps/STEP-20261209-08-royal-blue-currency-order.md",
+      "evidence": [
+        "test/theme/approved_ui_test.dart",
+        "test/screens/movement_screen_widget_test.dart"
+      ],
+      "next_action": "تحقق من فحوص الرأس وأعد بناء APK لاختبار الألوان وترتيب الفلاتر على الهاتفين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
