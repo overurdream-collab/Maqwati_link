@@ -1,3 +1,4 @@
+import { readHomeBanners } from './home_banners.mjs';
 import { readPaymentEvidence } from './payment_evidence.mjs';
 import { actorContext } from './actor_context.mjs';
 import { createServer } from 'node:http';
@@ -49,6 +50,15 @@ export function createApi({store,verify,monitor}) {
       const paymentEvidenceRoute=path.match(/^\/v1\/relationships\/([a-f0-9-]{36})\/operations\/([a-f0-9-]{36})\/evidence$/i);
       if(method==='GET'&&paymentEvidenceRoute){requireParticipant(actor);return json(res,200,await readPaymentEvidence(store,actor,paymentEvidenceRoute[1],paymentEvidenceRoute[2]));}
       if(method==='POST'&&path==='/v1/diagnostics/events'){requireParticipant(actor);if(!monitor)throw new ApiError(503,'diagnostics_unconfigured','Diagnostics are not configured');return json(res,202,await monitor.clientEvent(actor,body));}
+      if(method==='GET' && path==='/v1/home/banners'){
+        requireParticipant(actor);
+        const version=url.searchParams.get('version');
+        if(version!==null&&!/^[0-9]{1,10}$/.test(version))
+          throw new ApiError(400,'invalid_home_banner','Invalid banner version');
+        const banners=await readHomeBanners(store.pool,actor.role);
+        return json(res,200,version!==null&&Number(version)===banners.version
+          ? {version:banners.version,unchanged:true} : banners);
+      }
       if(path.startsWith('/v1/financial/')){
         requireParticipant(actor);
         if(method==='POST'&&path==='/v1/financial/relationships/request')return json(res,200,await store.financialCycle.requestRelationship(actor,body));

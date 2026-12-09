@@ -1,9 +1,11 @@
+import { homeBannerRequestLimit } from './home_banners.mjs';
 import { COMMERCIAL_ERRORS } from './commercial_errors.mjs';
 // Only explicitly allowlisted FIN08 read operations go through the existing
 // Identity container. No mutation or arbitrary URL forwarding is possible.
 import { IdentityError } from './identity_logic.mjs';
 
 const routeRole = [
+  {pattern:/^\/v1\/home\/banners$/,roles:['merchant','customer']},
   {pattern:/^\/v1\/relationships\/[a-f0-9-]{36}\/operations\/[a-f0-9-]{36}\/evidence$/i,roles:['merchant','customer']},
   {pattern:/^\/v1\/financial\/(snapshot|contacts|records|changes|queue|statement)$/,roles:['merchant','customer']},
   {pattern:/^\/v1\/engagement\/(settings|surveys|tickets|notifications)$/,roles:['merchant','customer']},
@@ -90,7 +92,7 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
       const length=Number(result.headers.get('content-length'));
       const storefrontResponse=path.pathname.endsWith('/storefront') ||
         /^\/v1\/customer\/stores\/[\w-]+$/.test(path.pathname);
-      const responseLimit=storefrontResponse ? 28_000_000 : (path.pathname.startsWith('/v1/engagement/')||path.pathname.endsWith('/evidence'))?6_800_000:512_000;
+      const responseLimit=path.pathname==='/v1/home/banners' ? homeBannerRequestLimit : storefrontResponse ? 28_000_000 : (path.pathname.startsWith('/v1/engagement/')||path.pathname.endsWith('/evidence'))?6_800_000:512_000;
       if(Number.isFinite(length) && length>responseLimit) throw new IdentityError(502,'Response too large');
       const reader=result.body?.getReader();
       if(!reader) throw new IdentityError(502,'Invalid financial response');

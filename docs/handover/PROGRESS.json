@@ -339,6 +339,19 @@
         "test/screens/movement_screen_widget_test.dart"
       ],
       "next_action": "تحقق من فحوص الرأس وأعد بناء APK لاختبار الألوان وترتيب الفلاتر على الهاتفين."
+    },
+    {
+      "id": "FC19",
+      "title": "إعلانات الرئيسية من الأدمن حسب جمهور النشر",
+      "status": "implemented_pending_live",
+      "source_commit": "153af5dd3abc544c42a1d9101bc0e9488bcc3735",
+      "record": "docs/handover/steps/STEP-20261209-09-admin-home-banner-audiences.md",
+      "evidence": [
+        "server/test/home_banners.test.mjs",
+        "test/widgets/home_banners_test.dart",
+        "qa/admin/smoke.mjs"
+      ],
+      "next_action": "طبّق 023 على قاعدة المالية في الاختبار، حدّث الأدمن والمالية والهوية وHTTPS، وابنِ APK مطابقًا ثم افحص جمهور كل إعلان من جهازين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

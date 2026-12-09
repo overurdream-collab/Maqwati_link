@@ -29,6 +29,12 @@ const paths = {
   audit: 'M6 3h12v18H6z M9 7h6 M9 11h6 M9 15h4',
 };
 const sections = {
+  home_banners: [
+    'إعلانات الرئيسية',
+    'النشر على واجهات التطبيق',
+    'غيّر الصور والوصف والترتيب وحدّد أين يظهر كل إعلان.',
+    'media',
+  ],
   surveys: [
     'الاستبيانات والآراء',
     'قياس الرضا',
@@ -1133,6 +1139,151 @@ async function audit() {
   return root;
 }
 
+const homeBannerAssets = [
+  ['welcome-blue', 'أرحبووووا — الأزرق'],
+  ['close-yellow', 'مقوتي قرب المسافة — الأصفر'],
+  ['eyes-blue', 'مش عتقدر تغمض عينيك'],
+  ['welcome-purple', 'أرحبووووا — البنفسجي'],
+  ['close-pink', 'مقوتي قرب المسافة — الوردي'],
+  ['welcome-red', 'أرحبووووا — الأحمر'],
+  ['happiness-pink', 'ولعتي سر سعادتي'],
+];
+const homeBannerAudience = [
+  ['all','نشر للواجهتين'],
+  ['merchant','واجهة التاجر فقط'],
+  ['customer','واجهة العميل فقط'],
+];
+
+async function homeBannersAdmin() {
+  const config = await api('home-banners');
+  const root = el('div','panel');
+  const form = el('form','home-banners-form');
+  const modeField = field('عرض إعلانات الرئيسية','mode',config.use_builtins ? 'builtin' : 'custom',{
+    tag:'select',
+    items:[['builtin','الإعلانات الأصلية'],['custom','اختيار إعلانات مخصصة']],
+  });
+  const rows = el('div','home-banner-list');
+  const actions = el('div','home-banner-actions');
+  const error = el('p','error');
+  error.setAttribute('role','alert');
+  const reason = field('سبب النشر','reason','',{max:250});
+  const publish = el('button','primary','نشر الإعلانات');
+  publish.type='submit';
+  const items = config.items.map(item=>({...item}));
+  let reading = false;
+  function redraw() {
+    const custom = modeField.querySelector('select').value === 'custom';
+    rows.hidden = actions.hidden = !custom;
+    rows.replaceChildren();
+    if (!items.length)
+      rows.append(el('p','info-strip','إذا نشرت قائمة مخصصة فارغة، يختفي شريط الإعلانات من الواجهتين.'));
+    for (const [i,item] of items.entries()) {
+      const container=el('fieldset','home-banner-row');
+      container.append(el('legend','','إعلان '+(i+1)));
+      const label=field('وصف الصورة','label',item.label,{max:90});
+      const audience=field('نشر في','audience',item.audience,{tag:'select',items:homeBannerAudience});
+      label.querySelector('input').oninput=event=>{item.label=event.target.value;};
+      audience.querySelector('select').onchange=event=>{item.audience=event.target.value;};
+      const source=field('الصورة','source',item.asset_id ?? '',{
+        tag:'select',required:false,items:[['','رفع صورة JPEG أو PNG'],...homeBannerAssets],
+      });
+      source.querySelector('select').onchange=event=>{
+        const selected=event.target.value;
+        item.asset_id=selected||null;
+        if(selected){
+          item.data_base64=item.mime=null;
+          item.label ||= homeBannerAssets.find(([id])=>id===selected)?.[1] ?? '';
+        }
+        redraw();
+      };
+      container.append(label,audience,source);
+      if (!item.asset_id) {
+        const imageField=field('اختر ملف صورة','image','',{type:'file',required:false});
+        const input=imageField.querySelector('input');
+        input.accept='image/jpeg,image/png';
+        input.onchange=()=>{
+          const file=input.files?.[0];
+          if (!file || reading) return;
+          if (!['image/jpeg','image/png'].includes(file.type) || file.size>300000) {
+            error.textContent='اختر صورة JPEG أو PNG بحجم لا يتجاوز 300 كيلوبايت.';
+            return;
+          }
+          const reader=new FileReader();
+          reading=publish.disabled=true;
+          reader.onerror = () => {
+            reading=publish.disabled=false;
+            error.textContent='تعذر قراءة الصورة.';
+          };
+          reader.onload = () => {
+            reading=publish.disabled=false;
+            if(!items.includes(item)||!imageField.isConnected) return;
+            item.mime=file.type;
+            item.data_base64=String(reader.result).split(',')[1];
+            redraw();
+          };
+          reader.readAsDataURL(file);
+        };
+        container.append(imageField);
+        if(item.data_base64){
+          const image=el('img','home-banner-preview');
+          image.alt=item.label || 'معاينة الصورة';
+          image.src='data:'+item.mime+';base64,'+item.data_base64;
+          container.append(image);
+        }
+      }
+      const order=el('div','home-banner-actions');
+      const move=(next)=>{
+        [items[i],items[next]]=[items[next],items[i]];
+        redraw();
+      };
+      const up=button('تقديم',()=>move(i-1));
+      const down=button('تأخير',()=>move(i+1));
+      up.disabled=i===0;
+      down.disabled=i===items.length-1;
+      order.append(up,down,button('حذف من القائمة',()=>{items.splice(i,1);redraw();}));
+      container.append(order);
+      rows.append(container);
+    }
+    add.disabled=items.length>=7;
+    for(const input of rows.querySelectorAll('input,select,button')) input.disabled ||= !custom;
+  }
+  const add=button('+ إضافة إعلان',()=>{
+    items.push({label:'',audience:'all',asset_id:null,mime:null,data_base64:null});
+    redraw();
+  });
+  actions.append(add);
+  modeField.querySelector('select').onchange=redraw;
+  form.append(modeField,rows,actions,reason,error,publish);
+  root.append(form);
+  const writable = permitted('home_banners.publish');
+  redraw();
+  if (!writable) {
+    for (const control of form.querySelectorAll('input,select,button'))
+      control.disabled = true;
+    publish.hidden = true;
+  }
+  form.onsubmit=async(event)=>{
+    event.preventDefault();
+    if(!writable||reading||publish.disabled)return;
+    const use_builtins=modeField.querySelector('select').value==='builtin';
+    if(!use_builtins&&items.some(item=>!item.asset_id&&!item.data_base64)){
+      error.textContent='أضف صورة لكل إعلان قبل النشر.';
+      return;
+    }
+    publish.disabled=true;
+    error.textContent='';
+    try{
+      await api('home-banners',{
+        version:config.version,use_builtins,items:use_builtins?[]:items,reason:reason.querySelector('input').value,
+      });
+      toast('تم نشر إعلانات الرئيسية.');
+      if(state.page==='home_banners')await render();
+    }catch(failure){error.textContent=failure.message;}
+    finally{publish.disabled=false;}
+  };
+  return root;
+}
+
 function navigate(page) {
   location.hash = page;
 }
@@ -1162,7 +1313,9 @@ async function render() {
   $('#refresh').disabled = true;
   try {
     const view =
-      page === 'surveys'
+      page === 'home_banners'
+        ? await homeBannersAdmin()
+        : page === 'surveys'
         ? await surveysAdmin()
         : page === 'feedback'
           ? await feedbackAdmin()
@@ -1223,6 +1376,7 @@ function start(session) {
   const permissions = session.permissions || [];
   const allowed = (id) =>
     permissions.includes('*') ||
+    (id === 'home_banners' && permissions.includes('home_banners.read')) ||
     (id === 'staff' && permissions.includes('staff.admin.read')) ||
     (id === 'surveys' && permissions.includes('surveys.read')) ||
     (id === 'feedback' && permissions.includes('feedback.read')) ||

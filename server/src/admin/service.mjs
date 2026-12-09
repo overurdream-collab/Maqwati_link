@@ -1,3 +1,4 @@
+import { readHomeBanners, normalizeHomeBannerUpdate, updateHomeBanners } from '../home_banners.mjs';
 import { EngagementService } from '../engagement.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { ApiError } from '../validation.mjs';
@@ -83,6 +84,16 @@ async function audit(db, actor, action, entity, before, after, reason) {
 }
 
 export class AdminService {
+  homeBanners() {
+    return readHomeBanners(this.finance);
+  }
+
+  async publishHomeBanners(actor, body) {
+    const before = await this.homeBanners();
+    const config = await normalizeHomeBannerUpdate(body, before.items);
+    return tx(this.finance, db => updateHomeBanners(db, actor, config));
+  }
+
   constructor({ finance, identity }) {
     this.finance = finance;
     this.identity = identity;

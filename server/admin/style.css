@@ -5,11 +5,14 @@
   font-display: swap;
 }
 :root {
-  --accent: #7939ea;
+  --accent: #2563db;
+  --royal-depth: #1a4199;
+  --ice: #eaf4ff;
+  --action-gradient: linear-gradient(135deg, var(--royal-depth), var(--accent) 58%, var(--royal-depth));
   --blue: #328bf5;
   --ink: #192342;
   --muted: #7b8198;
-  --canvas: #f5f6fb;
+  --canvas: #f4f8ff;
   --line: #edf0f7;
   --white: #fff;
   --success: #16845b;
@@ -126,10 +129,10 @@ small {
   height: 44px;
   border-radius: 15px;
   color: white;
-  background: linear-gradient(135deg, var(--accent), var(--blue));
+  background: var(--action-gradient);
   font-size: 27px;
   font-weight: 850;
-  box-shadow: 0 7px 16px #7939ea25;
+  box-shadow: 0 7px 16px #2563db25;
 }
 .nav-label {
   color: #a0a5b8;
@@ -154,10 +157,10 @@ nav a {
   transition: background 0.15s;
 }
 nav a:hover {
-  background: #f7f5ff;
+  background: #f4f8ff;
 }
 nav a[aria-current='page'] {
-  background: #f0eafe;
+  background: var(--ice);
   color: var(--accent);
   font-weight: 850;
 }
@@ -302,17 +305,17 @@ main {
   gap: 12px;
 }
 .primary {
-  background: var(--accent);
+  background: var(--action-gradient);
   color: white;
-  box-shadow: 0 4px 12px #7939ea1a;
+  box-shadow: 0 4px 12px #2563db1a;
 }
-.primary:hover {
-  background: #6829d4;
+.primary:hover:not(:disabled) {
+  filter: brightness(0.92);
 }
 .secondary {
   background: white;
   border: 1px solid #e4e8f1;
-  color: #606a88;
+  color: var(--royal-depth);
 }
 .danger-button {
   color: var(--danger);
@@ -467,7 +470,7 @@ main {
 .bar {
   width: 100%;
   max-width: 22px;
-  background: linear-gradient(to top, #a7a4ff, #7939ea);
+  background: linear-gradient(to top, #b6d8ff, var(--accent));
   border-radius: 5px 5px 0 0;
   min-height: 3px;
 }
@@ -1318,4 +1321,27 @@ footer {
 .internal-note {
   background: #fff5dc;
   border-color: #eed594;
+}
+
+.home-banners-form,
+.home-banner-row,
+.home-banner-list:not([hidden]) {
+  display: grid;
+  gap: 14px;
+}
+.home-banners-form { padding: 18px; }
+.home-banner-row { min-width: 0; padding: 12px; border: 1px solid #d7e1ef; border-radius: 12px; }
+.home-banner-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-banner-preview { width: min(100%, 380px); aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+.home-banners-form > .primary { justify-self: start; }
+
+
+@media (min-width: 950px) {
+  .home-banner-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+  }
+  .home-banner-row > .home-banner-actions {
+    grid-column: 1 / -1;
+  }
 }

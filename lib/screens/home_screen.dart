@@ -134,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
           children: [
-            const HeroCarousel(),
+            HeroCarousel(load: widget.state.financialGateway?.homeBanners),
             const SizedBox(height: 16),
             HomeCurrencySummary(
               title: 'أرصدة المتجر',

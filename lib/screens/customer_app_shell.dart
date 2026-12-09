@@ -689,7 +689,7 @@ class CustomerHomeScreen extends StatelessWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
               children: [
-                const HeroCarousel(),
+                HeroCarousel(load: state.financialGateway?.homeBanners),
                 const SizedBox(height: 16),
                 HomeCurrencySummary(
                   title: 'ملخص الحسابات',

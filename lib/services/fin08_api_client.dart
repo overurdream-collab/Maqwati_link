@@ -930,7 +930,8 @@ class Fin08HttpClaimsGateway
   Future<Map<String, dynamic>> _onlineRequest(String method, String path,
       {Map<String, String>? query,
       Object? body,
-      String? idempotencyKey}) async {
+      String? idempotencyKey,
+      bool trackFinancialNetwork = true}) async {
     final token = await accessToken();
     if (token.trim().isEmpty)
       throw const Fin08ApiError('يجب تسجيل الدخول بحساب موثق قبل المتابعة.',
@@ -958,7 +959,7 @@ class Fin08HttpClaimsGateway
         headers['authorization'] = 'Bearer $renewed';
         response = await send();
       }
-      _networkFailed = false;
+      if (trackFinancialNetwork) _networkFailed = false;
       Map<String, dynamic> decoded;
       try {
         final value = jsonDecode(response.body);
@@ -970,7 +971,7 @@ class Fin08HttpClaimsGateway
             code: 'invalid_response');
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        if (response.statusCode == 401 && vault != null)
+        if (response.statusCode == 401 && trackFinancialNetwork && vault != null)
           await (await vault!).suspend();
         throw Fin08ApiError(
           response.statusCode == 401
@@ -1001,24 +1002,26 @@ class Fin08HttpClaimsGateway
       rethrow;
     } on IdentitySessionException catch (e) {
       if (e.networkUnavailable) {
-        _networkFailed = true;
+        if (trackFinancialNetwork) _networkFailed = true;
         throw const Fin08ApiError('تعذر الاتصال بخدمة الهوية.',
             code: 'network');
       }
-      if (vault != null) await (await vault!).suspend();
+      if (trackFinancialNetwork && vault != null) {
+        await (await vault!).suspend();
+      }
       throw const Fin08ApiError('انتهت جلسة الدخول. أعد تسجيل الدخول.',
           statusCode: 401, code: 'session_expired');
     } on TimeoutException {
-      _networkFailed = true;
+      if (trackFinancialNetwork) _networkFailed = true;
       throw const Fin08ApiError(
           'انتهت مهلة الاتصال. تحقق من حالة الطلب قبل إعادة الإرسال.',
           code: 'timeout');
     } on http.ClientException {
-      _networkFailed = true;
+      if (trackFinancialNetwork) _networkFailed = true;
       throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',
           code: 'network');
     } on Exception {
-      if (path != 'v1/diagnostics/events')
+      if (trackFinancialNetwork && path != 'v1/diagnostics/events')
         ClientDiagnostics.instance.record('client_error');
       throw const Fin08ApiError('تعذر الاتصال بالخادم. لم نؤكد تسجيل العملية.',
           code: 'network');
@@ -1043,6 +1046,13 @@ class Fin08HttpClaimsGateway
     return _request(method, path,
         query: query, body: body, idempotencyKey: idempotencyKey);
   }
+
+  /// Platform homepage ads use the verified session, but never the ledger
+  /// cache or encrypted transaction outbox.
+  Future<Map<String, dynamic>> homeBanners(int? version) =>
+      _onlineRequest('GET', 'v1/home/banners',
+          query: {if (version != null) 'version': version.toString()},
+          trackFinancialNetwork: false);
 
   Future<Map<String, dynamic>> staffReport(
           {bool own = false, String? from, String? to}) =>

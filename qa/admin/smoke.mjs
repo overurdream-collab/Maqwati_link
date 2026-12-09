@@ -207,6 +207,39 @@ try {
     path: fileURLToPath(new URL('dashboard-desktop.png', output)),
     fullPage: true,
   });
+  await navigate('home_banners', 'إعلانات الرئيسية');
+  await page.locator('[name=mode]').selectOption('custom');
+  await page.getByRole('button', {name:'+ إضافة إعلان'}).click();
+  await page.locator('.home-banner-row [name=source]').selectOption('welcome-blue');
+  await page.locator('.home-banner-row [name=label]').fill('إعلان للتاجر');
+  await page.locator('.home-banner-row [name=audience]').selectOption('merchant');
+  await page.getByRole('button', {name:'+ إضافة إعلان'}).click();
+  const secondBanner=page.locator('.home-banner-row').nth(1);
+  await secondBanner.locator('[name=label]').fill('إعلان للعميل');
+  await secondBanner.locator('[name=audience]').selectOption('customer');
+  await secondBanner.locator('[name=image]').setInputFiles({
+    name:'banner.png',mimeType:'image/png',
+    buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABQAAAAMCAIAAADtbgqsAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAGUlEQVQokWNgMJ5JPmIY1cwwGmAMgzSRAADw3L9BDWovMQAAAABJRU5ErkJggg==','base64'),
+  });
+  await secondBanner.locator('img').waitFor();
+  await page.getByRole('button', {name:'+ إضافة إعلان'}).click();
+  const sharedBanner = page.locator('.home-banner-row').nth(2);
+  await sharedBanner.locator('[name=source]').selectOption('eyes-blue');
+  await sharedBanner.locator('[name=label]').fill('إعلان للواجهتين');
+  await sharedBanner.locator('[name=audience]').selectOption('all');
+  await page.locator('.home-banners-form [name=reason]').fill('اختبار النشر للجماهير الثلاثة');
+  const bannerPost=page.waitForResponse(r=>r.url().endsWith('/admin/api/home-banners')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'نشر الإعلانات'}).click();
+  assert.equal((await bannerPost).status(),200);
+  await loaded('إعلانات الرئيسية');
+  assert.deepEqual((await fixture.admin.homeBanners()).items.map(b=>b.audience),['merchant','customer','all']);
+  await page.screenshot({path:fileURLToPath(new URL('home-banners.png',output)),fullPage:true});
+  await page.setViewportSize({width: 390, height: 844});
+  assert.ok(await page.evaluate(() =>
+    document.documentElement.scrollWidth <= window.innerWidth
+  ), 'Homepage ad editing must fit narrow screens');
+  await page.setViewportSize({width: 1440, height: 1000});
+
   await navigate('plans', 'الباقات');
   await page.locator('#page-actions button').click();
   await page.locator('#modal [name=name]').fill('باقة فحص المتصفح');
@@ -438,7 +471,8 @@ try {
   );
   assert.deepEqual(errors, []);
   const summary = {
-    sections: 14,
+    sections: 15,
+    home_ad_audiences: ['merchant', 'customer', 'all'],
     deposit_verification_and_atomic_activation: true,
     login_logout: true,
     plan_price_exact: true,

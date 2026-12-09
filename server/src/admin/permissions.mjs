@@ -29,7 +29,9 @@ export function requireAdminPermission(session, method, path) {
   if (path === '/admin/api/session' || path === '/admin/api/logout') return;
   if (session.permissions?.includes('*')) return;
   let permission;
-  if (path.startsWith('/admin/api/engagement/')) {
+  if (path === '/admin/api/home-banners')
+    permission = method === 'GET' ? 'home_banners.read' : 'home_banners.publish';
+  else if (path.startsWith('/admin/api/engagement/')) {
     if (
       path.includes('/tickets') ||
       path.includes('/attachments') ||

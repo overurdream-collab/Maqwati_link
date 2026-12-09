@@ -1,3 +1,4 @@
+import { homeBannerRequestLimit } from '../home_banners.mjs';
 import { readFileSync } from 'node:fs';
 import { requireAdminPermission } from './permissions.mjs';
 import { ApiError } from '../validation.mjs';
@@ -158,6 +159,11 @@ export function createAdminHandler({
         res.setHeader('set-cookie', cookie('', true));
         json(200, { ok: true });
         return;
+      }
+      if (path === '/admin/api/home-banners') {
+        if (req.method === 'GET') return json(200, await service.homeBanners());
+        if (req.method === 'POST')
+          return json(200, await service.publishHomeBanners(session.username, await body(req, homeBannerRequestLimit)));
       }
       if (path === '/admin/api/overview' && req.method === 'GET') {
         json(200, await service.overview());
