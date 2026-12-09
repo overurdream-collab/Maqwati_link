@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/main.dart';
 import 'package:qat_link/services/maqwati_api_config.dart';
 import 'package:qat_link/screens/fin25_otp_screen.dart';
+import 'package:qat_link/theme/premium_tokens.dart';
 
 /// Run ONLY with --dart-define=MAQWATI_API_BASE_URL=https://api.example.test
 void main() {
@@ -37,10 +38,19 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('open_registration')));
     await tester.tap(find.byKey(const Key('open_registration')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('register_name')), 'متجر تجريبي');
-    await tester.enterText(find.byKey(const Key('register_phone')), '771234567');
+    final gender = find.byKey(const Key('register_profile_gender'));
+    await tester.ensureVisible(gender);
+    await tester.tap(gender);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أنثى').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('register_name')), 'متجر تجريبي');
+    await tester.enterText(
+        find.byKey(const Key('register_phone')), '771234567');
     await tester.enterText(find.byKey(const Key('register_pin')), '1234');
-    await tester.enterText(find.byKey(const Key('register_confirm_pin')), '1234');
+    await tester.enterText(
+        find.byKey(const Key('register_confirm_pin')), '1234');
     await tester.ensureVisible(find.byKey(const Key('register_submit')));
     await tester.tap(find.byKey(const Key('register_submit')));
     await tester.pumpAndSettle();
@@ -48,6 +58,12 @@ void main() {
     expect(otp.baseUri, MaqwatiApiConfig.origin);
     expect(otp.identityBaseUri, MaqwatiApiConfig.origin);
     expect(otp.requestedRole, 'merchant');
+    expect(otp.registrationPink, isTrue);
+    expect(
+        Theme.of(tester.element(find.byKey(const Key('otp_request'))))
+            .extension<PremiumVisualPalette>()!
+            .feminineIdentity,
+        isTrue);
     expect(otp.displayName, 'متجر تجريبي');
   }, skip: MaqwatiApiConfig.origin == null);
 }

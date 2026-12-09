@@ -15,6 +15,7 @@ import '../services/identity_session_client.dart';
 import '../services/identity_session_coordinator.dart';
 import '../services/maqwati_api_config.dart';
 import '../services/session_store.dart';
+import '../theme/account_appearance.dart';
 import 'customer_app_shell.dart';
 import 'fin08_customer_claims_screen.dart';
 import 'fin08_customer_relationships_screen.dart';
@@ -191,6 +192,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
       onLoggedOut();
       return;
     }
+    AppearanceScope.read(context)?.clear();
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
@@ -230,9 +232,10 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
     final gateway = _gateway;
     if (widget.usePremiumUi && _configError == null && gateway != null) {
       final toggleTheme = widget.onToggleTheme ?? () {};
+      final isDark = Theme.of(context).brightness == Brightness.dark;
       if (_isMerchant) {
         return MerchantAppShell(
-          isDark: widget.isDark,
+          isDark: isDark,
           onToggleTheme: toggleTheme,
           merchantId: widget.session.id,
           accountName: widget.session.displayName ?? 'حساب التاجر',
@@ -248,7 +251,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
       }
       if (_isCustomer) {
         return CustomerAppShell(
-          isDark: widget.isDark,
+          isDark: isDark,
           onToggleTheme: toggleTheme,
           customerId: widget.session.id,
           loadCustomerContactPhone: _sessions == null ? null : _ownCustomerPhone,

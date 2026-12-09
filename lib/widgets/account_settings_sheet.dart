@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/account_appearance.dart';
 import '../theme/premium_tokens.dart';
 import 'maqwati_navigation.dart';
 
@@ -110,6 +111,38 @@ class AccountSettingsSheet extends StatelessWidget {
     ));
   }
 
+  Future<void> _choosePalette(
+    BuildContext context,
+    AccountAppearance appearance,
+  ) async {
+    final pink = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('لون الثيم'),
+        children: [
+          for (final (value, label) in [
+            (false, 'الأزرق الملكي'),
+            (true, 'الوردي'),
+          ])
+            SimpleDialogOption(
+              key: Key(value ? 'settings_select_pink' : 'settings_select_blue'),
+              onPressed: () => Navigator.of(dialogContext).pop(value),
+              child: Row(
+                children: [
+                  if (appearance.pink == value) ...[
+                    const Icon(Icons.check_rounded, size: 18),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(child: Text(label)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (context.mounted && pink != null) appearance.select(pink);
+  }
+
   _SettingsRow _info(String key, IconData icon, String label, String value) =>
       _SettingsRow(key: Key(key), icon: icon, title: label, subtitle: value);
 
@@ -117,6 +150,7 @@ class AccountSettingsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final appearance = AppearanceScope.maybeOf(context);
     return _SettingsFrame(
       title: 'الضبط',
       subtitle: 'الحساب وتفضيلات التطبيق',
@@ -174,19 +208,30 @@ class AccountSettingsSheet extends StatelessWidget {
               ),
           ],
         ),
-        if (onChangeTheme case final change?) ...[
+        if (onChangeTheme != null || appearance?.hasAccount == true) ...[
           const _Heading('تفضيلات التطبيق'),
           _SettingsGroup(
             children: [
-              _SettingsRow(
-                key: const Key('settings_appearance'),
-                icon:
-                    dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                title: 'مظهر التطبيق',
-                subtitle: 'التبديل بين النهاري والليلي',
-                status: dark ? 'ليلي' : 'نهاري',
-                onTap: change,
-              ),
+              if (appearance?.hasAccount == true)
+                _SettingsRow(
+                  key: const Key('settings_color_palette'),
+                  icon: Icons.palette_outlined,
+                  title: 'لون الثيم',
+                  subtitle: 'اختيار مستقل عن النهاري والليلي',
+                  status: appearance!.pink ? 'وردي' : 'أزرق ملكي',
+                  onTap: () => _choosePalette(context, appearance),
+                ),
+              if (onChangeTheme case final change?)
+                _SettingsRow(
+                  key: const Key('settings_appearance'),
+                  icon: dark
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                  title: 'مظهر التطبيق',
+                  subtitle: 'التبديل بين النهاري والليلي',
+                  status: dark ? 'ليلي' : 'نهاري',
+                  onTap: change,
+                ),
             ],
           ),
         ],

@@ -7,11 +7,13 @@ import '../services/fin25_otp_client.dart';
 import '../services/identity_session_client.dart';
 import 'role_home_screen.dart';
 import '../services/device_identity.dart';
+import '../theme/account_appearance.dart';
+import '../theme/app_theme.dart';
 
 /// FIN25 phone verification and, when configured, a real Identity session.
 class Fin25OtpScreen extends StatefulWidget {
   const Fin25OtpScreen({super.key, required this.phone, required this.baseUri,
-    this.httpClient, this.identityClient, this.requestedRole, this.displayName,
+    this.httpClient, this.identityClient, this.requestedRole, this.displayName, this.registrationPink,
     this.manualRequestIdOnly = false, this.pilotAccessKey, this.identityBaseUri,
     this.isDark = false, this.onToggleTheme});
   final String phone;
@@ -21,6 +23,7 @@ class Fin25OtpScreen extends StatefulWidget {
   final IdentitySessionClient? identityClient;
   final String? requestedRole;
   final String? displayName;
+  final bool? registrationPink;
   /// Real Android login test: only verification, not SMS request from Android.
   final bool manualRequestIdOnly;
   final String? pilotAccessKey;
@@ -110,6 +113,12 @@ class _Fin25OtpScreenState extends State<Fin25OtpScreen> {
             deviceId: deviceId,
           );
           if (!mounted) return;
+          await AppearanceScope.read(context)?.activate(
+            session,
+            registrationPink: widget.requestedRole == null ? null : widget.registrationPink,
+            mayApply: () => mounted && ModalRoute.of(context)?.isCurrent == true,
+          );
+          if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
           setState(() { _verified = true; _message = 'تم توثيق الحساب.'; });
           Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute<void>(
@@ -142,7 +151,18 @@ class _Fin25OtpScreenState extends State<Fin25OtpScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final pink = widget.registrationPink;
+    if (pink == null) return _otpForm(context);
+    return Theme(
+      data: AppTheme.build(
+        dark: Theme.of(context).brightness == Brightness.dark, pink: pink,
+      ),
+      child: Builder(builder: _otpForm),
+    );
+  }
+
+  Widget _otpForm(BuildContext context) => Scaffold(
     appBar: MaqwatiAppBar(title: Text(_sessionClient == null ? 'اختبار تحقق SMS' : 'التحقق من رقم الجوال')),
     body: SafeArea(child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),

@@ -377,6 +377,20 @@
         "qa/ui/settings.mjs"
       ],
       "next_action": "اختبر APK مطابقًا على الهاتفين، وتحقق من الباقات والعمل وموظفي التاجر وكود العميل بخادم الاختبار."
+    },
+    {
+      "id": "FC22",
+      "title": "تفعيل الهوية الوردية في التسجيل والضبط",
+      "status": "implemented_pending_live",
+      "source_commit": "c2143b47d386008008251b4a38a2cf29226cbb1e",
+      "record": "docs/handover/steps/STEP-20261209-12-pink-appearance.md",
+      "evidence": [
+        "test/widgets/account_appearance_test.dart",
+        "test/screens/fin25_pilot_test.dart",
+        "test/screens/session_restore_test.dart",
+        "test/screens/unified_auth_configured_widget_test.dart"
+      ],
+      "next_action": "ابنِ APK من الرأس المطابق واختبر حفظ اللون عبر إعادة الفتح في حسابَي تجربة، مع فصل النهاري والليلي."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

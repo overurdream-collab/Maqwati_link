@@ -5,6 +5,7 @@ import '../services/device_identity.dart';
 import '../services/identity_session_client.dart';
 import '../services/maqwati_api_config.dart';
 import '../services/session_store.dart';
+import '../theme/account_appearance.dart';
 import 'login_screen.dart';
 import 'role_home_screen.dart';
 
@@ -72,10 +73,10 @@ class _SessionGateState extends State<SessionGate> {
         displayName: confirmed.displayName,
         refreshToken: stored.refreshToken,
       );
-      _activate(session);
+      await _activate(session);
     } on IdentitySessionException catch (failure) {
       if (failure.networkUnavailable) {
-        _activate(stored);
+        await _activate(stored);
         return;
       }
       if (failure.statusCode != 401 && failure.statusCode != 403) return;
@@ -93,7 +94,7 @@ class _SessionGateState extends State<SessionGate> {
           deviceId: deviceId,
         );
         await _store.write(session);
-        _activate(session);
+        await _activate(session);
       } on IdentitySessionException catch (failure) {
         // A known authentication rejection cannot become offline authorization.
         // Retain storage on an outage, but require successful refresh to reopen.
@@ -103,11 +104,12 @@ class _SessionGateState extends State<SessionGate> {
     }
   }
 
-  void _activate(IdentitySession session) {
-    if (!mounted) return;
-    // Do not replace the workspace under an active login/OTP route.
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    setState(() => _session = session);
+  Future<void> _activate(IdentitySession session) async {
+    bool stillAtGate() => mounted && ModalRoute.of(context)?.isCurrent == true;
+    // Do not replace the workspace or palette under an active login/OTP route.
+    if (!stillAtGate()) return;
+    await AppearanceScope.read(context)?.activate(session, mayApply: stillAtGate);
+    if (stillAtGate()) setState(() => _session = session);
   }
 
   Future<void> _logout() async {
@@ -129,6 +131,7 @@ class _SessionGateState extends State<SessionGate> {
       // Continue to login even if secure storage is unavailable.
     }
     if (!mounted) return;
+    AppearanceScope.read(context)?.clear();
     setState(() => _session = null);
   }
 

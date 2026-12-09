@@ -9,6 +9,8 @@ import 'package:qat_link/screens/login_screen.dart';
 import 'package:qat_link/screens/role_home_screen.dart';
 import 'package:qat_link/services/identity_session_client.dart';
 import 'package:qat_link/services/session_store.dart';
+import 'package:qat_link/theme/account_appearance.dart';
+import 'package:qat_link/theme/premium_tokens.dart';
 
 const _token =
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -74,6 +76,27 @@ IdentitySessionClient _client(int status,
 }
 
 void main() {
+  testWidgets('verified session restores the saved color then resets on logout',
+      (tester) async {
+    final appearanceStore = MemoryAppearanceStore();
+    final previousRun = AccountAppearance(appearanceStore);
+    await previousRun.activate(_stored, registrationPink: true, mayApply: () => true);
+    await tester.pump();
+    previousRun.dispose();
+    await tester.pumpWidget(QatLinkApp(
+      sessionStore: MemorySessionStore(_stored),
+      sessionClient: _client(200),
+      appearanceStore: appearanceStore,
+    ));
+    await tester.pumpAndSettle();
+    bool pinkAt(Type widget) => Theme.of(tester.element(find.byType(widget)))
+        .extension<PremiumVisualPalette>()!.feminineIdentity;
+    expect(pinkAt(RoleHomeScreen), isTrue);
+    await tester.tap(find.byKey(const Key('role_home_logout')));
+    await tester.pumpAndSettle();
+    expect(pinkAt(LoginScreen), isFalse);
+  });
+
   testWidgets(
       'a transport outage restores only an existing verified device session',
       (tester) async {
