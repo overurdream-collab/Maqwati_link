@@ -9,14 +9,14 @@ import '../services/fin13_ledger_gateway.dart';
 import '../services/fin15_amendment_gateway.dart';
 import '../screens/fin15_amendments_screen.dart';
 import '../theme/app_colors.dart';
-import 'app_chrome.dart';
+import 'home/home_queue_card.dart';
 import 'finance_display.dart';
 
-String _title(bool merchant, String bucket) => bucket == 'needs_action'
-    ? 'بحاجة لإجراء'
-    : merchant
-        ? 'في انتظار موافقة العملاء'
-        : 'في انتظار موافقة التجار';
+String _title(bool merchant, String bucket) => switch (bucket) {
+  'needs_action' => 'تحتاج إلى مراجعتك',
+  'relationships' => merchant ? 'طلبات ارتباط العملاء' : 'طلبات ارتباط التجار',
+  _ => merchant ? 'في انتظار موافقة العملاء' : 'في انتظار موافقة التجار',
+};
 String _reason(Map<String, dynamic> row) => row['source'] == 'relationship'
     ? 'طلب ارتباط مستقل عن العمليات المالية'
     : switch (row['pending_reason']) {
@@ -34,73 +34,88 @@ String _amount(Map<String, dynamic> row) => row['source'] == 'relationship'
     : '${row['type'] == 'payment' ? 'تسديد' : 'دين'} • ${FinanceDisplay.amount(Decimal.parse(row['amount'] as String))} ${row['currency']}';
 
 class FinancialQueuePreview extends StatelessWidget {
-  const FinancialQueuePreview({super.key, required this.state});
+  const FinancialQueuePreview({
+    super.key, required this.state, this.onOpenLegacyClaims,
+  });
   final AppState state;
+  final VoidCallback? onOpenLegacyClaims;
+
   @override
   Widget build(BuildContext context) =>
       ValueListenableBuilder<Map<String, dynamic>>(
-          valueListenable: state.financialPreview,
-          builder: (context, data, _) => Column(children: [
-                for (final bucket in ['needs_action', 'waiting']) ...[
-                  AppSectionTitle(
-                      title:
-                          '${_title(state.financialMerchant, bucket)} (${data['queue_counts']?[bucket] ?? 0})',
-                      trailing: TextButton(
-                          key: Key('financial_all_$bucket'),
-                          onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                  builder: (_) => FinancialApprovalScreen(
-                                      state: state, bucket: bucket))),
-                          child: const Text('الاطلاع على الكل'))),
-                  const SizedBox(height: 8),
-                  AppSurface(
-                      padding: const EdgeInsets.all(12),
-                      child: _rows(
-                          context,
-                          financialRows(data[bucket]?['items'])
-                              .take(5)
-                              .toList(),
-                          bucket)),
-                  const SizedBox(height: 20)
-                ]
-              ]));
-  Widget _rows(
-      BuildContext context, List<Map<String, dynamic>> rows, String bucket) {
-    if (rows.isEmpty)
-      return const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text('لا توجد طلبات معلقة في هذا القسم.'));
-    final groups = <String, List<Map<String, dynamic>>>{};
-    for (final row in rows) {
-      groups.putIfAbsent(row['contact_id'] as String, () => []).add(row);
+        valueListenable: state.financialPreview,
+        builder: (context, data, _) {
+          final grouped = data['home_queues'];
+          final links = financialRows(grouped?['relationships']?['items']);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, bucket) in
+                  const ['needs_action', 'waiting', 'relationships'].indexed) ...[
+                if (index != 0) const SizedBox(height: 9),
+                HomeQueueCard(
+                  icon: switch (bucket) {
+                    'needs_action' => Icons.fact_check_outlined,
+                    'waiting' => Icons.hourglass_top_rounded,
+                    _ => Icons.handshake_outlined,
+                  },
+                  title: _title(state.financialMerchant, bucket),
+                  subtitle: _subtitle(data, bucket, links),
+                  count: _count(data, bucket),
+                  keyValue: 'financial_all_$bucket',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => FinancialApprovalScreen(
+                        state: state,
+                        bucket: bucket,
+                        onOpenLegacyClaims: bucket == 'needs_action'
+                            ? onOpenLegacyClaims
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      );
+
+  int? _count(Map<String, dynamic> data, String bucket) {
+    if (data['home_queues'] == null) return null;
+    final key = bucket == 'relationships' ? bucket : 'activity_$bucket';
+    return int.tryParse('${data['queue_counts']?[key]}');
+  }
+
+  String _subtitle(Map<String, dynamic> data, String bucket,
+      List<Map<String, dynamic>> links) {
+    final count = _count(data, bucket);
+    if (count == null) return 'افتح القائمة للاطلاع على الطلبات.';
+    if (count == 0) return switch (bucket) {
+      'needs_action' => 'لا توجد عمليات بانتظار مراجعتك.',
+      'waiting' => 'لا توجد عمليات بانتظار الطرف الآخر.',
+      _ => 'لا توجد طلبات ارتباط معلقة.',
+    };
+    if (bucket != 'relationships') {
+      return bucket == 'needs_action'
+          ? 'عمليات بانتظار قرارك.'
+          : 'عمليات بانتظار الطرف الآخر.';
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final group in groups.values) ...[
-        Text(
-            '${state.financialMerchant ? group.first['contact_name'] : group.first['merchant_name']}',
-            style: TextStyle(
-                color: context.colors.petrol, fontWeight: FontWeight.bold)),
-        for (final row in group)
-          ListTile(
-              key: ValueKey('preview_${row['source']}_${row['id']}'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(_amount(row)),
-              subtitle: Text(_reason(row)),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) =>
-                      FinancialApprovalScreen(state: state, bucket: bucket)))),
-      ]
-    ]);
+    final names = links.map((row) =>
+        row[state.financialMerchant ? 'contact_name' : 'merchant_name'])
+        .whereType<String>().where((name) => name.trim().isNotEmpty).toSet();
+    return names.isEmpty
+        ? 'طلبات ارتباط معلقة.'
+        : names.take(3).join('، ');
   }
 }
 
 class FinancialApprovalScreen extends StatefulWidget {
   const FinancialApprovalScreen(
-      {super.key, required this.state, required this.bucket});
+      {super.key, required this.state, required this.bucket, this.onOpenLegacyClaims});
   final AppState state;
   final String bucket;
+  final VoidCallback? onOpenLegacyClaims;
   @override
   State<FinancialApprovalScreen> createState() =>
       _FinancialApprovalScreenState();
@@ -143,6 +158,7 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
       final data =
           await widget.state.financialGateway!.sendCycle('queue', query: {
         'bucket': widget.bucket,
+        if (widget.bucket != 'relationships') 'kind': 'activities',
         'limit': '50',
         if (more && _cursor != null) 'cursor': _cursor!
       });
@@ -150,7 +166,10 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
       setState(() {
         if(!more)_rows.clear();
         for (final row in financialRows(data['items'])) {
-          _rows[_key(row)] = row;
+          if ((row['source'] == 'relationship') ==
+              (widget.bucket == 'relationships')) {
+            _rows[_key(row)] = row;
+          }
         }
         _cursor = data['next_cursor'] as String?;
         _error = null;
@@ -239,6 +258,11 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
         body: RefreshIndicator(
             onRefresh: () => _load(),
             child: ListView(padding: const EdgeInsets.all(16), children: [
+              if (widget.onOpenLegacyClaims != null)
+                OutlinedButton(
+                  onPressed: widget.onOpenLegacyClaims,
+                  child: const Text('المطالبات والتعديلات والمراجعة الجماعية'),
+                ),
               if (_busy) const LinearProgressIndicator(),
               if (_error != null)
                 Text(_error!, style: TextStyle(color: context.colors.danger)),
@@ -274,8 +298,18 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
                                                 forMerchant: widget
                                                     .state.financialMerchant))),
                                     child: const Text('مراجعة طلب التعديل')),
-                              if (widget.bucket == 'needs_action' &&
-                                  row['pending_reason'] != 'amendment')
+                              if (row['source'] == 'relationship')
+                                Text(row['next_actor'] ==
+                                        (widget.state.financialMerchant
+                                            ? 'merchant' : 'customer')
+                                    ? 'بانتظار قرارك'
+                                    : 'بانتظار موافقة الطرف الآخر'),
+                              if ((widget.bucket == 'needs_action' &&
+                                      row['pending_reason'] != 'amendment') ||
+                                  (widget.bucket == 'relationships' &&
+                                      row['next_actor'] ==
+                                          (widget.state.financialMerchant
+                                              ? 'merchant' : 'customer')))
                                 Wrap(spacing: 8, children: [
                                   FilledButton(
                                       onPressed: _busy

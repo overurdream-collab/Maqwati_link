@@ -44,9 +44,20 @@ test('ledger agrees with independent integer model across currencies, decisions 
         assert.equal(duplicate.operation_id, operation.operation_id);
         await assert.rejects(() => store.ledger.decideOperation(creator, request.relationship_id,
           operation.operation_id, { decision: 'accept' }), { status: 403 });
-        const decision = index % 4 === 0 ? 'reject' : 'accept';
-        await store.ledger.decideOperation(reviewer, request.relationship_id, operation.operation_id, { decision });
-        await store.ledger.decideOperation(reviewer, request.relationship_id, operation.operation_id, { decision });
+        const receipt = creator === merchant && type === 'payment';
+        const decision = receipt || index % 4 !== 0 ? 'accept' : 'reject';
+        if(receipt){
+          assert.equal(operation.status, 'approved');
+          assert.equal(operation.approval_method, 'merchant_receipt');
+          assert.equal(operation.ledger_posted, true);
+          assert.equal(duplicate.ledger_posted, true);
+          await assert.rejects(() => store.ledger.decideOperation(reviewer, request.relationship_id,
+            operation.operation_id, { decision }), { status: 409 });
+        }else{
+          assert.equal(operation.status, 'pending');
+          await store.ledger.decideOperation(reviewer, request.relationship_id, operation.operation_id, { decision });
+          await store.ledger.decideOperation(reviewer, request.relationship_id, operation.operation_id, { decision });
+        }
         if (decision === 'accept') expected[currency] += type === 'debt' ? amount : -amount;
         for (const actor of [merchant, customer]) {
           const balances = (await store.ledger.balances(actor, request.relationship_id)).currencies;

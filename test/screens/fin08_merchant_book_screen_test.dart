@@ -311,7 +311,7 @@ void main(){
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('fin13_add_pending_payment')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('دفعة مسجلة من طرف التاجر'),findsOneWidget);
+    expect(find.textContaining('تُعتمد الدفعة عند تأكيد الخادم'),findsOneWidget);
     await tester.enterText(find.byKey(const Key('fin08_claim_amount')),'10000');
     await tester.tap(find.byKey(const Key('fin08_save_claim')));
     await tester.pumpAndSettle();

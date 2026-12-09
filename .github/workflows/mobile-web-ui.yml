@@ -40,6 +40,14 @@ jobs:
         env:
           FINANCIAL_UI_SUITE: ui
         run: node qa/financial/run.mjs
+      - name: Role-specific home queues and independent relationship decisions
+        env:
+          FINANCIAL_UI_SUITE: home-queues
+        run: node qa/financial/run.mjs
+      - name: Merchant receipt in linked account and customer approval of debt
+        env:
+          FINANCIAL_UI_SUITE: merchant-account
+        run: node qa/financial/run.mjs
       - name: Financial journeys through the changed UI navigation
         run: node qa/financial/run.mjs
       - uses: actions/upload-artifact@v4

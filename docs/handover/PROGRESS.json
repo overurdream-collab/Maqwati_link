@@ -404,6 +404,20 @@
         "qa/ui/home-currencies.mjs"
       ],
       "next_action": "ابنِ APK من الرأس المطابق وجرّب مقارنة الحجم والسحب على الهاتفين."
+    },
+    {
+      "id": "FC24",
+      "title": "فصل طلبات الارتباط وتوحيد قوائم الرئيسية واعتماد الدفعة المستلمة",
+      "status": "implemented_pending_live",
+      "source_commit": "ccf9f92b5a46abaa740b54f0fd8c9d062568aabb",
+      "record": "docs/handover/steps/STEP-20261209-14-home-queues-merchant-receipts.md",
+      "evidence": [
+        "qa/ui/home-queues.mjs",
+        "qa/financial/merchant-account.mjs",
+        "server/test/merchant_receipt.integration.test.mjs",
+        "test/screens/home_financial_assistant_navigation_test.dart"
+      ],
+      "next_action": "حدّث خادم التجربة بتطبيق ترحيل SQL ثم ابنِ APK مطابقًا واختبر الدورين على جهازين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

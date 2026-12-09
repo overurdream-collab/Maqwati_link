@@ -47,7 +47,7 @@ async function submit(page, type, amount, note) {
     await input.fill(value);
     assert.equal(await input.inputValue(), value);
   }
-  await dialog.getByRole('button', {name: payment ? 'حفظ كدفعة معلقة' : 'حفظ كدين معلق', exact: true}).dispatchEvent('click');
+  await dialog.getByRole('button', {name: payment ? 'حفظ المبلغ المستلم' : 'حفظ كدين معلق', exact: true}).dispatchEvent('click');
   await dialog.waitFor({state:'hidden'});
 }
 async function approve(page, note) {
@@ -105,8 +105,8 @@ try {
   }
   const pendingText='الارتباط بانتظار الموافقة';
   await eventually(async () => assert.ok((await card.ariaSnapshot()).includes(pendingText)));
-  await client.getByRole('button', {name:'الاطلاع على الكل', exact:true}).first().dispatchEvent('click');
-  await client.getByRole('heading', {name:'بحاجة لإجراء', exact:true}).waitFor();
+  await client.getByRole('button', {name:/^طلبات ارتباط التجار/}).dispatchEvent('click');
+  await client.getByRole('heading', {name:'طلبات ارتباط التجار', exact:true}).waitFor();
   await approve(client);
   await eventually(async () => {
     assert.equal(await card.count(), 1);
@@ -125,15 +125,21 @@ try {
       const rows = snapshot.snapshots.pending.records.items.filter(x => x.description === note);
       assert.equal(rows.length, 1);
       assert.equal(rows[0].type, type);
-      assert.equal(rows[0].status, 'pending');
-      assert.equal(balance(snapshot.snapshots.pending), balance(before.snapshots.pending));
-      assert.equal(balance(snapshot.snapshots.merchant), balance(before.snapshots.merchant));
+      assert.equal(rows[0].status, type === 'debt' ? 'pending' : 'approved');
+      if(type==='debt'){
+        assert.equal(balance(snapshot.snapshots.pending), balance(before.snapshots.pending));
+        assert.equal(balance(snapshot.snapshots.merchant), balance(before.snapshots.merchant));
+      }else{
+        assert.equal(rows[0].approval_method,'merchant_receipt');
+        assert.equal(balance(snapshot.snapshots.pending),'18.0000');
+        assert.equal(balance(snapshot.snapshots.merchant),'18.0000');
+      }
     });
     await eventually(async () => {
       const account = await merchant.locator('body').ariaSnapshot();
       assert.ok(account.includes(note), account);
-      const approvedBefore = type === 'debt' ? '0' : '25';
-      assert.ok(account.includes(`الريال اليمني: ${approvedBefore}`), account);
+      const approvedNow = type === 'debt' ? '0' : '18';
+      assert.ok(account.includes(`الريال اليمني: ${approvedNow}`), account);
     });
     if (type === 'debt') {
       for (const page of [client, merchant]) {
@@ -143,9 +149,11 @@ try {
         }, 8000);
       }
       console.log('PASS live financial arrival shown in both authenticated sessions');
+      await client.getByRole('button', {name:'الرئيسية', exact:true}).dispatchEvent('click');
+      await client.getByRole('button', {name:/^تحتاج إلى مراجعتك/}).dispatchEvent('click');
+      await client.getByRole('group', {name:new RegExp(note)}).last().waitFor();
+      await approve(client,note);
     }
-    await client.getByRole('group', {name:new RegExp(note)}).last().waitFor();
-    await approve(client,note);
     const expected = type === 'debt' ? '25.0000' : '18.0000';
     await eventually(async () => {
       const d = await state();
@@ -224,7 +232,7 @@ try {
   assert.equal((await state()).snapshots.merchant.contacts.items.length, beforeManual);
   console.log('PASS web manual fallback opens real contact form and cancel does not write');
   assert.deepEqual(issues,[]);
-  console.log('PASS one merchant card through live approval; debt/payment from the same details, posted once and only after customer approval');
+  console.log('PASS one merchant card through live approval; debt/payment from the same details, debt posted once after customer approval and receipt posted once without it');
 } catch (e) {
   for (const [label,page] of [['merchant',merchant],['customer',client]])
     if (page) console.error(label, (await page.locator('body').ariaSnapshot().catch(()=>'' )).slice(0,12000));

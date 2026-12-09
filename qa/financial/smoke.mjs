@@ -48,7 +48,7 @@ async function debt(page,customer,amount,currency,marker){
  await dialog.waitFor({state:'hidden'});
  await home(page);
 }
-async function approvals(page){await home(page);await page.getByRole('button',{name:'الاطلاع على الكل',exact:true}).first().dispatchEvent('click');await page.getByRole('heading',{name:'بحاجة لإجراء',exact:true}).waitFor();}
+async function approvals(page, links=false){await home(page);const title=links?(page===pages.merchant?'طلبات ارتباط العملاء':'طلبات ارتباط التجار'):'تحتاج إلى مراجعتك';await page.getByRole('button',{name:new RegExp('^'+title)}).dispatchEvent('click');await page.getByRole('heading',{name:title,exact:true}).waitFor();}
 async function decideFirst(page,accept=true){
  const decision=page.getByRole('button',{name:accept?'موافقة':'رفض',exact:true}).first();
  await eventually(async()=>assert.equal(await decision.isEnabled(),true));
@@ -71,14 +71,14 @@ try {
  check('A merchant debt appears automatically in the independent customer UI and remains outside approved balances');
  await decideFirst(customer);
  await eventually(async()=>{const data=await state();assert.equal(balance(data.snapshots.merchant,'YER'),'100.0001');assert.equal(balance(data.snapshots.linked,'YER'),'100.0001');});
- await eventually(async()=>assert.match(await merchant.locator('body').ariaSnapshot(),/group:\s+"100\.0001"/));
+ await eventually(async()=>assert.match(await merchant.locator('body').ariaSnapshot(),/الريال اليمني: 100\.0001/));
  check('Customer approval posts one canonical debt and updates the merchant currency card without manual refresh');
  const pending=await open('pending');await approvals(pending);
  await debt(merchant,'عميل بانتظار الارتباط','50.0002','SAR','UI-PENDING-LINK');
  await pending.getByRole('group',{name:/UI-PENDING-LINK/}).last().waitFor();
  await decideFirst(pending);
  data=await state();assert.equal(balance(data.snapshots.pending,'SAR'),'0.0000');
- await decideFirst(pending);
+ await approvals(pending,true);await decideFirst(pending);
  await eventually(async()=>{const data=await state();assert.equal(balance(data.snapshots.pending,'SAR'),'50.0002');assert.equal(balance(data.snapshots.merchant,'SAR'),'50.0002');});
  check('A registered pending customer has independent financial and relationship decisions; one decision alone never posts money');
  await debt(merchant,'عميل ينضم لاحقًا','77.0003','USD','UI-BEFORE-SIGNUP');
@@ -87,7 +87,7 @@ try {
  const late=await open('late');await approvals(late);
  await late.getByRole('group',{name:/UI-BEFORE-SIGNUP/}).last().waitFor();
  await decideFirst(late);data=await state();assert.equal(balance(data.snapshots.late,'USD'),'0.0000');
- await decideFirst(late);
+ await approvals(late,true);await decideFirst(late);
  await eventually(async()=>{const data=await state();assert.equal(balance(data.snapshots.late,'USD'),'77.0003');assert.equal(data.movements.filter(r=>r.customer_id===data.actors.late.id).length,1);});
  check('An unregistered contact keeps its debt, receives it after verified joining, and approves the relationship and debt without loss or duplicate posting');
  await debt(merchant,'عميل مرتبط','12.0004','USD','UI-REJECTED');
@@ -183,9 +183,9 @@ try {
  }
  await fetch(base+'/qa/seed-queue');
  await home(customer);
- await eventually(async()=>assert.match(await customer.locator('body').ariaSnapshot(),/بحاجة لإجراء \(60\)/));
+ await eventually(async()=>assert.match(await customer.locator('body').ariaSnapshot(),/تحتاج إلى مراجعتك[^\n]*60/));
  let aria=await customer.locator('body').ariaSnapshot();
- assert.equal((aria.match(/دين • 1\.0001 USD/g)??[]).length,5);
+ assert.equal((aria.match(/دين • 1\.0001 USD/g)??[]).length,0);
  await approvals(customer);
  const queueIds=new Set();
  async function collectQueueUntil(done){
@@ -205,7 +205,7 @@ try {
  await collectQueueUntil(()=>customer.getByRole('group',{name:/PAGE-000/}).last().isVisible());
  assert.ok(queueIds.has('PAGE-000'));
  assert.equal(queueResponses.filter(r=>r.actor==='linked').at(-1).data.items.length,10);
- check('Home limits previews to five while the dedicated approvals screen loads fifty then the remaining page');
+ check('Home displays a single review card with the exact count; dedicated approvals load fifty then the remaining page');
  const requester=await open('requester');
  await requester.getByRole('button',{name:'اكتشف',exact:true}).dispatchEvent('click');
  await requester.getByRole('button',{name:'عرض تفاصيل المتجر',exact:true}).dispatchEvent('click');
@@ -214,7 +214,7 @@ try {
  await requester.getByRole('button',{name:'طلب ارتباط مالي',exact:true}).dispatchEvent('click');
  await requester.getByRole('alertdialog').getByRole('button',{name:'إرسال الطلب',exact:true}).dispatchEvent('click');
  await eventually(async()=>{const d=await state();assert.equal(d.snapshots.requester.contacts.items[0].relationship_status,'pending');assert.ok(d.snapshots.merchant.contacts.items.some(r=>r.customer_id===d.actors.requester.id));});
- await approvals(merchant);await decideFirst(merchant);
+ await approvals(merchant,true);await decideFirst(merchant);
  await eventually(async()=>{const d=await state();assert.equal(d.snapshots.requester.contacts.items[0].relationship_status,'approved');assert.equal(balance(d.snapshots.requester,'YER'),'0.0000');});
  check('Browsing creates no financial relationship; the customer explicit request appears pending and only merchant acceptance links the accounts');
  assert.deepEqual(errors,[]);

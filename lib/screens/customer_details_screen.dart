@@ -147,7 +147,9 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             ? 'حُفظت العملية على الجهاز، بانتظار المزامنة. لم يتغير الرصيد المعتمد.'
             : warning != null
                 ? 'أُرسلت العملية؛ تنبيه: المبلغ المتوقع ${warning.projected} ${warning.currency.name.toUpperCase()} يتجاوز الحد ${warning.limit}.'
-                : 'أُرسلت العملية. الرصيد يتغير فقط بعد اعتماد العملية وفق صلاحياتها.',
+                : receipt.ledgerPosted
+                    ? 'أكد الخادم اعتماد العملية في الرصيد.'
+                    : 'أُرسلت العملية وتحفظ خارج الرصيد المعتمد حتى استيفاء شروطها.',
       )));
       if (!receipt.localQueued) {
         await widget.onClaimSaved?.call();

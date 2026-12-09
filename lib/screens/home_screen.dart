@@ -13,6 +13,7 @@ import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/home/hero_carousel.dart';
 import '../widgets/home/home_currency_summary.dart';
+import '../widgets/home/home_queue_card.dart';
 import 'merchant_approval_center_screen.dart';
 
 /// Merchant home screen body only.
@@ -114,8 +115,6 @@ class _HomeScreenState extends State<HomeScreen> {
         final actionItems = <_HomeActionItem>[
           for (final movement in needsReview)
             _HomeActionItem.forMovement(movement),
-          for (final relationship in incomingRelationships)
-            _HomeActionItem.forRelationship(relationship),
           for (final amendment in widget.pendingAmendments)
             if (amendment.pending) _HomeActionItem.forAmendment(amendment),
         ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -124,8 +123,6 @@ class _HomeScreenState extends State<HomeScreen> {
             _HomeWaitingItem.forPrivateClaim(claim),
           for (final movement in waitingForClient)
             _HomeWaitingItem.forMovement(movement),
-          for (final relationship in outgoingRelationships)
-            _HomeWaitingItem.forRelationship(relationship),
         ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
         final visibleActionItems = actionItems.take(5).toList(growable: false);
         final visibleWaitingItems =
@@ -145,43 +142,37 @@ class _HomeScreenState extends State<HomeScreen> {
             if (widget.state.financialGateway != null)
               FinancialQueuePreview(state: widget.state)
             else ...[
-              AppSectionTitle(
-                title: 'تحتاج إلى إجراء',
-                trailing: actionItems.isEmpty
-                    ? null
-                    : TextButton(
-                        key: const Key('home_show_all_actions'),
-                        onPressed: () => _openApprovalCenter(0),
-                        child: const Text('الاطلاع على الكل'),
-                      ),
+              HomeQueueCard(
+                title: 'تحتاج إلى مراجعتك',
+                icon: Icons.fact_check_outlined,
+                subtitle: actionItems.isEmpty
+                    ? 'لا توجد عمليات بانتظار مراجعتك.'
+                    : 'عمليات بانتظار قرارك.',
+                count: actionItems.length,
+                keyValue: 'home_show_all_actions',
+                onTap: () => _openApprovalCenter(0),
               ),
-              const SizedBox(height: 10),
               if (widget.amendmentsLoadFailed) ...[
-                _amendmentsWarning(c),
                 const SizedBox(height: 8),
+                _amendmentsWarning(c),
               ],
-              if (actionItems.isEmpty)
-                _emptyState('لا توجد إجراءات معلقة حالياً', c)
-              else
-                for (final item in visibleActionItems) ...[
-                  _actionCard(item, c),
-                  const SizedBox(height: 8),
-                ],
-              const SizedBox(height: 24),
-              AppSectionTitle(
-                title: 'في انتظار الموافقات',
-                trailing: waitingItems.isEmpty
-                    ? null
-                    : TextButton(
-                        key: const Key('home_show_all_waiting'),
-                        onPressed: () => _openApprovalCenter(1),
-                        child: const Text('الاطلاع على الكل'),
-                      ),
+              for (final item in visibleActionItems) ...[
+                const SizedBox(height: 8),
+                _actionCard(item, c),
+              ],
+              const SizedBox(height: 9),
+              HomeQueueCard(
+                title: 'في انتظار موافقة العملاء',
+                icon: Icons.hourglass_top_rounded,
+                subtitle: waitingItems.isEmpty
+                    ? 'لا توجد عمليات بانتظار الطرف الآخر.'
+                    : 'عمليات بانتظار قرار العميل.',
+                count: waitingItems.length,
+                keyValue: 'home_show_all_waiting',
+                onTap: () => _openApprovalCenter(1),
               ),
-              const SizedBox(height: 10),
-              if (waitingItems.isEmpty)
-                _emptyState('لا توجد طلبات معلقة', c)
-              else
+              if (waitingItems.isNotEmpty) ...[
+                const SizedBox(height: 8),
                 AppSurface(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Column(
@@ -193,6 +184,33 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+              ],
+              const SizedBox(height: 9),
+              HomeQueueCard(
+                title: 'طلبات ارتباط العملاء',
+                icon: Icons.handshake_outlined,
+                subtitle: 'عرض طلبات الارتباط الواردة والمرسلة.',
+                count: pendingRelationships.length,
+                keyValue: 'home_show_all_relationships',
+                onTap: () => _openApprovalCenter(
+                    incomingRelationships.isEmpty ? 1 : 0),
+              ),
+              for (final relation in incomingRelationships.take(5)) ...[
+                const SizedBox(height: 8),
+                _relationshipActionCard(relation, c),
+              ],
+              if (outgoingRelationships.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                AppSurface(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(children: [
+                    for (final relation
+                        in outgoingRelationships.take(
+                            5 - incomingRelationships.take(5).length))
+                      _waitingItemRow(_HomeWaitingItem.forRelationship(relation), c),
+                  ]),
+                ),
+              ],
             ],
             const SizedBox(height: 28),
             const AppSectionTitle(title: 'الخدمات الذكية'),
@@ -204,13 +222,6 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
-
-  Widget _emptyState(String text, AppThemeColors c) => AppSurface(
-        padding: const EdgeInsets.all(20),
-        child: Center(
-          child: Text(text, style: TextStyle(fontSize: 12, color: c.muted)),
-        ),
-      );
 
   String _customerName(String id) {
     for (final customer in widget.state.customers.value) {
@@ -236,8 +247,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _actionCard(_HomeActionItem item, AppThemeColors c) =>
       switch (item.kind) {
         _HomeActionKind.movement => _movementActionCard(item.movement!, c),
-        _HomeActionKind.relationship =>
-          _relationshipActionCard(item.relationship!, c),
         _HomeActionKind.amendment => _amendmentActionCard(item.amendment!, c),
       };
 
@@ -697,14 +706,13 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 }
 
-enum _HomeActionKind { movement, relationship, amendment }
+enum _HomeActionKind { movement, amendment }
 
 class _HomeActionItem {
   const _HomeActionItem._({
     required this.kind,
     required this.createdAt,
     this.movement,
-    this.relationship,
     this.amendment,
   });
 
@@ -713,13 +721,6 @@ class _HomeActionItem {
         kind: _HomeActionKind.movement,
         createdAt: movement.createdAt,
         movement: movement,
-      );
-
-  factory _HomeActionItem.forRelationship(RelationshipModel relationship) =>
-      _HomeActionItem._(
-        kind: _HomeActionKind.relationship,
-        createdAt: relationship.createdAt,
-        relationship: relationship,
       );
 
   factory _HomeActionItem.forAmendment(Fin15Amendment amendment) =>
@@ -732,7 +733,6 @@ class _HomeActionItem {
   final _HomeActionKind kind;
   final DateTime createdAt;
   final MovementModel? movement;
-  final RelationshipModel? relationship;
   final Fin15Amendment? amendment;
 }
 

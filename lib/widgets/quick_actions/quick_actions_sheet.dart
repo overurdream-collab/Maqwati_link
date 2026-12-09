@@ -360,7 +360,7 @@ class _MovementEntrySheetState extends State<MovementEntrySheet> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text(
         'تم التحقق من بيانات النموذج، لكن لم تُحفظ العملية. '
-        'الحفظ الفعلي ينتظر ربط المصادقة والخادم والموافقة الثنائية.',
+        'الحفظ الفعلي يحتاج حسابًا موثقًا وخادمًا متصلًا.',
       )),
     );
   }
@@ -577,7 +577,7 @@ class _MovementEntrySheetState extends State<MovementEntrySheet> {
                     child: Text(
                       _isDebt
                           ? 'الدين يزيد المديونية بعد موافقة الطرفين فقط.'
-                          : 'المبلغ المسدد يخفض المديونية بعد موافقة الطرفين فقط، '
+                          : 'للعميل المرتبط، يخفض المبلغ المستلم المديونية بعد تأكيد الخادم، '
                               'وقد يصبح الرصيد دائناً للعميل.',
                       style: TextStyle(
                         color: c.petrol, fontSize: 11, height: 1.5,

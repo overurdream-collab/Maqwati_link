@@ -113,19 +113,25 @@ export class FinancialLedgerService {
     }
     return this.store.tx(async c=>{
       const rel=await this.relationship(c,actor,id,{lock:true,write:true});
-      const prior=await c.query('SELECT o.id,o.status,o.request_digest,fm.id AS movement_id FROM relationship_operations o LEFT JOIN financial_movements fm ON fm.source_operation_id=o.id WHERE o.created_by=$1 AND o.idempotency_key=$2',
+      const prior=await c.query('SELECT o.id,o.status,o.approval_method,o.auto_policy_version,o.request_digest,fm.id AS movement_id FROM relationship_operations o LEFT JOIN financial_movements fm ON fm.source_operation_id=o.id WHERE o.created_by=$1 AND o.idempotency_key=$2',
         [actor.id,idempotency]);
       if(prior.rowCount){
         if(prior.rows[0].request_digest!==requestDigest) throw conflict('Idempotency-Key reused with different operation');
-        return {operation_id:prior.rows[0].id,status:prior.rows[0].status,replayed:true,ledger_posted:prior.rows[0].movement_id!=null};
+        return {operation_id:prior.rows[0].id,status:prior.rows[0].status,replayed:true,ledger_posted:prior.rows[0].movement_id!=null,
+          approval_method:prior.rows[0].approval_method,auto_policy_version:prior.rows[0].auto_policy_version};
       }
       if(rel.status!=='approved') throw conflict('An approved relationship is required');
       await reserveUsage(c,actor,'operations');
       const creditWarning=type==='debt'
         ?await this.store.credit.evaluateNewDebt(c,id,unit,amount):null;
-      const policy=await c.query('SELECT enabled,version,(effective_at<=COALESCE($2::timestamptz,clock_timestamp())) AS applies FROM relationship_auto_approval_policies WHERE relationship_id=$1',
-        [id,date]);
-      const auto=type==='debt' && actor.role==='merchant' && policy.rows[0]?.enabled===true && policy.rows[0].applies===true;
+      const merchantReceipt=type==='payment' && actor.role==='merchant';
+      const policy=type==='debt' ? (await c.query('SELECT enabled,version,(effective_at<=COALESCE($2::timestamptz,clock_timestamp())) AS applies FROM relationship_auto_approval_policies WHERE relationship_id=$1',
+        [id,date])).rows[0] : null;
+      const delegated=policy?.enabled===true && policy.applies===true;
+      const approved=merchantReceipt || delegated;
+      const approvalMethod=merchantReceipt?'merchant_receipt':delegated?'delegated_policy':'manual';
+      const policyVersion=delegated?policy.version:null;
+      const decidedBy=merchantReceipt?actor.id:delegated?rel.customer_id:null;
       const oid=body.client_operation_id==null?randomUUID():uuid(body.client_operation_id,'client_operation_id');
       await c.query([
         'INSERT INTO relationship_operations',
@@ -134,19 +140,21 @@ export class FinancialLedgerService {
         'decided_at,decided_by,approval_method,auto_policy_version,idempotency_key,request_digest)',
         'VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,COALESCE($11::timestamptz,clock_timestamp()),',
         'clock_timestamp(),$12,CASE WHEN $13 THEN clock_timestamp() ELSE NULL END,',
-        'CASE WHEN $13 THEN $4 ELSE NULL END,$14,$15,$16,$17)'
+        '$14,$15,$16,$17,$18)'
       ].join(' '),[oid,id,rel.merchant_id,rel.customer_id,actor.id,actor.role,
-        type,amount,unit,description,date,auto?'approved':'pending',auto,
-        auto?'delegated_policy':'manual',auto?policy.rows[0].version:null,
+        type,amount,unit,description,date,approved?'approved':'pending',approved,
+        decidedBy,approvalMethod,policyVersion,
         idempotency,requestDigest]);
       await savePaymentEvidence(c,oid,evidence);
       await this.store.audit(c,actor.id,'operation',oid,
-        auto?'created_with_valid_customer_delegation':'created_pending_other_party',
-        {type,currency:unit,relationship_id:id,auto_policy_version:auto?policy.rows[0].version:null});
-      const posted=auto?await this.postOperation(c,oid,actor.id):false;
-      return {operation_id:oid,status:auto?'approved':'pending',
-        approval_method:auto?'delegated_policy':'manual',
-        auto_policy_version:auto?policy.rows[0].version:null,
+        merchantReceipt?'merchant_confirmed_payment_receipt':
+          delegated?'created_with_valid_customer_delegation':'created_pending_other_party',
+        {type,currency:unit,relationship_id:id,auto_policy_version:policyVersion});
+      const posted=approved?await this.postOperation(c,oid,actor.id):false;
+      if(merchantReceipt&&!posted)throw conflict('Merchant receipt could not be posted');
+      return {operation_id:oid,status:approved?'approved':'pending',
+        approval_method:approvalMethod,
+        auto_policy_version:policyVersion,
         ledger_posted:posted,replayed:false,credit_warning:creditWarning};
     });
   }
@@ -240,7 +248,7 @@ export class FinancialLedgerService {
     const requestDigest=digest([relId,'reversal',movementId,reason]);
     return this.store.tx(async c=>{
       const rel=await this.relationship(c,actor,relId,{lock:true,write:true});
-      const prior=await c.query('SELECT o.id,o.status,o.request_digest,fm.id AS movement_id FROM relationship_operations o LEFT JOIN financial_movements fm ON fm.source_operation_id=o.id WHERE o.created_by=$1 AND o.idempotency_key=$2',
+      const prior=await c.query('SELECT o.id,o.status,o.approval_method,o.auto_policy_version,o.request_digest,fm.id AS movement_id FROM relationship_operations o LEFT JOIN financial_movements fm ON fm.source_operation_id=o.id WHERE o.created_by=$1 AND o.idempotency_key=$2',
         [actor.id,idempotency]);
       if(prior.rowCount){
         if(prior.rows[0].request_digest!==requestDigest) throw conflict('Idempotency-Key reused with different reversal');

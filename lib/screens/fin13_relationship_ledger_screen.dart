@@ -156,7 +156,9 @@ class _Fin13RelationshipLedgerScreenState
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text(kind == MovementType.debt
                         ? 'لا يزيد الدين الرصيد المعتمد قبل موافقة العميل أو سريان تفويضه للديون الجديدة.'
-                        : 'لا تنقص الدفعة الرصيد المعتمد قبل موافقة الطرف الآخر.'),
+                        : widget.role == ParticipantRole.merchant
+                            ? 'يُعتمد المبلغ المستلم عند تأكيد الخادم ولا يحتاج موافقة العميل.'
+                            : 'لا تنقص الدفعة الرصيد المعتمد قبل موافقة التاجر.'),
                     const SizedBox(height: 12),
                     TextField(
                         key: const Key('fin13_amount'),
@@ -307,7 +309,9 @@ class _Fin13RelationshipLedgerScreenState
                                             : result.creditWarning != null
                                                 ? 'تنبيه ائتماني: الرصيد المتوقع ${result.creditWarning!.projected} ${result.creditWarning!.currency.name.toUpperCase()} يتجاوز الحد ${result.creditWarning!.limit}. العملية محفوظة وفق سياسة التنبيه.'
                                                 : result.status == 'approved'
-                                                    ? 'أكد الخادم اعتماد العملية وفق تفويض العميل المسجل.'
+                                                    ? kind == MovementType.payment
+                                                        ? 'أكد الخادم اعتماد المبلغ المستلم.'
+                                                        : 'أكد الخادم اعتماد العملية وفق تفويض العميل المسجل.'
                                                     : 'حُفظ الطلب لدى الخادم بانتظار موافقة الطرف الآخر.')));
                                   }
                                 } catch (e) {

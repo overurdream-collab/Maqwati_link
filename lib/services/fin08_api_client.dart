@@ -272,11 +272,13 @@ class Fin08ClaimReceipt {
       {required this.claimId,
       required this.replayed,
       this.creditWarning,
-      this.localQueued = false});
+      this.localQueued = false,
+      this.ledgerPosted = false});
   final String claimId;
   final bool replayed;
   final Fin08ClaimCreditWarning? creditWarning;
   final bool localQueued;
+  final bool ledgerPosted;
 }
 
 class Fin08ClaimDecisionReceipt {
@@ -1257,6 +1259,7 @@ class Fin08HttpClaimsGateway
         claimId: _str(value, 'id'),
         replayed: value['replayed'] == true,
         localQueued: value['local_queued'] == true,
+        ledgerPosted: value['ledger_posted'] == true,
         creditWarning: value['credit_warning'] is Map
             ? Fin08ClaimCreditWarning.fromJson(
                 Map<String, dynamic>.from(value['credit_warning'] as Map))

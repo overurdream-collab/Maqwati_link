@@ -85,7 +85,7 @@ void main() {
     expect(find.text('اختر العميل لاستلام مبلغ'), findsOneWidget);
     await tester.tap(find.byKey(const Key('fin08_contact_contact-1')));
     await tester.pumpAndSettle();
-    expect(find.text('دفعة معلق — عميل التاجر'), findsOneWidget);
+    expect(find.text('تسجيل دفعة مستلمة — عميل التاجر'), findsOneWidget);
     expect(find.byKey(const Key('fin08_save_claim')), findsOneWidget);
     expect(gateway.attempts, 0);
   });

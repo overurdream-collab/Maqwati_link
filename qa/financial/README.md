@@ -18,7 +18,7 @@ To run the separate merchant account regression after building the same web targ
 FINANCIAL_UI_SUITE=merchant-account node qa/financial/run.mjs
 ```
 
-It keeps the merchant customer list open during a customer's approval, checks there is one account before and after the transition, and records a debt and a payment from that account. Both transactions stay out of both parties' approved balances until the recipient approves them; each posts once. Uses fresh synthetic PostgreSQL data and is not Android/SMS acceptance.
+It keeps the merchant customer list open during a customer's approval, checks there is one account before and after the transition, and records a debt and a payment from that account. The debt stays out of both balances until the customer approves it; the merchant-confirmed receipt posts once without customer approval and appears in both balances. Uses fresh synthetic PostgreSQL data and is not Android/SMS acceptance.
 
 The API-offline reload test leaves static application assets and the synthetic session bootstrap reachable, while rejecting financial HTTP calls. It verifies vault persistence and replay; it does not establish first-time offline signup, native Android cold launch, SMS delivery, production disk speed or real mobile network latency.
 

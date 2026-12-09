@@ -183,6 +183,7 @@ export class Fin08Store {
   }
 
   async createClaim(actor, body, requestKey) {
+    if(actor.role!=='merchant')throw new ApiError(403,'forbidden','Only merchants create claims');
     const contactId = uuid(body.contact_id, 'contact_id');
     const amount = money(body.amount);
     const unit = currency(body.currency);
@@ -200,36 +201,44 @@ export class Fin08Store {
       if (!contact.rowCount) throw missing();
       // Idempotency replay must remain valid even if a later credit policy
       // blocks *new* requests. Never change the fate of a saved claim.
-      const prior=await c.query(
-        'SELECT id,contact_id,amount::text,currency,description,operation_type AS type,created_at,occurred_at,request_digest '+
-        'FROM merchant_claims WHERE merchant_id=$1 AND idempotency_key=$2',
-        [actor.id,key]);
-      if(prior.rowCount){
-        if(prior.rows[0].request_digest!==hash)throw conflict('Idempotency-Key already used with different content');
-        const {request_digest:omitted,...claim}=prior.rows[0];
-        return {claim,replayed:true};
-      }
-      let creditWarning=null,delegation=null;
-      if(type==='debt'){
-        // Prevent bypassing the policy by calling the legacy merchant-claims
-        // endpoint after a relationship is approved. Pending/outside-app
-        // claims remain unilateral and do not turn into approved ledger debt.
-        const active=await c.query([
-          'SELECT id,customer_id FROM merchant_relationships',
-          'WHERE merchant_id=$1 AND contact_id=$2',
-          'AND status IN (\'pending\',\'approved\')',
-          'ORDER BY created_at DESC,id DESC LIMIT 2'
-        ].join(' '),[actor.id,contactId]);
-        if(active.rows.length>1)throw conflict('Multiple active relationships require identity review');
-        if(active.rowCount){
-          const rel=active.rows[0];
-          await this.lockRelationshipPair(c,actor.id,rel.customer_id);
-          const latest=await c.query(
-            'SELECT id,status FROM merchant_relationships WHERE id=$1 FOR UPDATE',[rel.id]);
-          if(latest.rows[0]?.status==='approved'){
+      const replayClaim=async ()=>{
+        const {rows:[saved]}=await c.query(
+          'SELECT cl.id,cl.contact_id,cl.amount::text,cl.currency,cl.description,cl.operation_type AS type,cl.created_at,cl.occurred_at,cl.request_digest,'+
+          'd.approval_method,fm.id AS movement_id FROM merchant_claims cl '+
+          'LEFT JOIN customer_claim_decisions d ON d.claim_id=cl.id LEFT JOIN financial_movements fm ON fm.source_claim_id=cl.id '+
+          'WHERE cl.merchant_id=$1 AND cl.idempotency_key=$2',[actor.id,key]);
+        if(!saved)return null;
+        if(saved.request_digest!==hash)throw conflict('Idempotency-Key already used with different content');
+        const {request_digest:omitted,approval_method,movement_id,...claim}=saved;
+        return {claim,replayed:true,approval_method:approval_method??'manual',ledger_posted:movement_id!=null};
+      };
+      const prior=await replayClaim();
+      if(prior)return prior;
+      let creditWarning=null,delegation=null,receiptCustomer=null;
+      // A linked contact uses the same pair/phone lock as the relationship
+      // ledger; an off-app or pending relationship cannot post right away.
+      const active=await c.query([
+        'SELECT id,customer_id FROM merchant_relationships',
+        'WHERE merchant_id=$1 AND contact_id=$2',
+        "AND status IN ('pending','approved')",
+        'ORDER BY created_at DESC,id DESC LIMIT 2'
+      ].join(' '),[actor.id,contactId]);
+      if(active.rows.length>1)throw conflict('Multiple active relationships require identity review');
+      if(active.rowCount){
+        const rel=active.rows[0];
+        await this.lockRelationshipPair(c,actor.id,rel.customer_id);
+        const latest=await c.query(
+          'SELECT id,status FROM merchant_relationships WHERE id=$1 FOR UPDATE',[rel.id]);
+        if(latest.rows[0]?.status==='approved'){
+          if(type==='debt'){
             creditWarning=await this.credit.evaluateNewDebt(c,rel.id,unit,amount);
             const policy=(await c.query('SELECT version FROM relationship_auto_approval_policies WHERE relationship_id=$1 AND enabled AND effective_at<=COALESCE($2::timestamptz,clock_timestamp())',[rel.id,recorded])).rows[0];
             if(policy)delegation={customer:rel.customer_id,version:policy.version};
+          }else{
+            const verified=await c.query(`SELECT vl.customer_id FROM merchant_contacts c
+              ${verifiedJoin} WHERE c.id=$1 AND c.merchant_id=$2 AND vl.customer_id=$3`,
+              [contactId,actor.id,rel.customer_id]);
+            if(verified.rowCount)receiptCustomer=rel.customer_id;
           }
         }
       }
@@ -240,19 +249,29 @@ export class Fin08Store {
         ON CONFLICT (merchant_id,idempotency_key) DO NOTHING
         RETURNING id,contact_id,amount::text,currency,description,operation_type AS type,created_at,occurred_at`,[id,actor.id,contactId,amount,unit,description,key,hash,type,recorded]);
       if (rows.length) {
-        await this.audit(c,actor.id,'merchant_claim',id,type==='payment'?'created_unacknowledged_payment':'created_unacknowledged_debt');
-        if(delegation){
-          await c.query("INSERT INTO customer_claim_decisions(claim_id,merchant_id,customer_id,decision,approval_method,auto_policy_version) VALUES($1,$2,$3,'accept','delegated_policy',$4)",[id,actor.id,delegation.customer,delegation.version]);
-          await this.postClaim(c,id,actor.id);
-          await this.audit(c,actor.id,'merchant_claim',id,'new_debt_approved_by_existing_customer_policy',{auto_policy_version:delegation.version,customer_id:delegation.customer});
+        const approvalMethod=receiptCustomer!==null?'merchant_receipt':delegation?'delegated_policy':'manual';
+        let posted=false;
+        if(receiptCustomer!==null){
+          // The legacy decision table records the beneficiary, not a customer
+          // action. Explicit provenance and audit identify the merchant receipt.
+          await c.query("INSERT INTO customer_claim_decisions(claim_id,merchant_id,customer_id,decision,approval_method) VALUES($1,$2,$3,'accept','merchant_receipt')",[id,actor.id,receiptCustomer]);
+          posted=await this.postClaim(c,id,actor.id);
+          if(!posted)throw conflict('Merchant receipt could not be posted');
+          await this.audit(c,actor.id,'merchant_claim',id,'merchant_confirmed_payment_receipt',{customer_id:receiptCustomer});
+        }else{
+          await this.audit(c,actor.id,'merchant_claim',id,type==='payment'?'created_unacknowledged_payment':'created_unacknowledged_debt');
+          if(delegation){
+            await c.query("INSERT INTO customer_claim_decisions(claim_id,merchant_id,customer_id,decision,approval_method,auto_policy_version) VALUES($1,$2,$3,'accept','delegated_policy',$4)",[id,actor.id,delegation.customer,delegation.version]);
+            posted=await this.postClaim(c,id,actor.id);
+            await this.audit(c,actor.id,'merchant_claim',id,'new_debt_approved_by_existing_customer_policy',{auto_policy_version:delegation.version,customer_id:delegation.customer});
+          }
         }
-        return {claim:rows[0],replayed:false,credit_warning:creditWarning};
+        return {claim:rows[0],replayed:false,credit_warning:creditWarning,
+          approval_method:approvalMethod,ledger_posted:posted};
       }
-      const replay = await c.query(`SELECT id,contact_id,amount::text,currency,description,operation_type AS type,created_at,occurred_at,request_digest
-        FROM merchant_claims WHERE merchant_id=$1 AND idempotency_key=$2`,[actor.id,key]);
-      if (!replay.rowCount || replay.rows[0].request_digest !== hash) throw conflict('Idempotency-Key already used with different content');
-      const {request_digest: omitted, ...claim} = replay.rows[0];
-      return {claim,replayed:true};
+      const replay=await replayClaim();
+      if(!replay)throw conflict('Idempotency-Key already used with different content');
+      return replay;
     });
   }
   async verifyPhone(actor, body) {
@@ -301,7 +320,7 @@ export class Fin08Store {
     const {rows} = await this.pool.query(`SELECT cl.id,cl.merchant_id,mp.verified_display_name AS merchant_display_name,
         cl.contact_id,cl.amount::text,cl.currency,cl.operation_type AS type,cl.description,cl.created_at,
         cl.created_at::text AS cursor_created_at,
-        d.decision, r.status AS relationship_status, fm.id AS movement_id,
+        d.decision,d.approval_method, r.status AS relationship_status, fm.id AS movement_id,
         cl.superseded_by_claim_id,
         EXISTS(SELECT 1 FROM financial_amendment_requests ar WHERE ar.original_claim_id=cl.id AND ar.status='pending') AS amendment_pending
       FROM merchant_claims cl
@@ -319,6 +338,7 @@ export class Fin08Store {
     const items=rows.slice(0,count).map(row=>({
       claim_id:row.id,merchant_id:row.merchant_id,merchant_display_name:row.merchant_display_name,
       amount:row.amount,currency:row.currency,type:row.type,description:row.description,created_at:row.created_at,
+      approval_method:row.approval_method??'manual',
       stage:row.superseded_by_claim_id ? 'superseded' :
         row.amendment_pending ? 'amendment_pending' :
         row.movement_id ? 'approved' : row.decision==='reject' ? 'rejected' :
@@ -346,23 +366,23 @@ export class Fin08Store {
     return rows[0];
   }
   async postClaim(c,claimId,actorId) {
-    // Single atomic ledger insertion, possible ONLY after independent claim
-    // consent and the merchant/customer relationship has been approved.
+    // One atomic insertion. Claims need valid decision provenance and an
+    // approved relationship; a merchant receipt is not customer consent.
     const {rows}=await c.query(`INSERT INTO financial_movements
       (id,source_claim_id,relationship_id,merchant_id,customer_id,amount,currency,type)
       SELECT $2,cl.id,r.id,cl.merchant_id,d.customer_id,cl.amount,cl.currency,cl.operation_type
       FROM merchant_claims cl
       JOIN customer_claim_decisions d ON d.claim_id=cl.id AND d.decision='accept'
       JOIN merchant_relationships r ON r.merchant_id=cl.merchant_id
-        AND r.customer_id=d.customer_id AND r.status='approved'
+        AND r.customer_id=d.customer_id AND r.contact_id=cl.contact_id AND r.status='approved'
       JOIN merchant_contacts c ON c.id=cl.contact_id AND c.merchant_id=cl.merchant_id
       ${verifiedJoin}
       WHERE cl.id=$1 AND vl.customer_id=d.customer_id
         AND cl.superseded_by_claim_id IS NULL
         AND NOT EXISTS(SELECT 1 FROM financial_amendment_requests ar
           WHERE ar.original_claim_id=cl.id AND ar.status='pending')
-      ON CONFLICT (source_claim_id) DO NOTHING RETURNING id`,[claimId,randomUUID()]);
-    if (rows.length) await this.audit(c,actorId,'merchant_claim',claimId,'posted_once_as_approved_debt');
+      ON CONFLICT (source_claim_id) DO NOTHING RETURNING id,type`,[claimId,randomUUID()]);
+    if (rows.length) await this.audit(c,actorId,'merchant_claim',claimId,rows[0].type==='debt'?'posted_once_as_approved_debt':'posted_once_as_approved_payment');
     return rows.length>0;
   }
   async decideClaim(actor, claimId, body) {
@@ -379,8 +399,8 @@ export class Fin08Store {
       const r=await c.query(`INSERT INTO customer_claim_decisions(claim_id,merchant_id,customer_id,decision)
         VALUES($1,$2,$3,$4) ON CONFLICT (claim_id) DO NOTHING RETURNING decision`,[id,claim.merchant_id,actor.id,selected]);
       if (!r.rowCount) {
-        const prior=await c.query('SELECT decision,customer_id FROM customer_claim_decisions WHERE claim_id=$1',[id]);
-        if (!prior.rowCount || prior.rows[0].customer_id!==actor.id || prior.rows[0].decision!==selected) throw conflict('Claim already has a different decision');
+        const prior=await c.query('SELECT decision,customer_id,approval_method FROM customer_claim_decisions WHERE claim_id=$1',[id]);
+        if (!prior.rowCount || prior.rows[0].customer_id!==actor.id || prior.rows[0].decision!==selected || prior.rows[0].approval_method==='merchant_receipt') throw conflict('Claim already has a different decision');
       } else await this.audit(c,actor.id,'merchant_claim',id,`${actor.role}_${selected}`);
       const posted=selected==='accept' ? await this.postClaim(c,id,actor.id) : false;
       return {claim_id:id,decision:selected,ledger_posted:posted,recorded: Boolean(r.rowCount)};

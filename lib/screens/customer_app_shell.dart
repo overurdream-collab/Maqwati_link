@@ -1,4 +1,5 @@
 import '../widgets/home/home_currency_summary.dart';
+import '../widgets/home/home_queue_card.dart';
 import '../widgets/workspace_scaffold.dart';
 import '../services/financial_records_pager.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
@@ -442,7 +443,9 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
                 customerId: _canViewPrivateData ? widget.customerId : null,
                 merchantNames: _merchantNames,
                 onOpenMovements: () => setState(() => _selectedIndex = 1),
-                onOpenMerchants: () => setState(() => _selectedIndex = 3),
+                onOpenMerchants: _canViewPrivateData && widget.claimsGateway != null
+                    ? _openRelationships
+                    : () => setState(() => _selectedIndex = 3),
                 onReviewClaims: _openClaims,
                 onRefresh: _loadProjection,
               ),
@@ -667,8 +670,8 @@ class CustomerHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge(
-            [state.movements, state.relationships, state.financialTotals]),
+        animation: Listenable.merge([state.movements, state.relationships,
+            state.financialTotals, state.financialPreview]),
         builder: (context, _) {
           final c = context.colors;
           final id = customerId;
@@ -704,29 +707,42 @@ class CustomerHomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 if (state.financialGateway != null)
-                  FinancialQueuePreview(state: state),
-                _CustomerActionCard(
-                  icon: Icons.fact_check_outlined,
-                  title: 'تحتاج إلى مراجعتك',
-                  subtitle: id == null
-                      ? 'تظهر طلبات الديون بعد تسجيل الدخول الموثق.'
-                      : reviewCount == 0
-                          ? 'لا توجد عمليات بانتظار موافقتك.'
-                          : '$reviewCount عملية بانتظار قرارك المستقل.',
-                  count: id == null ? null : reviewCount,
-                  onTap: onReviewClaims,
-                  keyValue: 'customer_review_claims',
-                ),
-                const SizedBox(height: 9),
-                _CustomerActionCard(
-                  icon: Icons.handshake_outlined,
-                  title: 'طلبات ارتباط التجار',
-                  subtitle: id == null
-                      ? 'راجع التاجر ووافق على العلاقة بصورة مستقلة عن الديون.'
-                      : '${relationships.where((r) => r.status == RelationshipStatus.pending).length} طلب ارتباط معلق.',
-                  onTap: onOpenMerchants,
-                  keyValue: 'customer_open_merchants',
-                ),
+                  FinancialQueuePreview(
+                    state: state,
+                    onOpenLegacyClaims: onReviewClaims,
+                  )
+                else ...[
+                  HomeQueueCard(
+                    icon: Icons.fact_check_outlined,
+                    title: 'تحتاج إلى مراجعتك',
+                    subtitle: id == null
+                        ? 'تظهر طلبات الديون بعد تسجيل الدخول الموثق.'
+                        : reviewCount == 0
+                            ? 'لا توجد عمليات بانتظار موافقتك.'
+                            : '$reviewCount عملية بانتظار قرارك المستقل.',
+                    count: id == null ? null : reviewCount,
+                    onTap: onReviewClaims,
+                    keyValue: 'customer_review_claims',
+                  ),
+                  const SizedBox(height: 9),
+                  HomeQueueCard(
+                    icon: Icons.hourglass_top_rounded,
+                    title: 'في انتظار موافقة التجار',
+                    subtitle: 'عرض العمليات التي تنتظر قرار التاجر.',
+                    onTap: onOpenMovements,
+                    keyValue: 'customer_home_waiting',
+                  ),
+                  const SizedBox(height: 9),
+                  HomeQueueCard(
+                    icon: Icons.handshake_outlined,
+                    title: 'طلبات ارتباط التجار',
+                    subtitle: id == null
+                        ? 'راجع التاجر ووافق على العلاقة بصورة مستقلة عن الديون.'
+                        : '${relationships.where((r) => r.status == RelationshipStatus.pending).length} طلب ارتباط معلق.',
+                    onTap: onOpenMerchants,
+                    keyValue: 'customer_open_merchants',
+                  ),
+                ],
                 const SizedBox(height: 16),
                 AppSurface(
                     padding: const EdgeInsets.all(14),
@@ -740,7 +756,7 @@ class CustomerHomeScreen extends StatelessWidget {
                                   fontSize: 13)),
                           const SizedBox(height: 6),
                           Text(
-                              'لا يؤثر في الرصيد المعتمد إلا الدين أو التسديد الذي اكتملت موافقاته المطلوبة. المطالبات المعلقة والمرفوضة تظهر منفصلة.',
+                              'الدفعة التي يسجلها التاجر للعميل المرتبط تُعتمد عند تأكيد الخادم. الدفعات التي ترسلها تنتظر موافقة التاجر. المعلّق والمرفوض خارج الرصيد المعتمد.',
                               style: TextStyle(
                                   color: c.muted, fontSize: 11, height: 1.45)),
                         ])),
@@ -872,8 +888,8 @@ class _CustomerBalanceCard extends StatelessWidget {
   final String? merchantId;
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge(
-            [state.movements, state.relationships, state.financialTotals]),
+        animation: Listenable.merge([state.movements, state.relationships,
+            state.financialTotals, state.financialPreview]),
         builder: (context, _) {
           final c = context.colors;
           final id = customerId;
@@ -939,66 +955,6 @@ class _CustomerBalanceCard extends StatelessWidget {
           );
         },
       );
-}
-
-class _CustomerActionCard extends StatelessWidget {
-  const _CustomerActionCard(
-      {required this.icon,
-      required this.title,
-      required this.subtitle,
-      required this.onTap,
-      required this.keyValue,
-      this.count});
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final String keyValue;
-  final int? count;
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Material(
-        color: c.card,
-        borderRadius: BorderRadius.circular(15),
-        child: InkWell(
-            key: Key(keyValue),
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(15),
-            child: Container(
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: c.cardBorder)),
-                child: Row(children: [
-                  Icon(icon, color: c.petrol, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text(title,
-                            style: TextStyle(
-                                color: c.text,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 12)),
-                        const SizedBox(height: 3),
-                        Text(subtitle,
-                            style: TextStyle(color: c.muted, fontSize: 10))
-                      ])),
-                  if (count != null && count! > 0)
-                    CircleAvatar(
-                        radius: 13,
-                        backgroundColor: c.pendingBackground,
-                        child: Text('$count',
-                            style: TextStyle(
-                                color: c.pendingText,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900)))
-                  else
-                    Icon(Icons.chevron_left_rounded, color: c.muted),
-                ]))));
-  }
 }
 
 class CustomerMovementsScreen extends StatefulWidget {

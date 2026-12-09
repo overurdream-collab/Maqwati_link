@@ -9,7 +9,7 @@ import { STAFF_PERMISSIONS } from '../src/staff_permissions.mjs';
 const url = process.env.FIN08_TEST_DATABASE_URL;
 
 test(
-  'independent staff identities have bounded memberships, immediate revocation, own-operation scope and immutable real executors; bilateral approval remains intact',
+  'independent staff identities have bounded memberships, immediate revocation, own-operation scope and immutable real executors; staff receipt attribution and role limits remain intact',
   { skip: !url },
   async () => {
     const pool = new Pool({ connectionString: url });
@@ -284,11 +284,13 @@ test(
         employee.id,
       );
       await store.staff.accept(second, invitedSecond.id);
-      // Customer approval still owns the other side; it posts exactly one movement.
-      const decided = await store.decideClaim(customer, ownId, {
+      // Delegated staff receipt authority comes from the merchant role, not
+      // the customer. Preserve the authenticated staff member as executor.
+      assert.equal(own.data.ledger_posted, true);
+      assert.equal(own.data.approval_method, 'merchant_receipt');
+      await assert.rejects(() => store.decideClaim(customer, ownId, {
         decision: 'accept',
-      });
-      assert.equal(decided.ledger_posted, true);
+      }), {status:409});
       const movement = (
         await pool.query(
           'SELECT * FROM financial_movements WHERE source_claim_id=$1',
@@ -330,6 +332,9 @@ test(
         { type: 'payment', amount: '3', currency: 'YER' },
       );
       assert.equal(operation.status, 201);
+      assert.equal(operation.data.status, 'approved');
+      assert.equal(operation.data.approval_method, 'merchant_receipt');
+      assert.equal(operation.data.ledger_posted, true);
       assert.equal(
         (
           await request(
@@ -349,7 +354,7 @@ test(
             null,
           )
         ).status,
-        200,
+        409,
       );
       assert.equal(
         (

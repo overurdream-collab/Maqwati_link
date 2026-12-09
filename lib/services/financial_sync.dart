@@ -127,7 +127,7 @@ class FinancialSyncController extends ChangeNotifier {
     _mergeContacts(data['contacts']?['items']);
     _mergeRecords(data['records']?['items']);
     for (final name in ['needs_action', 'waiting'])
-      _mergeRecords(data[name]?['items']);
+      _mergeRecords((data['home_queues']?[name] ?? data[name])?['items']);
     _cursor = data['change_cursor'] as String?;
     recordCursor = data['records']?['next_cursor'] as String?;
     contactCursor = data['contacts']?['next_cursor'] as String?;
@@ -180,7 +180,7 @@ class FinancialSyncController extends ChangeNotifier {
 
   Future<void> refresh() async {
     final generation = ++_generation;
-    var data = await gateway.sendCycle('snapshot');
+    var data = await gateway.sendCycle('snapshot', query: {'home_sections': '1'});
     if (_disposed || generation != _generation) return;
     if (data['_offline'] == true && _vault != null)
       data = {...(await _vault!.snapshot() ?? data), '_offline': true};
@@ -234,7 +234,7 @@ class FinancialSyncController extends ChangeNotifier {
         }
         final generation = _generation;
         final data = await gateway
-            .sendCycle('changes', query: {'after': _cursor!, 'wait': '10'});
+            .sendCycle('changes', query: {'after': _cursor!, 'wait': '10', 'home_sections': '1'});
         if (_disposed) break;
         if (generation != _generation) continue;
         if (data['reset_required'] == true) {
@@ -266,9 +266,10 @@ class FinancialSyncController extends ChangeNotifier {
           records.removeWhere(
               (k, _) => !keep.contains(k) && !_manualRecords.contains(k));
         }
-        if (data['needs_action'] != null)
+        if (data['needs_action'] != null || data['home_queues'] != null)
           state.financialPreview.value = Map.unmodifiable({
             ...state.financialPreview.value,
+            'home_queues': data['home_queues'],
             'needs_action': data['needs_action'],
             'waiting': data['waiting'],
             'queue_counts': data['queue_counts']

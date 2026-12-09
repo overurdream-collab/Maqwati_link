@@ -122,26 +122,43 @@ export class FinancialCycleService {
  }
  async queue(actor,params,db){
   if(!db)return this.read(connection=>this.queue(actor,params,connection));
-  const bucket=params.get('bucket')||'needs_action';if(!['needs_action','waiting'].includes(bucket))throw invalid('قسم موافقات غير صالح.');
-  const limit=page(params.get('limit')??50),scope='financial_queue:'+bucket,cursor=this.decode(actor,scope,params.get('cursor'));
+  const bucket=params.get('bucket')||'needs_action';
+  const kind=params.get('kind')||'all';
+  if(!['needs_action','waiting','relationships'].includes(bucket)||!['all','activities'].includes(kind)||(bucket==='relationships'&&kind!=='all'))throw invalid('قسم موافقات غير صالح.');
+  const limit=page(params.get('limit')??50),scope='financial_queue:'+bucket+(kind==='all'?'':':'+kind),cursor=this.decode(actor,scope,params.get('cursor'));
   const rp=new URLSearchParams({limit:String(limit),bucket});
-  if(cursor)rp.set('cursor',this.cursor(actor,JSON.stringify(['financial_records_v2',null,null,bucket]),{at:cursor.at,id:cursor.id,source:cursor.source}));
-  const records=await this.records(actor,rp,db);
-  const creator=bucket==='waiting'?actor.role:actor.role==='merchant'?'customer':'merchant';
-  const relations=(await db.query(`SELECT r.id,'relationship'::text AS source,r.contact_id,r.created_at::text AS created_at FROM merchant_relationships r WHERE ${actor.role==='merchant'?'r.merchant_id=$1':'r.customer_id=$1 AND financial_customer_for_contact(r.contact_id)=$1'} AND r.status='pending' AND r.created_by_role=$2 AND ($3::timestamptz IS NULL OR (r.created_at,r.id,'relationship'::text)<($3::timestamptz,$4::uuid,$5::text)) ORDER BY r.created_at DESC,r.id DESC LIMIT $6`,[actor.id,creator,cursor?.at??null,cursor?.id??null,cursor?.source??null,limit+1])).rows;
+  if(cursor&&bucket!=='relationships')rp.set('cursor',this.cursor(actor,JSON.stringify(['financial_records_v2',null,null,bucket]),{at:cursor.at,id:cursor.id,source:cursor.source}));
+  const records=bucket==='relationships'?{items:[],next_cursor:null}:await this.records(actor,rp,db);
+  const creator=bucket==='relationships'?null:bucket==='waiting'?actor.role:actor.role==='merchant'?'customer':'merchant';
+  const relations=kind==='activities'?[]:(await db.query(`SELECT r.id,'relationship'::text AS source,r.contact_id,r.created_by_role,r.created_at::text AS created_at FROM merchant_relationships r WHERE ${actor.role==='merchant'?'r.merchant_id=$1':'r.customer_id=$1 AND financial_customer_for_contact(r.contact_id)=$1'} AND r.status='pending' AND ($2::text IS NULL OR r.created_by_role=$2) AND ($3::timestamptz IS NULL OR (r.created_at,r.id,'relationship'::text)<($3::timestamptz,$4::uuid,$5::text)) ORDER BY r.created_at DESC,r.id DESC LIMIT $6`,[actor.id,creator,cursor?.at??null,cursor?.id??null,cursor?.source??null,limit+1])).rows;
   const contacts=new Map((await this.contactRows(actor,relations.map(r=>r.contact_id),db)).map(c=>[c.contact_id,c]));
-  const items=[...records.items,...relations.map(r=>{const c=contacts.get(r.contact_id);return {...r,status:'pending',type:'relationship',merchant_id:c.merchant_id,customer_id:c.customer_id,contact_name:c.name,merchant_name:c.merchant_name,relationship_id:r.id,relationship_status:'pending',created_by_role:creator,next_actor:creator==='merchant'?'customer':'merchant'};})].sort((a,b)=>(micros(b.created_at)>micros(a.created_at)?1:micros(b.created_at)<micros(a.created_at)?-1:0)||b.id.localeCompare(a.id)||b.source.localeCompare(a.source));
+  const items=[...records.items,...relations.flatMap(r=>{const c=contacts.get(r.contact_id);return c?[{...r,status:'pending',type:'relationship',merchant_id:c.merchant_id,customer_id:c.customer_id,contact_name:c.name,merchant_name:c.merchant_name,relationship_id:r.id,relationship_status:'pending',next_actor:r.created_by_role==='merchant'?'customer':'merchant'}]:[];})].sort((a,b)=>(micros(b.created_at)>micros(a.created_at)?1:micros(b.created_at)<micros(a.created_at)?-1:0)||b.id.localeCompare(a.id)||b.source.localeCompare(a.source));
   const selected=items.slice(0,limit),tail=selected.at(-1);return {items:selected,next_cursor:(items.length>limit||records.next_cursor)&&tail?this.cursor(actor,scope,{at:tail.created_at,id:tail.id,source:tail.source}):null};
  }
  async queueCounts(actor,db,currencies){
   const links=(await db.query(`SELECT created_by_role,count(*)::text AS count FROM merchant_relationships WHERE ${actor.role==='merchant'?'merchant_id=$1':'customer_id=$1 AND financial_customer_for_contact(contact_id)=$1'} AND status='pending' GROUP BY created_by_role`,[actor.id])).rows;
   const need=currencies.reduce((n,r)=>n+BigInt(actor.role==='merchant'?r.needs_merchant:r.needs_customer),0n);
   const waiting=currencies.reduce((n,r)=>n+(actor.role==='merchant'?BigInt(r.pending_count)-BigInt(r.needs_merchant):BigInt(r.needs_merchant)),0n);
-  return {needs_action:String(need+BigInt(links.find(r=>r.created_by_role!==actor.role)?.count??'0')),waiting:String(waiting+BigInt(links.find(r=>r.created_by_role===actor.role)?.count??'0'))};
+  const incoming=BigInt(links.find(r=>r.created_by_role!==actor.role)?.count??'0');
+  const outgoing=BigInt(links.find(r=>r.created_by_role===actor.role)?.count??'0');
+  return {needs_action:String(need+incoming),waiting:String(waiting+outgoing),
+   activity_needs_action:String(need),activity_waiting:String(waiting),relationships:String(incoming+outgoing)};
+ }
+ async queueProjection(actor,db,currencies,homeSections){
+  const queue_counts=await this.queueCounts(actor,db,currencies);
+  const preview=(bucket,kind)=>this.queue(actor,new URLSearchParams({limit:'5',bucket,kind}),db);
+  if(!homeSections)return {
+   queue_counts,needs_action:await preview('needs_action','all'),waiting:await preview('waiting','all')
+  };
+  return {queue_counts,home_queues:{
+   needs_action:await preview('needs_action','activities'),
+   waiting:await preview('waiting','activities'),
+   relationships:await preview('relationships','all')
+  }};
  }
  async snapshot(actor,params=new URLSearchParams()){
   participates(actor);
-  return this.read(async db=>{const currencies=await this.totals(actor,db);return {scope:'canonical_financial_cycle',change_cursor:this.cursor(actor,'financial_changes',{version:await this.version(actor,db)}),currencies,queue_counts:await this.queueCounts(actor,db,currencies),contacts:await this.contacts(actor,params,db),records:await this.records(actor,new URLSearchParams({limit:'50'}),db),needs_action:await this.queue(actor,new URLSearchParams({limit:'5',bucket:'needs_action'}),db),waiting:await this.queue(actor,new URLSearchParams({limit:'5',bucket:'waiting'}),db)};});
+  return this.read(async db=>{const currencies=await this.totals(actor,db);return {scope:'canonical_financial_cycle',change_cursor:this.cursor(actor,'financial_changes',{version:await this.version(actor,db)}),currencies,...await this.queueProjection(actor,db,currencies,params.get('home_sections')==='1'),contacts:await this.contacts(actor,params,db),records:await this.records(actor,new URLSearchParams({limit:'50'}),db)};});
  }
  async changes(actor,params,signal){
   participates(actor);const cursor=this.decode(actor,'financial_changes',params.get('after'));if(!cursor||!/^\d+$/.test(cursor.version))throw invalid('مؤشر المزامنة مطلوب.');
@@ -161,7 +178,7 @@ export class FinancialCycleService {
    if(identities.length){const rows=(await db.query('SELECT f.*,f.amount::text AS amount,f.created_at::text AS created_at FROM financial_requests f JOIN jsonb_to_recordset($1::jsonb) AS x(source text,id uuid) ON f.source=x.source AND f.id=x.id WHERE '+(actor.role==='merchant'?'f.merchant_id=$2':'financial_customer_for_contact(f.contact_id)=$2'),[JSON.stringify(identities),actor.id])).rows;records=await this.decorate(actor,rows,db);}
    const version=selected.at(-1)?.version??cursor.version;
    const currencies=await this.totals(actor,db);
-   return {events:selected,items:records,contacts,removed_contacts:removedContacts,currencies,...(selected.length?{queue_counts:await this.queueCounts(actor,db,currencies),needs_action:await this.queue(actor,new URLSearchParams({limit:'5',bucket:'needs_action'}),db),waiting:await this.queue(actor,new URLSearchParams({limit:'5',bucket:'waiting'}),db)}:{}),change_cursor:this.cursor(actor,'financial_changes',{version}),has_more:events.length>100};
+   return {events:selected,items:records,contacts,removed_contacts:removedContacts,currencies,...(selected.length?await this.queueProjection(actor,db,currencies,params.get('home_sections')==='1'):{}),change_cursor:this.cursor(actor,'financial_changes',{version}),has_more:events.length>100};
   });
  }
  async requestRelationship(actor,body){

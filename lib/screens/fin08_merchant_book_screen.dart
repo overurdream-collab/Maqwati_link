@@ -262,6 +262,15 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
                 'تنبيه ائتماني: المبلغ المتوقع ${warning.projected} ${warning.currency.name.toUpperCase()} يتجاوز الحد ${warning.limit}. الدين مسجل كمطالبة ولا يُعتمد دون موافقة العميل.')));
+      } else if (mounted && type == MovementType.payment) {
+        final status = receipt.localQueued
+            ? 'حُفظت الدفعة على الجهاز بانتظار المزامنة. لم تُعتمد بعد.'
+            : receipt.ledgerPosted
+                ? 'أكد الخادم اعتماد المبلغ المستلم.'
+                : 'حُفظت الدفعة خارج الرصيد المعتمد حتى استيفاء شروطها.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(status)),
+        );
       }
     }
   }
@@ -443,7 +452,7 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
                       ? null
                       : () => _addClaim(type: MovementType.payment),
                   icon: const Icon(Icons.payments_outlined),
-                  label: const Text('تسجيل دفعة معلقة من العميل'),
+                  label: const Text('تسجيل دفعة مستلمة من العميل'),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(

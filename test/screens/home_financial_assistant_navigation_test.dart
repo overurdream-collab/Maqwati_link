@@ -83,7 +83,6 @@ void main() {
     expect(find.text('دين خاص — بانتظار العميل'), findsOneWidget);
     expect(find.text('تسديد خاص — بانتظار العميل'), findsOneWidget);
     expect(find.text('عالقة'), findsNWidgets(2));
-    expect(find.text('الاطلاع على الكل'), findsOneWidget);
     expect(find.byKey(const Key('home_show_all_waiting')), findsOneWidget);
   });
 
@@ -180,7 +179,7 @@ void main() {
     ));
 
     await tester.scrollUntilVisible(
-      find.text('تحتاج إلى إجراء'),
+      find.text('تحتاج إلى مراجعتك'),
       80,
       scrollable: find
           .byWidgetPredicate((widget) =>
@@ -203,18 +202,6 @@ void main() {
         find.byKey(const Key('home_review_customer-movement')), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('طلب ارتباط جديد — يحتاج قرارك'),
-      80,
-      scrollable: find
-          .byWidgetPredicate((widget) =>
-              widget is Scrollable &&
-              widget.axisDirection == AxisDirection.down)
-          .first,
-    );
-    expect(find.byKey(const Key('home_review_relationship_incoming-rel')),
-        findsOneWidget);
-
-    await tester.scrollUntilVisible(
       find.textContaining('طلب تعديل دين:'),
       80,
       scrollable: find
@@ -227,7 +214,7 @@ void main() {
         find.byKey(const Key('home_review_amendment_amend-1')), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('في انتظار الموافقات'),
+      find.text('في انتظار موافقة العملاء'),
       80,
       scrollable: find
           .byWidgetPredicate((widget) =>
@@ -235,6 +222,18 @@ void main() {
               widget.axisDirection == AxisDirection.down)
           .first,
     );
+
+    await tester.scrollUntilVisible(
+      find.text('طلب ارتباط جديد — يحتاج قرارك'),
+      80,
+      scrollable: find
+          .byWidgetPredicate((widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down)
+          .first,
+    );
+    expect(find.byKey(const Key('home_review_relationship_incoming-rel')),
+        findsOneWidget);
 
     expect(find.text('طلب ارتباط — بانتظار العميل'), findsOneWidget);
     expect(find.text('عالقة'), findsWidgets);
@@ -270,13 +269,18 @@ void main() {
     ));
 
     await tester.scrollUntilVisible(
-      find.text('في انتظار الموافقات'),
+      find.text('في انتظار موافقة العملاء'),
       80,
       scrollable: find
           .byWidgetPredicate((widget) =>
               widget is Scrollable &&
               widget.axisDirection == AxisDirection.down)
           .first,
+    );
+    await tester.scrollUntilVisible(
+      find.text('عميل 5'), 80, scrollable: find.byWidgetPredicate(
+        (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ).first,
     );
     await tester.pumpAndSettle();
 
@@ -286,6 +290,13 @@ void main() {
     expect(find.text('عميل 0'), findsNothing);
     expect(find.text('عالقة'), findsNWidgets(5));
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('home_show_all_waiting')), -80,
+      scrollable: find.byWidgetPredicate(
+        (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home_show_all_waiting')));
     await tester.pumpAndSettle();
 

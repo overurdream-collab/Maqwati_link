@@ -32,10 +32,10 @@ Future<Fin08ClaimReceipt?> showMerchantClaimDialog(
       builder: (ctx, setDialog) => AlertDialog(
         scrollable: true,
         title: Text(
-            '${type == MovementType.payment ? 'دفعة' : 'دين'} معلق — ${contact.name}'),
+            '${type == MovementType.payment ? 'تسجيل دفعة مستلمة' : 'دين معلق'} — ${contact.name}'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(type == MovementType.payment
-              ? 'هذه دفعة مسجلة من طرف التاجر؛ لا تخصم من الرصيد المعتمد قبل موافقة العميل والعلاقة.'
+              ? 'للعميل المرتبط، تُعتمد الدفعة عند تأكيد الخادم دون موافقة إضافية. إذا لم يكتمل الارتباط، تُحفظ في سجل التاجر ولا تُحتسب في الرصيد المشترك.'
               : 'لا يُضاف الدين إلى الرصيد المعتمد قبل موافقة العميل والعلاقة أو سريان تفويضه للديون الجديدة.'),
           TextField(
               key: const Key('fin08_claim_amount'),
@@ -112,7 +112,7 @@ Future<Fin08ClaimReceipt?> showMerchantClaimDialog(
                       }
                     },
               child: Text(type == MovementType.payment
-                  ? 'حفظ كدفعة معلقة'
+                  ? 'حفظ المبلغ المستلم'
                   : 'حفظ كدين معلق')),
         ],
       ),

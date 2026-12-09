@@ -69,10 +69,10 @@ export class Fin14BatchService {
         const ins=await c.query('INSERT INTO customer_claim_decisions(claim_id,merchant_id,customer_id,decision) VALUES($1,$2,$3,$4) ON CONFLICT (claim_id) DO NOTHING RETURNING decision',
           [choice.id,claim.merchant_id,actor.id,choice.decision]);
         if(!ins.rowCount){
-          const previous=await c.query('SELECT decision,customer_id FROM customer_claim_decisions WHERE claim_id=$1',
+          const previous=await c.query('SELECT decision,customer_id,approval_method FROM customer_claim_decisions WHERE claim_id=$1',
             [choice.id]);
           if(!previous.rowCount || previous.rows[0].customer_id!==actor.id ||
-              previous.rows[0].decision!==choice.decision)throw conflict('A selected claim already has a different decision');
+              previous.rows[0].decision!==choice.decision || previous.rows[0].approval_method==='merchant_receipt')throw conflict('A selected claim already has a different decision');
         }else await this.store.audit(c,actor.id,'merchant_claim',choice.id,
           'customer_'+choice.decision+'_in_selective_batch');
         const posted=choice.decision==='accept'?
