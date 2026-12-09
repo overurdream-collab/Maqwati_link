@@ -43,6 +43,10 @@ void main() {
 
   testWidgets('customer balances include approved operations per currency only',
       (tester) async {
+    tester.view.physicalSize = const Size(390, 950);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final state = AppState();
     addTearDown(state.dispose);
     final date = DateTime(2026, 11, 17);
@@ -150,24 +154,29 @@ void main() {
       ),
     ));
 
-    // All currencies are visible together; tapping selects the breakdown only.
-    final strip = find.byKey(const Key('home_currency_strip'));
-    await tester.scrollUntilVisible(strip, 120, scrollable: find.byType(Scrollable).first);
+    // Swiping and direct selectors reveal the same scoped balances.
+    final carousel = find.byKey(const Key('home_currency_carousel'));
+    await tester.scrollUntilVisible(carousel, 120, scrollable: find.byType(Scrollable).first);
     Finder amount(String code, String value) => find.descendant(
-      of: find.byKey(ValueKey('home_currency_$code')),
+      of: find.byKey(ValueKey('home_currency_$code')).hitTestable(),
       matching: find.text(value),
     );
     expect(amount('yer', '700'), findsOneWidget,
         reason: '1000 approved debt minus 300 approved payment; rejected debt is excluded.');
-    expect(amount('sar', '150'), findsOneWidget);
-    expect(amount('usd', '5'), findsOneWidget);
     expect(find.textContaining('المعلّق خارج الرصيد 130', findRichText: true),
         findsOneWidget,
-        reason: '90 + 40 pending YER remain visible without entering the approved balance.');
-    await tester.tap(find.byKey(const Key('home_currency_sar')));
+        reason: '90 + 40 pending YER remains visible without entering the approved balance.');
+    final rtl = Directionality.of(tester.element(carousel)) == TextDirection.rtl;
+    await tester.drag(carousel, Offset(tester.getSize(carousel).width *
+        (rtl ? .7 : -.7), 0));
     await tester.pumpAndSettle();
+    expect(amount('sar', '150'), findsOneWidget);
     expect(find.textContaining('المسدد المعتمد 50', findRichText: true), findsOneWidget);
-    expect(amount('yer', '700'), findsOneWidget);
+    final usdSelector = find.byKey(const Key('home_currency_select_usd'));
+    await tester.ensureVisible(usdSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(usdSelector);
+    await tester.pumpAndSettle();
     expect(amount('usd', '5'), findsOneWidget);
   });
 

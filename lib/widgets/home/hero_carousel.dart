@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/premium_tokens.dart';
+import 'home_feature_frame.dart';
 
 /// Ordered campaign assets from the owner's seven original banners.
 /// The assets are deliberately separate from the finance/accounting layer.
@@ -70,7 +71,7 @@ abstract final class HomeCampaigns {
   }
 }
 
-/// 16:9 accessible, swipable, six-second auto-rotating banner carousel.
+/// Accessible, swipeable, six-second auto-rotating banner carousel.
 /// Pauses while finger is pressed and while the page is not visible.
 class HeroCarousel extends StatefulWidget {
   const HeroCarousel({super.key, this.load});
@@ -216,42 +217,38 @@ class _HeroCarouselState extends State<HeroCarousel>
           onPointerDown: (_) => _pressed = true,
           onPointerUp: (_) => _pressed = false,
           onPointerCancel: (_) => _pressed = false,
-          child: SizedBox(
-            height: 174,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: PageView.builder(
-                key: const Key('home_campaign_carousel'),
-                controller: _controller,
-                itemCount: banners.length,
-                onPageChanged: (index) => setState(() => _active = index),
-                itemBuilder: (context, index) {
-                  final banner = banners[index];
-                  return Semantics(
-                    label:
-                        'إعلان ${index + 1} من ${banners.length}: ${banner.label}',
-                    image: true,
-                    child: banner.bytes != null
-                        ? Image.memory(
-                            banner.bytes!,
-                            key: Key('home_campaign_${banner.id}'),
-                            fit: BoxFit.cover,
-                            filterQuality: FilterQuality.medium,
-                            errorBuilder: (_, __, ___) =>
-                                _fallback(context, banner.label),
-                          )
-                        : Image.asset(
-                            banner.assetPath!,
-                            key: Key('home_campaign_${banner.id}'),
-                            fit: BoxFit.cover,
-                            alignment: Alignment.center,
-                            filterQuality: FilterQuality.medium,
-                            errorBuilder: (_, __, ___) =>
-                                _fallback(context, banner.label),
-                          ),
-                  );
-                },
-              ),
+          child: HomeFeatureFrame(
+            child: PageView.builder(
+              key: const Key('home_campaign_carousel'),
+              controller: _controller,
+              itemCount: banners.length,
+              onPageChanged: (index) => setState(() => _active = index),
+              itemBuilder: (context, index) {
+                final banner = banners[index];
+                return Semantics(
+                  label:
+                      'إعلان ${index + 1} من ${banners.length}: ${banner.label}',
+                  image: true,
+                  child: banner.bytes != null
+                      ? Image.memory(
+                          banner.bytes!,
+                          key: Key('home_campaign_${banner.id}'),
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                          errorBuilder: (_, __, ___) =>
+                              _fallback(context, banner.label),
+                        )
+                      : Image.asset(
+                          banner.assetPath!,
+                          key: Key('home_campaign_${banner.id}'),
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                          filterQuality: FilterQuality.medium,
+                          errorBuilder: (_, __, ___) =>
+                              _fallback(context, banner.label),
+                        ),
+                );
+              },
             ),
           ),
         ),

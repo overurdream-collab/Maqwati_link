@@ -70,7 +70,7 @@ void main() {
     ));
 
     await tester.scrollUntilVisible(
-      find.text('في انتظار الموافقات'),
+      find.text('تسديد خاص — بانتظار العميل'),
       80,
       scrollable: find
           .byWidgetPredicate((widget) =>

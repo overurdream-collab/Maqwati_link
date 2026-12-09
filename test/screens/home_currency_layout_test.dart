@@ -11,7 +11,7 @@ void main() {
     (360.0, 1.0, false),
     (320.0, 2.0, true)
   ]) {
-    testWidgets('home tiles match across roles at width $width, scale $scale',
+    testWidgets('home cards match the ad across roles at width $width, scale $scale',
         (tester) async {
       tester.view.physicalSize = Size(width, 850);
       tester.view.devicePixelRatio = 1;
@@ -40,7 +40,7 @@ void main() {
       final sizes = <List<Size>>[];
       for (final asMerchant in [true, false]) {
         await tester.pumpWidget(MaterialApp(
-          theme: dark ? AppTheme.dark : AppTheme.light,
+          theme: AppTheme.build(dark: dark, pink: dark),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(scale)),
@@ -63,30 +63,26 @@ void main() {
           ),
         ));
         await tester.pump();
-        final strip = find.byKey(const Key('home_currency_strip'));
-        expect(strip, findsOneWidget);
-        final tiles = [
-          for (final code in ['yer', 'sar', 'usd'])
-            tester.getRect(find.byKey(ValueKey('home_currency_$code'))),
-        ];
-        final roleSizes = tiles.map((tile) => tile.size).toList();
-        expect(tiles.map((tile) => tile.top).toSet(), hasLength(1));
-        expect(tiles[0].left, greaterThan(tiles[1].right));
-        expect(tiles[1].left, greaterThan(tiles[2].right));
-        expect(tiles[0].right, lessThan(width));
-        expect(tiles[2].left, greaterThan(0));
-        for (final size in roleSizes) {
-          expect(size.width, closeTo(roleSizes.first.width, 0.01));
-          expect(size.height, closeTo(roleSizes.first.height, 0.01));
+        final carousel = find.byKey(const Key('home_currency_carousel'));
+        final ad = find.byKey(const Key('home_campaign_carousel'));
+        expect(tester.getSize(carousel), tester.getSize(ad));
+        expect(tester.getSize(carousel), Size(width - 28, 174));
+        final roleSizes = <Size>[];
+        for (final code in ['yer', 'sar', 'usd']) {
+          await tester.tap(find.byKey(ValueKey('home_currency_select_$code')));
+          await tester.pumpAndSettle();
+          final card = find.byKey(ValueKey('home_currency_$code'));
+          expect(tester.getRect(card), tester.getRect(carousel));
+          roleSizes.add(tester.getSize(card));
+          if (!asMerchant) {
+            expect(find.descendant(of: card, matching: find.text('—')),
+                findsOneWidget);
+          }
         }
-        expect(roleSizes.first.height, lessThan(scale == 1.0 ? 70 : 112));
-        expect(roleSizes.first.height, greaterThanOrEqualTo(48));
-        sizes.add(roleSizes);
         if (!asMerchant) {
-          expect(find.descendant(of: strip, matching: find.text('—')),
-              findsNWidgets(3));
           expect(find.text('الرصيد يتطلب تسجيل دخول موثق'), findsOneWidget);
         }
+        sizes.add(roleSizes);
         expect(tester.takeException(), isNull);
       }
       for (var index = 0; index < sizes.first.length; index++) {
