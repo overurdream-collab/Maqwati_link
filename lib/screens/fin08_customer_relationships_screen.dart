@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 
 import '../services/fin08_api_client.dart';
 
@@ -100,7 +101,7 @@ class _Fin08CustomerRelationshipsScreenState
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('طلبات الارتباط بالتجار')),
+      appBar: MaqwatiAppBar(title: const Text('طلبات الارتباط بالتجار')),
       body: RefreshIndicator(
           onRefresh: () => _load(),
           child: ListView(

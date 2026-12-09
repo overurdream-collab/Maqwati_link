@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:flutter/services.dart';
 import '../services/report_pdf_output.dart';
 
@@ -257,7 +258,7 @@ class _MerchantPendingContactDetailsScreenState
   Widget build(BuildContext context) {
     final c = context.colors;
     return Scaffold(
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
         title: const Text('ملف عميل خارج التطبيق',
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       ),

@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 
 import '../models/app_models.dart';
 import '../services/fin08_api_client.dart';
@@ -137,7 +138,7 @@ class _Fin16CreditLimitsScreenState extends State<Fin16CreditLimitsScreen>{
     final color=Theme.of(context).colorScheme;
     final active=_snapshot?.forCurrency(_selected);
     return Scaffold(
-      appBar:AppBar(title:const Text('الحدود الائتمانية والمخاطر'),
+      appBar:MaqwatiAppBar(title:const Text('الحدود الائتمانية والمخاطر'),
         actions:[IconButton(icon:const Icon(Icons.refresh),tooltip:'تحديث من الخادم',
           onPressed:_loading?null:_load)]),
       body:ListView(padding:const EdgeInsets.all(16),children:[

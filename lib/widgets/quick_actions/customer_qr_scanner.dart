@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../maqwati_navigation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// Do not load the web scanner, which needs JavaScript from a CDN by default.
@@ -115,7 +116,7 @@ class _CustomerQrScannerState extends State<CustomerQrScanner> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('مسح كود العميل')),
+        appBar: MaqwatiAppBar(title: const Text('مسح كود العميل')),
         body: SafeArea(
           top: false,
           child: Column(

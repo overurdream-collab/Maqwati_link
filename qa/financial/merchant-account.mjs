@@ -78,7 +78,22 @@ let merchant, client;
 try {
   merchant = await open('merchant');
   client = await open('pending');
+  for (const [page, tab, heading] of [
+    [merchant, 'الحركة', 'الحركة'],
+    [merchant, 'مساحتي', 'مساحتي'],
+    [client, 'الحركة', 'الحركة'],
+    [client, 'التجار', 'التجار'],
+  ]) {
+    const homeBack = page.getByRole('button', {name:'العودة للرئيسية', exact:true});
+    assert.equal(await homeBack.count(), 0);
+    await page.getByRole('button', {name:tab, exact:true}).dispatchEvent('click');
+    await page.getByRole('heading', {name:heading, exact:true}).waitFor();
+    await homeBack.dispatchEvent('click');
+    await homeBack.waitFor({state:'hidden'});
+  }
+  console.log('PASS styled tab headings and contextual return in both authenticated roles');
   await merchant.getByRole('button', {name:'العملاء', exact:true}).dispatchEvent('click');
+  await merchant.getByRole('heading', {name:'العملاء', exact:true}).waitFor();
   const card = merchant.getByRole('button',{name:new RegExp(name)});
   await card.first().waitFor();
   assert.equal(await card.count(), 1);

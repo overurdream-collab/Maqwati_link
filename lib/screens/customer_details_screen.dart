@@ -4,6 +4,7 @@ import '../services/financial_statement.dart';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:clock/clock.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -381,21 +382,11 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
 
   Widget _pageHeading(AppThemeColors c) => Row(
         children: [
-          Container(
-            width: 35,
-            height: 35,
-            decoration: BoxDecoration(
-              color: c.pale,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: IconButton(
-              key: const Key('customer_details_back'),
-              tooltip: 'العودة للعملاء',
-              padding: EdgeInsets.zero,
-              icon:
-                  Icon(Icons.arrow_forward_rounded, color: c.petrol, size: 19),
-              onPressed: widget.onBack,
-            ),
+          MaqwatiBackButton(
+            key: const Key('customer_details_back'),
+            tooltip: 'العودة للعملاء',
+            color: c.petrol,
+            onPressed: widget.onBack,
           ),
           const SizedBox(width: 10),
           Expanded(

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qat_link/widgets/maqwati_navigation.dart';
 import 'package:flutter/material.dart';
 import '../helpers/merchant_shell_test_app.dart';
 
@@ -10,7 +11,11 @@ void main() {
       await tester.tap(find.text('الحركة'));
       await tester.pumpAndSettle();
 
-      expect(find.text('سجل الحركة'), findsOneWidget);
+      final heading = tester
+          .widget<MaqwatiSectionHeading>(find.byType(MaqwatiSectionHeading));
+      expect(heading.title, 'الحركة');
+      expect(heading.icon, Icons.receipt_long_outlined);
+      expect(find.byTooltip('العودة للرئيسية'), findsOneWidget);
       expect(find.text('جميع تعاملاتك المالية'), findsOneWidget);
       expect(find.text('إجمالي الحركة للفترة المحددة'), findsOneWidget);
       await _revealReport(tester);

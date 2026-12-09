@@ -112,7 +112,7 @@ void main() {
 
     await tester.tap(find.text('افتح الكاميرا'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('رجوع'));
     await tester.pumpAndSettle();
     expect(returned, isNull);
   });

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import '../widgets/auth/auth_brand_hero.dart';
 import '../services/identity_session_client.dart';
 import 'customer_updates_screen.dart';
@@ -11,7 +12,7 @@ class IdentityAccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('مقوتي لينك — حساب موثّق')),
+    appBar: MaqwatiAppBar(title: const Text('مقوتي لينك — حساب موثّق')),
     body: SafeArea(child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: ListView(padding: const EdgeInsets.all(24), children: [

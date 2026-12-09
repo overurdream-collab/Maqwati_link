@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'maqwati_navigation.dart';
 import '../theme/app_colors.dart';
 import '../theme/premium_tokens.dart';
 
@@ -13,6 +14,7 @@ class AppTopBar extends StatelessWidget {
     required this.onNotificationsTap,
     required this.onThemeTap,
     this.accountName = 'حساب التاجر',
+    this.onBack,
   });
 
   final bool isDark;
@@ -20,6 +22,7 @@ class AppTopBar extends StatelessWidget {
   final VoidCallback onNotificationsTap;
   final VoidCallback onThemeTap;
   final String accountName;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +32,13 @@ class AppTopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(11, 16, 14, 10),
       child: Row(
         children: [
+          if (onBack != null)
+            MaqwatiBackButton(
+              key: const Key('workspace_tab_back'),
+              tooltip: 'العودة للرئيسية',
+              onPressed: onBack,
+              color: c.petrol,
+            ),
           Container(
             width: 40,
             height: 40,

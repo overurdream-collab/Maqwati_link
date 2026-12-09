@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/app_models.dart';
@@ -378,8 +379,13 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
+    return PopScope(
+      canPop: _selected == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selected != null && !_loading) _select(null);
+      },
+      child: Scaffold(
+      appBar: MaqwatiAppBar(
           title: Text(_selected == null
               ? (_pendingMovementType == null
                   ? 'سجل مطالبات التاجر'
@@ -389,10 +395,10 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
               : _selected!.name),
           leading: _selected == null
               ? null
-              : IconButton(
+              : MaqwatiBackButton(
                   tooltip: 'العودة للعملاء',
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: _loading ? null : () => _select(null))),
+                  enabled: !_loading,
+                  onPressed: () => _select(null))),
       floatingActionButton: FloatingActionButton.extended(
           onPressed:
               _loading ? null : (_selected == null ? _addContact : _addClaim),
@@ -701,6 +707,7 @@ class _Fin08MerchantBookScreenState extends State<Fin08MerchantBookScreen> {
                         padding: EdgeInsets.all(12),
                         child: CircularProgressIndicator())),
             ]),
+      ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import '../theme/app_colors.dart';
 import '../widgets/auth/auth_brand_hero.dart';
 import '../widgets/notifications/maqwati_notifications_sheet.dart';
@@ -44,7 +45,7 @@ class _CustomerUpdatesScreenState extends State<CustomerUpdatesScreen> {
       ..sort((a, b) => b.event.receivedAt.compareTo(a.event.receivedAt));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('تنبيهاتي وحجوزاتي')),
+      appBar: MaqwatiAppBar(title: const Text('تنبيهاتي وحجوزاتي')),
       body: SafeArea(child: ListView(
         key: const Key('customer_updates_screen'),
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),

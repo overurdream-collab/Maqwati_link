@@ -1,6 +1,7 @@
 import 'dart:async';
 import '../services/financial_records_pager.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:clock/clock.dart';
 
 import '../models/app_models.dart';
@@ -10,6 +11,7 @@ import '../theme/premium_tokens.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/movement/movement_view_model.dart';
+import '../widgets/movement/financial_name_row.dart';
 
 /// Financial movement page adapted from the approved HTML reference.
 /// The global settings, notifications, night mode and five-item navigation
@@ -221,40 +223,10 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              Container(
-                height: 38,
-                width: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.pale,
-                  border: Border.all(color: c.cardBorder),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.receipt_long_rounded,
-                  color: c.petrol,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('سجل الحركة',
-                        style: TextStyle(
-                          color: c.text,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        )),
-                    Text('جميع تعاملاتك المالية',
-                        style: TextStyle(color: c.muted, fontSize: 10)),
-                  ],
-                ),
-              ),
-            ],
+          const MaqwatiSectionHeading(
+            title: 'الحركة',
+            icon: Icons.receipt_long_outlined,
+            subtitle: 'جميع تعاملاتك المالية',
           ),
           const SizedBox(height: 8),
           SizedBox(
@@ -658,13 +630,15 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
         ),
         child: Row(
           children: [
-            Text(_dayGroup(date),
-                style: TextStyle(
-                  color: c.text,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                )),
-            const Spacer(),
+            Expanded(
+              child: Text(_dayGroup(date),
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  )),
+            ),
+            const SizedBox(width: 6),
             Icon(Icons.calendar_today_outlined, size: 13, color: c.petrol),
           ],
         ),
@@ -688,98 +662,63 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                 : c.danger;
     final sign = isDebt ? '+' : '−';
     final hour = TimeOfDay.fromDateTime(m.createdAt).format(context);
-    return Material(
-      color: c.card,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _showMovementDetails(m, name, c),
-        child: Container(
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: c.cardBorder),
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: c.pale,
-                child: Icon(Icons.person_rounded, size: 18, color: c.petrol),
+    return FinancialNameCard(
+      onTap: () => _showMovementDetails(m, name, c),
+      child: FinancialNameRow(
+        name: name,
+        subtitle: '${isDebt ? 'إضافة دين' : 'تسجيل تسديد'} • $hour',
+        trailing: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              '$sign${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencySymbol(m.currency)}',
+              style: TextStyle(
+                color: amountColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        )),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${isDebt ? 'إضافة دين' : 'تسجيل تسديد'} • $hour',
-                      style: TextStyle(color: c.muted, fontSize: 10),
-                    ),
-                  ],
-                ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 7,
+                vertical: 3,
               ),
-              const SizedBox(width: 6),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              decoration: BoxDecoration(
+                color: m.status == MovementStatus.pending
+                    ? c.pendingBackground
+                    : statusColor.withValues(alpha: .1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    '$sign${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencySymbol(m.currency)}',
-                    style: TextStyle(
-                      color: amountColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
+                  Icon(
+                    m.status == MovementStatus.approved
+                        ? Icons.check_circle_rounded
+                        : m.status == MovementStatus.pending
+                            ? Icons.schedule_rounded
+                            : m.status == MovementStatus.cancelled
+                                ? Icons.block_rounded
+                                : Icons.cancel_rounded,
+                    size: 10,
+                    color: statusColor,
                   ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: m.status == MovementStatus.pending
-                          ? c.pendingBackground
-                          : statusColor.withValues(alpha: .1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          m.status == MovementStatus.approved
-                              ? Icons.check_circle_rounded
-                              : m.status == MovementStatus.pending
-                                  ? Icons.schedule_rounded
-                                  : m.status == MovementStatus.cancelled
-                                      ? Icons.block_rounded
-                                      : Icons.cancel_rounded,
-                          size: 10,
-                          color: statusColor,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(_statusLabel(m.status),
-                            style: TextStyle(
-                              color: statusColor,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                            )),
-                      ],
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      _statusLabel(m.status),
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -12,7 +12,9 @@ import '../widgets/customers/customers_view_model.dart';
 import '../widgets/customers/merchant_debt_status_summary.dart';
 import '../widgets/customers/merchant_currency_balance_strip.dart';
 import '../widgets/finance_display.dart';
+import '../widgets/maqwati_navigation.dart';
 import '../widgets/movement/movement_view_model.dart';
+import '../widgets/movement/financial_name_row.dart';
 import '../widgets/customers/customer_invitation_sheet.dart';
 
 /// The approved customers page body. The fixed top bar and bottom bar are
@@ -188,36 +190,12 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
           children: [
-            Row(
-              children: [
-                Container(
-                  height: 37,
-                  width: 37,
-                  decoration: BoxDecoration(
-                    color: c.pale,
-                    border: Border.all(color: c.cardBorder),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(Icons.groups_rounded, color: c.petrol, size: 22),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                    child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('العملاء',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            color: c.text,
-                            fontSize: 18)),
-                    Text(
-                        serverBacked
-                            ? 'حساب واحد لكل عميل'
-                            : 'مقوتي لينك • العلاقات المعتمدة',
-                        style: TextStyle(color: c.muted, fontSize: 10)),
-                  ],
-                )),
-              ],
+            MaqwatiSectionHeading(
+              title: 'العملاء',
+              icon: Icons.people_alt_outlined,
+              subtitle: serverBacked
+                  ? 'حساب واحد لكل عميل'
+                  : 'مقوتي لينك • العلاقات المعتمدة',
             ),
             const SizedBox(height: 12),
             Text(
@@ -401,7 +379,7 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                   accountRows: rows,
                   relationship: relationshipStates[rows.first.customer.id],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
               ]
             else
               for (final group in grouped.entries) ...[
@@ -411,7 +389,7 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                 ],
                 for (final row in group.value) ...[
                   _customerCard(c, row),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                 ],
               ],
           ],
@@ -448,14 +426,8 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
         ifAbsent: () => payment.amount,
       );
     }
-    return Container(
+    return FinancialNameCard(
       key: Key('merchant_pending_contact_${contact.id}'),
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.cardBorder),
-      ),
-      padding: const EdgeInsets.all(13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -463,42 +435,19 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
             key: Key('pending_open_profile_${contact.id}'),
             onTap: () => _openPendingContactDetails(contact),
             borderRadius: BorderRadius.circular(8),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.hourglass_empty_rounded,
+            child: FinancialNameRow(
+              name: contact.name,
+              subtitle: contact.phone,
+              subtitleDirection: TextDirection.ltr,
+              trailing: Text(
+                'بانتظار الانضمام',
+                textAlign: TextAlign.end,
+                style: TextStyle(
                   color: c.pendingText,
-                  size: 22,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        contact.name,
-                        style: TextStyle(
-                          color: c.text,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        contact.phone,
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(color: c.muted, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  'بانتظار الانضمام',
-                  style: TextStyle(
-                    color: c.pendingText,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 9),
@@ -835,85 +784,36 @@ class _MerchantCustomersTabState extends State<MerchantCustomersTab> {
                 ? 'غير مرتبط'
                 : 'بانتظار الانضمام',
           };
-    final hasDebt = row.balance > Decimal.zero;
-    final color = hasDebt ? c.danger : c.petrol;
-    return Material(
-      color: c.card,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        key: Key('customer_${row.customer.id}_${row.currency.name}'),
-        onTap: () => _openClientDetails(row.customer, row.currency),
-        borderRadius: BorderRadius.circular(15),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: c.cardBorder),
-            boxShadow: AppColors.cardShadow,
+    return FinancialNameCard(
+      key: Key('customer_${row.customer.id}_${row.currency.name}'),
+      onTap: () => _openClientDetails(row.customer, row.currency),
+      child: Column(children: [
+        FinancialNameRow(
+          name: row.customer.name,
+          subtitle: row.customer.phone,
+          subtitleDirection: TextDirection.ltr,
+          trailing: status == null ? null : Text(
+            status,
+            key: ValueKey('customer_link_status_${row.customer.id}'),
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              color: relationship == RelationshipStatus.approved
+                  ? c.success
+                  : c.pendingText,
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          child: Column(children: [
-            Row(children: [
-              CircleAvatar(
-                radius: 21,
-                backgroundColor:
-                    hasDebt ? c.danger.withValues(alpha: .09) : c.pale,
-                child: Text(
-                    row.customer.name.isEmpty
-                        ? '؟'
-                        : row.customer.name.substring(0, 1),
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: color,
-                      fontWeight: FontWeight.w900,
-                    )),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(row.customer.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: c.text,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      )),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    Icon(Icons.phone_outlined, size: 11, color: c.muted),
-                    const SizedBox(width: 4),
-                    Flexible(
-                        child: Text(
-                      row.customer.phone,
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(color: c.muted, fontSize: 10),
-                    )),
-                  ]),
-                  if (status != null)
-                    Text(status,
-                        key:
-                            ValueKey('customer_link_status_${row.customer.id}'),
-                        style: TextStyle(
-                            color: relationship == RelationshipStatus.approved
-                                ? c.success
-                                : c.pendingText,
-                            fontSize: 11)),
-                ],
-              )),
-            ]),
-            const SizedBox(height: 12),
-            Divider(height: 1, color: c.cardBorder),
-            const SizedBox(height: 10),
-            for (final amountRow in accountRows ?? [row]) ...[
-              if (amountRow != (accountRows ?? [row]).first)
-                const SizedBox(height: 8),
-              _customerCurrencyAmounts(c, amountRow),
-            ],
-          ]),
         ),
-      ),
+        const SizedBox(height: 8),
+        Divider(height: 1, color: c.cardBorder),
+        const SizedBox(height: 8),
+        for (final amountRow in accountRows ?? [row]) ...[
+          if (amountRow != (accountRows ?? [row]).first)
+            const SizedBox(height: 8),
+          _customerCurrencyAmounts(c, amountRow),
+        ],
+      ]),
     );
   }
 

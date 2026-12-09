@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:decimal/decimal.dart';
 
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -29,6 +30,7 @@ class MerchantSpaceTab extends StatefulWidget {
     required this.state,
     this.merchantId,
     this.active = true,
+    this.onInlineBackChanged,
     this.verifiedNotificationOptInCustomerIds = const <String>{},
     this.verifiedFavoriteCustomerIds = const <String>{},
     this.verifiedReminderEvents,
@@ -40,6 +42,7 @@ class MerchantSpaceTab extends StatefulWidget {
   final AppState state;
   final String? merchantId;
   final bool active;
+  final ValueChanged<bool>? onInlineBackChanged;
 
   /// Authenticated operational booking transport. Null keeps the local-only
   /// preview behavior used by tests and the unauthenticated design shell.
@@ -1145,10 +1148,18 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
       '${value.month.toString().padLeft(2, '0')}-'
       '${value.day.toString().padLeft(2, '0')}';
 
-  void _returnToGrid() => setState(() {
-        _service = null;
-        _bookingsOpen = false;
-      });
+  void _returnToGrid() {
+    setState(() {
+      _service = null;
+      _bookingsOpen = false;
+    });
+    widget.onInlineBackChanged?.call(false);
+  }
+
+  void _openService(_SpaceService service) {
+    setState(() => _service = service);
+    widget.onInlineBackChanged?.call(true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1212,8 +1223,10 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
       key: const PageStorageKey('merchant_space_scroll'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
       children: [
-        Semantics(container: true, header: true, child: const Text('مساحتي',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+        const MaqwatiSectionHeading(
+          title: 'مساحتي',
+          icon: Icons.storefront_outlined,
+        ),
         const SizedBox(height: 12),
         AppSurface(
           padding: const EdgeInsets.all(12),
@@ -1252,7 +1265,7 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
         accent: service.accent,
         featured: service == _SpaceService.storefront,
         count: service == _SpaceService.bookings ? needsConfirmation : 0,
-        onTap: () => setState(() => _service = service),
+        onTap: () => _openService(service),
       );
 
   Widget _servicePage(AppThemeColors c, _SpaceService service, ReservationDailySummary summary) {
@@ -1261,16 +1274,14 @@ class _MerchantSpaceTabState extends State<MerchantSpaceTab> {
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
       children: [
         Row(children: [
-          IconButton(
+          MaqwatiBackButton(
             key: const Key('space_back_to_grid'),
             onPressed: _returnToGrid,
             tooltip: 'العودة إلى مساحتي',
-            icon: const Icon(Icons.arrow_back_rounded),
+            color: c.petrol,
           ),
-          Expanded(child: Semantics(
-            header: true,
-            child: Text(service.title,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: c.text)),
+          Expanded(child: MaqwatiSectionHeading(
+            title: service.title, icon: service.icon,
           )),
         ]),
         const SizedBox(height: 8),

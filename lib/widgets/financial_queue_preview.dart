@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'maqwati_navigation.dart';
 import '../services/app_state.dart';
 import '../services/financial_sync.dart';
 import '../services/fin13_ledger_gateway.dart';
@@ -233,7 +234,7 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
       ..sort((a, b) => DateTime.parse(b['created_at'] as String)
           .compareTo(DateTime.parse(a['created_at'] as String)));
     return Scaffold(
-        appBar: AppBar(
+        appBar: MaqwatiAppBar(
             title: Text(_title(widget.state.financialMerchant, widget.bucket))),
         body: RefreshIndicator(
             onRefresh: () => _load(),

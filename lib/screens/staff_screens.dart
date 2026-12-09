@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/app_models.dart';
@@ -310,7 +311,7 @@ class _MerchantStaffScreenState extends State<MerchantStaffScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('موظفو المتجر'), actions: [
+      appBar: MaqwatiAppBar(title: const Text('موظفو المتجر'), actions: [
         IconButton(
             onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))
       ]),
@@ -424,7 +425,7 @@ class _StaffHubScreenState extends State<StaffHubScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('حسابات العمل'), actions: [
+      appBar: MaqwatiAppBar(title: const Text('حسابات العمل'), actions: [
         IconButton(
             onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))
       ]),
@@ -698,7 +699,7 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
           title: Text(widget.member['merchant_name'] as String),
           actions: [
             IconButton(
@@ -1022,7 +1023,7 @@ class _StaffStoreEditorState extends State<StaffStoreEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
           title: const Text('إدارة المتجر بصلاحية الموظف'),
           actions: [
             IconButton(
@@ -1291,7 +1292,7 @@ class _StaffLedgerScreenState extends State<StaffLedgerScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(widget.relationship.contactName), actions: [
+      appBar: MaqwatiAppBar(title: Text(widget.relationship.contactName), actions: [
         IconButton(
             onPressed: _busy ? null : () => _load(),
             icon: const Icon(Icons.refresh))
@@ -1390,7 +1391,7 @@ class _StaffReportsScreenState extends State<StaffReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
           title: Text(widget.own
               ? 'ملخص عملياته المعتمدة'
               : 'التقارير المالية المعتمدة')),
@@ -1524,7 +1525,7 @@ class _StaffBookingsScreenState extends State<StaffBookingsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('حجوزات المتجر')),
+      appBar: MaqwatiAppBar(title: const Text('حجوزات المتجر')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         OutlinedButton(
             onPressed: _busy

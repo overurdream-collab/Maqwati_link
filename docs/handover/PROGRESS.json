@@ -314,6 +314,19 @@
         "server/test/p0_identity_http_postgres.test.mjs"
       ],
       "next_action": "حدّث خدمة الهوية على خادم الاختبار وابنِ APK مطابقًا؛ اختبر منتقي جهات الهاتف والكاميرا بين هاتفين ثم راجع الحفظ والتكرار دون اعتماد ضمني."
+    },
+    {
+      "id": "FC17",
+      "title": "توحيد الرجوع وترويسات صفحات التاجر والعميل وصفوف الاسم",
+      "status": "implemented_pending_live",
+      "source_commit": "c05da2c6d437aa4c6bd0fb3d41cdc1584cccfe21",
+      "record": "docs/handover/steps/STEP-20261209-07-unified-navigation-heading-rows.md",
+      "evidence": [
+        "test/screens/workspace_back_navigation_test.dart",
+        "test/screens/customers_screen_widget_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "اختبر الرجوع من القوائم والدفتر وتكبير الخط في APK بنفس الرأس من حسابين، ثم تحقق من CI قبل النشر."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

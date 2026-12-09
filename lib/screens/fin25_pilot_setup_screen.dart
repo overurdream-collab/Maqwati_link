@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import '../widgets/auth/auth_brand_hero.dart';
 import 'package:http/http.dart' as http;
 import '../services/identity_session_client.dart';
@@ -95,7 +96,7 @@ class _Fin25PilotSetupScreenState extends State<Fin25PilotSetupScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('مقوتي لينك — اختبار الجوال')),
+    appBar: MaqwatiAppBar(title: const Text('مقوتي لينك — اختبار الجوال')),
     body: SafeArea(child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
       child: Form(key: _form, child: ListView(

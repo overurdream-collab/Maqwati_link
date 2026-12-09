@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:decimal/decimal.dart';
 import '../services/fin14_batch_gateway.dart';
 import '../services/fin15_amendment_gateway.dart';
@@ -269,7 +270,7 @@ class _Fin08CustomerClaimsScreenState extends State<Fin08CustomerClaimsScreen> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('طلبات الديون السابقة')),
+      appBar: MaqwatiAppBar(title: const Text('طلبات الديون السابقة')),
       body: RefreshIndicator(
         onRefresh: () => _load(),
         child: ListView(

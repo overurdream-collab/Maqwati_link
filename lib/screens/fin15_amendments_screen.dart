@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 
 import '../models/app_models.dart';
 import '../services/fin08_api_client.dart';
@@ -83,7 +84,7 @@ class _Fin15AmendmentsScreenState extends State<Fin15AmendmentsScreen>{
   Widget build(BuildContext context){
     final scheme=Theme.of(context).colorScheme;
     return Scaffold(
-      appBar:AppBar(title:Text(widget.forMerchant?'طلبات تعديل الديون':'طلبات تعديلاتي'),
+      appBar:MaqwatiAppBar(title:Text(widget.forMerchant?'طلبات تعديل الديون':'طلبات تعديلاتي'),
         actions:[IconButton(icon:const Icon(Icons.refresh),
           onPressed:_loading?null:()=>_load())]),
       body:RefreshIndicator(

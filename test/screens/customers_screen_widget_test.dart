@@ -2,10 +2,13 @@ import 'package:http/testing.dart';
 import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/models/app_models.dart';
 import 'package:qat_link/models/merchant_pending_models.dart';
 import 'package:qat_link/screens/customers_screen.dart';
+import 'package:qat_link/screens/movement_screen.dart';
+import 'package:qat_link/widgets/movement/financial_name_row.dart';
 import 'package:qat_link/services/app_state.dart';
 import 'package:qat_link/theme/app_theme.dart';
 
@@ -105,6 +108,114 @@ void main() {
                 .byKey(const Key('customer_currency_verified-contact_usd'))),
         findsAtLeastNWidgets(1));
   });
+
+  for (final (width, scale) in [(360.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('customer and movement render the same name slot at $width, text $scale',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const name = 'عميل بمساحة اسم مشتركة';
+      final now = DateTime.now();
+      final customer = CustomerModel(
+        id: 'slot-customer',
+        name: name,
+        phone: '770000001',
+        primaryCurrency: CurrencyCode.yer,
+        createdAt: now,
+        updatedAt: now,
+      );
+      state.customers.value = [customer];
+      state.relationships.value = [
+        RelationshipModel(
+          id: 'slot-relationship',
+          merchantId: 'm1',
+          customerId: customer.id,
+          createdBy: 'm1',
+          createdByRole: ParticipantRole.merchant,
+          createdAt: now,
+          approvals: const [],
+          statusOverride: RelationshipStatus.approved,
+        )
+      ];
+      state.movements.value = [
+        MovementModel(
+          id: 'slot-movement',
+          relationshipId: 'slot-relationship',
+          merchantId: 'm1',
+          customerId: customer.id,
+          amount: Decimal.parse('25'),
+          currency: CurrencyCode.yer,
+          type: MovementType.debt,
+          createdBy: 'm1',
+          createdByRole: ParticipantRole.merchant,
+          createdAt: now,
+          approvals: const [],
+          statusOverride: MovementStatus.approved,
+        )
+      ];
+
+      Future<void> pump(Widget screen) => tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: child!,
+                ),
+              ),
+              home: Scaffold(body: screen),
+            ),
+          );
+
+      await pump(MerchantMovementsTab(state: state));
+      await tester.scrollUntilVisible(find.text(name), 180,
+          scrollable: find.byType(Scrollable).first);
+      final movementName = tester.getSize(find.text(name));
+      final movementNameSlot = tester
+          .renderObject<RenderParagraph>(find.text(name))
+          .constraints
+          .maxWidth;
+      final movementX = tester.getTopLeft(find.byType(FinancialNameRow)).dx;
+      final shape = tester.widget<Material>(find.descendant(
+        of: find.byType(FinancialNameCard),
+        matching: find.byType(Material),
+      ).first).shape;
+      final movementRow = tester.getSize(find.byType(FinancialNameRow));
+      final movementAvatar = tester.getSize(find.byType(CircleAvatar).last);
+      final movementStyle = tester.widget<Text>(find.text(name)).style;
+      CustomerModel? opened;
+      await pump(MerchantCustomersTab(
+        state: state,
+        merchantId: 'm1',
+        initialCurrency: CurrencyCode.yer,
+        onCustomerTap: (customer, _) => opened = customer,
+      ));
+      await tester.scrollUntilVisible(find.text(name), 180,
+          scrollable: find.byType(Scrollable).first);
+      expect(tester.getSize(find.text(name)), movementName);
+      expect(
+        tester.renderObject<RenderParagraph>(find.text(name)).constraints.maxWidth,
+        movementNameSlot,
+      );
+      expect(tester.getTopLeft(find.byType(FinancialNameRow)).dx, movementX);
+      expect(tester.widget<Material>(find.descendant(
+        of: find.byType(FinancialNameCard),
+        matching: find.byType(Material),
+      ).first).shape, shape);
+      expect(tester.getSize(find.byType(FinancialNameRow)).width, movementRow.width);
+      expect(tester.getSize(find.byType(CircleAvatar).last), movementAvatar);
+      expect(tester.widget<Text>(find.text(name)).style, movementStyle);
+      expect(find.byType(FinancialNameCard), findsOneWidget);
+      await tester.tap(find.text(name));
+      expect(opened, customer);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('customers page has required CTA, search, metrics and filters',
       (tester) async {

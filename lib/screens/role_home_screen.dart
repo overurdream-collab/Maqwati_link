@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import '../services/offline/financial_vault.dart';
 import '../services/client_diagnostics.dart';
 import 'package:http/http.dart' as http;
@@ -328,7 +329,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
 
     final safeIndex = tabs.isEmpty ? 0 : _index.clamp(0, tabs.length - 1);
     return Scaffold(
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
         title: Text(widget.session.displayName == null
             ? 'مقوتي لينك'
             : 'مقوتي لينك — ${widget.session.displayName}'),

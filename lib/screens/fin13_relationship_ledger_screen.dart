@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 
 import '../models/app_models.dart';
 import '../services/report_pdf_output.dart';
@@ -728,7 +729,7 @@ class _Fin13RelationshipLedgerScreenState
     final palette = Theme.of(context).colorScheme;
     final balance = _balances?.forCurrency(_currency);
     return Scaffold(
-      appBar: AppBar(title: const Text('الدفتر المالي المشترك'), actions: [
+      appBar: MaqwatiAppBar(title: const Text('الدفتر المالي المشترك'), actions: [
         IconButton(
             onPressed: _loading ? null : () => _load(),
             tooltip: 'تحديث من الخادم',

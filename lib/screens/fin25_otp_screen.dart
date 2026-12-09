@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import '../widgets/auth/auth_brand_hero.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -142,7 +143,7 @@ class _Fin25OtpScreenState extends State<Fin25OtpScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_sessionClient == null ? 'اختبار تحقق SMS' : 'التحقق من رقم الجوال')),
+    appBar: MaqwatiAppBar(title: Text(_sessionClient == null ? 'اختبار تحقق SMS' : 'التحقق من رقم الجوال')),
     body: SafeArea(child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: ListView(padding: const EdgeInsets.all(22), children: [

@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 
 import '../models/app_models.dart';
 import '../services/app_state.dart';
@@ -771,11 +772,11 @@ class _MerchantBookingsScreenState extends State<MerchantBookingsScreen> {
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
       children: [
         Row(children: [
-          IconButton(
+          MaqwatiBackButton(
               key: const Key('bookings_back_to_space'),
-              tooltip: 'العودة إلى مساحتي',
+              tooltip: 'رجوع للحجوزات',
               onPressed: widget.onBack,
-              icon: Icon(Icons.arrow_forward_rounded, color: c.petrol)),
+              color: c.petrol),
           Expanded(
               child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

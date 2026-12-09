@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/fin08_api_client.dart';
 
@@ -253,7 +254,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final labels =
         Map<String, dynamic>.from(_catalog?['limit_labels'] as Map? ?? {});
     return Scaffold(
-        appBar: AppBar(title: const Text('باقتي واشتراكاتي'), actions: [
+        appBar: MaqwatiAppBar(title: const Text('باقتي واشتراكاتي'), actions: [
           IconButton(
               onPressed: _busy ? null : _load,
               icon: const Icon(Icons.refresh),

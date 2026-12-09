@@ -90,6 +90,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
   final _navigator = GlobalKey<NavigatorState>();
   FinancialSyncController? _cycle;
   int _selectedIndex = 0;
+  bool _spaceHasInlineBack = false;
   CustomerModel? _selectedCustomer;
   CurrencyCode _customerDetailCurrency = CurrencyCode.yer;
   Fin08MerchantProjection? _projection;
@@ -411,6 +412,10 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
 
   Widget _buildWorkspace(BuildContext context) {
     final c = context.colors;
+    final spaceHasInlineBack = _selectedIndex == 4 && _spaceHasInlineBack;
+    final canReturnHome =
+        _selectedIndex != 0 && _selectedCustomer == null && !spaceHasInlineBack;
+
     final projection = _projection;
     final verifiedCustomerMatches =
         projection?.verifiedCustomerMatches ?? widget.verifiedCustomerMatches;
@@ -436,10 +441,13 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
           onAdd: _showQuickAddSheet,
         ),
         page: PopScope(
-          canPop: _selectedCustomer == null,
+          canPop: _selectedCustomer == null && !canReturnHome,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && _selectedCustomer != null) {
+            if (didPop) return;
+            if (_selectedCustomer != null) {
               setState(() => _selectedCustomer = null);
+            } else if (canReturnHome) {
+              setState(() => _selectedIndex = 0);
             }
           },
           child: Column(children: [
@@ -448,6 +456,7 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
               onSettingsTap: _showSettings,
               onNotificationsTap: _showNotifications,
               onThemeTap: widget.onToggleTheme,
+              onBack: canReturnHome ? () => setState(() => _selectedIndex = 0) : null,
               accountName: widget.accountName,
             ),
             if (widget.gateway != null) _sourceBanner(c),
@@ -539,6 +548,11 @@ class _MerchantAppShellState extends State<MerchantAppShell> {
               ),
         MerchantSpaceTab(
           active: _selectedIndex == 4,
+          onInlineBackChanged: (value) {
+            if (value != _spaceHasInlineBack) {
+              setState(() => _spaceHasInlineBack = value);
+            }
+          },
           state: _state,
           merchantId: widget.merchantId,
           bookingGateway: widget.gateway is BookingGateway

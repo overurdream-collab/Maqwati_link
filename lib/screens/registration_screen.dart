@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:flutter/services.dart';
 
 import '../features/auth/auth_input_validation.dart';
@@ -89,7 +90,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     final isDarkNow = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: c.background,
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
         title: const Text('إنشاء حساب جديد',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         actions: [

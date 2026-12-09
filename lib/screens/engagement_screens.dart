@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/fin08_api_client.dart';
@@ -108,7 +109,7 @@ class _EngagementHubScreenState extends State<EngagementHubScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('شاركنا رأيك'), actions: [
+      appBar: MaqwatiAppBar(title: const Text('شاركنا رأيك'), actions: [
         IconButton(
             onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))
       ]),
@@ -409,7 +410,7 @@ class _SurveyParticipationScreenState extends State<SurveyParticipationScreen> {
   Widget build(BuildContext context) {
     final survey = _survey;
     return Scaffold(
-        appBar: AppBar(title: Text(survey?['title'] as String? ?? 'الاستبيان')),
+        appBar: MaqwatiAppBar(title: Text(survey?['title'] as String? ?? 'الاستبيان')),
         body: survey == null
             ? Center(
                 child: _busy
@@ -527,7 +528,7 @@ class _FeedbackComposeScreenState extends State<FeedbackComposeScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('مشاركة جديدة')),
+      appBar: MaqwatiAppBar(title: const Text('مشاركة جديدة')),
       body: Form(
           key: _form,
           child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -658,7 +659,7 @@ class _FeedbackThreadScreenState extends State<FeedbackThreadScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('متابعة المشاركة'), actions: [
+      appBar: MaqwatiAppBar(title: const Text('متابعة المشاركة'), actions: [
         IconButton(
             onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))
       ]),

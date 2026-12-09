@@ -15,6 +15,7 @@ import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/app_models.dart';
@@ -408,13 +409,21 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
           setState(() => _selectedIndex = index);
         },
       ),
-      page: Column(children: [
+      page: PopScope(
+        canPop: _selectedIndex == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _selectedIndex != 0) {
+            setState(() => _selectedIndex = 0);
+          }
+        },
+        child: Column(children: [
         AppTopBar(
           isDark: widget.isDark,
           accountName: widget.customerName,
           onSettingsTap: _settings,
           onNotificationsTap: _notifications,
           onThemeTap: widget.onToggleTheme,
+          onBack: _selectedIndex == 0 ? null : () => setState(() => _selectedIndex = 0),
         ),
         if (!_canViewPrivateData) const _PreviewNotice(),
         FinancialOfflineBanner(state: _state),
@@ -489,7 +498,8 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
             ],
           ),
         ),
-      ]),
+        ]),
+      ),
     );
   }
 
@@ -1061,7 +1071,7 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
               children: [
-                const AppSectionTitle(title: 'سجل الحركة'),
+                const MaqwatiSectionHeading(title: 'الحركة', icon: Icons.receipt_long_outlined, subtitle: 'سجل الحركة'),
                 if(_pager!=null&&(!_pager!.hasLoaded||_pager!.busy))const LinearProgressIndicator(),
                 if(_pager?.error!=null)Text(_pager!.error.toString(),style:TextStyle(color:c.danger)),
                 const SizedBox(height: 4),
@@ -1312,7 +1322,7 @@ class CustomerMerchantsScreen extends StatelessWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
               children: [
-                const AppSectionTitle(title: 'التجار وحساباتك'),
+                const MaqwatiSectionHeading(title: 'التجار', icon: Icons.people_alt_outlined, subtitle: 'التجار وحساباتك'),
                 const SizedBox(height: 5),
                 Text('العلاقة التجارية مستقلة عن اعتماد كل دين أو دفعة.',
                     style: TextStyle(color: c.muted, fontSize: 11)),
@@ -1834,7 +1844,7 @@ class _CustomerMerchantStoreScreenState
       ],
     );
     return Scaffold(
-      appBar: AppBar(title: Text(widget.merchantName)),
+      appBar: MaqwatiAppBar(title: Text(widget.merchantName)),
       body: RefreshIndicator(
         onRefresh: () async {
           await _loadSettings();
@@ -2275,7 +2285,7 @@ class CustomerMerchantAccountScreen extends StatelessWidget {
   final String merchantName;
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(merchantName)),
+        appBar: MaqwatiAppBar(title: Text(merchantName)),
         body: AnimatedBuilder(
             animation: Listenable.merge(
                 [state.movements, state.relationships, state.financialTotals]),
@@ -2475,7 +2485,7 @@ class _CustomerDiscoverScreenState extends State<CustomerDiscoverScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
         children: [
-          const AppSectionTitle(title: 'استكشف المتاجر العاملة الآن'),
+          const MaqwatiSectionHeading(title: 'اكتشف', icon: Icons.explore_outlined, subtitle: 'استكشف المتاجر العاملة الآن'),
           const SizedBox(height: 4),
           Text('اختر المحافظة ثم السوق. زيارة المتجر لا تنشئ علاقة مالية.',
               style: TextStyle(color: c.muted, fontSize: 11)),
@@ -3020,7 +3030,7 @@ class _CustomerPublicStoreDetailsScreenState
       ],
     );
     return Scaffold(
-      appBar: AppBar(title: Text(store.name)),
+      appBar: MaqwatiAppBar(title: Text(store.name)),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: list,
@@ -3093,7 +3103,7 @@ class _CustomerStudioScreenState extends State<CustomerStudioScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
         children: [
-          const AppSectionTitle(title: 'استوديو التجار'),
+          const MaqwatiSectionHeading(title: 'استديو', icon: Icons.video_collection_outlined, subtitle: 'استوديو التجار'),
           const SizedBox(height: 4),
           Text('صور وفيديوهات المتاجر العامة والتجار المرتبطين بك.',
               style: TextStyle(color: c.muted, fontSize: 11)),
@@ -3293,7 +3303,7 @@ class _CustomerAccountsAssistant extends StatelessWidget {
   final String customerId;
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('مساعد حساباتي')),
+      appBar: MaqwatiAppBar(title: const Text('مساعد حساباتي')),
       body: AnimatedBuilder(
           animation: Listenable.merge(
               [state.movements, state.relationships, state.financialTotals]),
