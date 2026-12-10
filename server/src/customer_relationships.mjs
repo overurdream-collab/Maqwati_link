@@ -11,7 +11,7 @@ export async function listCustomerRelationships(pool, secret, actor, {limit,curs
   const snapshot=decoded?.snapshot??(await pool.query('SELECT clock_timestamp()::text AS captured_at')).rows[0].captured_at;
   const {rows}=await pool.query(`
     SELECT r.id,r.merchant_id,mp.verified_display_name AS merchant_display_name,
-      r.status,r.created_at,r.decided_at,r.created_at::text AS cursor_created_at
+      r.status,r.created_by_role,r.created_at,r.decided_at,r.created_at::text AS cursor_created_at
     FROM merchant_relationships r
     JOIN merchant_contacts c ON c.id=r.contact_id AND c.merchant_id=r.merchant_id
     JOIN verified_contact_links vl ON vl.contact_id=c.id
@@ -31,7 +31,7 @@ export async function listCustomerRelationships(pool, secret, actor, {limit,curs
   const more=rows.length>n;
   const items=rows.slice(0,n).map(row=>({
     relationship_id:row.id,merchant_id:row.merchant_id,
-    merchant_display_name:row.merchant_display_name,status:row.status,
+    merchant_display_name:row.merchant_display_name,status:row.status,created_by_role:row.created_by_role,
     created_at:row.created_at,decided_at:row.decided_at,
   }));
   const last=rows[n-1];

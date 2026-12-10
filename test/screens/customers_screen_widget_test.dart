@@ -1,9 +1,14 @@
+import 'package:http/testing.dart';
+import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/models/app_models.dart';
 import 'package:qat_link/models/merchant_pending_models.dart';
 import 'package:qat_link/screens/customers_screen.dart';
+import 'package:qat_link/screens/movement_screen.dart';
+import 'package:qat_link/widgets/movement/financial_name_row.dart';
 import 'package:qat_link/services/app_state.dart';
 import 'package:qat_link/theme/app_theme.dart';
 
@@ -12,14 +17,205 @@ void main() {
   setUp(() => state = AppState());
   tearDown(() => state.dispose());
 
-  Future<void> pumpCustomers(WidgetTester tester) => tester.pumpWidget(
+  Future<void> pumpCustomers(WidgetTester tester, {CurrencyCode? currency = CurrencyCode.yer}) => tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       home: Scaffold(body: MerchantCustomersTab(
-        state: state, merchantId: 'm1')),
+        state: state, merchantId: 'm1', initialCurrency: currency)),
     ),
   );
+
+  testWidgets(
+      'verified customer stays in one account through approval, even with two currencies',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final client =
+        MockClient((_) async => throw StateError('Unexpected network request'));
+    addTearDown(client.close);
+    state.financialGateway = Fin08HttpClaimsGateway(
+      baseUri: Uri.parse('https://example.test/'),
+      client: client,
+      accessToken: () async => 'unused',
+    );
+    final now = DateTime.utc(2026, 12, 9);
+    const id = 'verified-contact';
+    const name = 'عميل التحقق';
+    state.customers.value = [
+      CustomerModel(
+          id: id,
+          name: name,
+          phone: '771111111',
+          primaryCurrency: CurrencyCode.yer,
+          createdAt: now,
+          updatedAt: now,
+          profileData: {'registered': true})
+    ];
+    state.merchantContacts.value = [
+      MerchantPendingContact(
+          id: id,
+          merchantId: 'm1',
+          name: name,
+          phone: '771111111',
+          createdAt: now)
+    ];
+    final pending = RelationshipModel(
+        id: 'link',
+        merchantId: 'm1',
+        customerId: id,
+        createdBy: 'm1',
+        createdByRole: ParticipantRole.merchant,
+        createdAt: now,
+        approvals: const [],
+        statusOverride: RelationshipStatus.pending);
+    state.relationships.value = [pending];
+    state.movements.value = [
+      MovementModel(
+          id: 'movement',
+          relationshipId: 'link',
+          merchantId: 'm1',
+          customerId: id,
+          amount: Decimal.parse('10'),
+          currency: CurrencyCode.usd,
+          type: MovementType.debt,
+          createdBy: 'm1',
+          createdByRole: ParticipantRole.merchant,
+          createdAt: now,
+          approvals: const [],
+          statusOverride: MovementStatus.pending)
+    ];
+    await pumpCustomers(tester, currency: null);
+    expect(find.text(name), findsOneWidget);
+    expect(find.text('الارتباط بانتظار الموافقة'), findsOneWidget);
+    expect(find.byKey(const Key('merchant_pending_contact_verified-contact')),
+        findsNothing);
+    state.relationships.value = [
+      pending.copyWith(statusOverride: RelationshipStatus.approved)
+    ];
+    await tester.pump();
+    expect(find.text(name), findsOneWidget);
+    expect(find.text('مرتبط'), findsOneWidget);
+    expect(find.text('الارتباط بانتظار الموافقة'), findsNothing);
+    expect(find.text('طلبات ارتباط معلقة'), findsNothing);
+    final card = find.byKey(const Key('customer_verified-contact_yer'));
+    expect(
+        find.descendant(
+            of: card,
+            matching: find
+                .byKey(const Key('customer_currency_verified-contact_usd'))),
+        findsAtLeastNWidgets(1));
+  });
+
+  for (final (width, scale) in [(360.0, 1.0), (320.0, 2.0)]) {
+    testWidgets('customer and movement render the same name slot at $width, text $scale',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const name = 'عميل بمساحة اسم مشتركة';
+      final now = DateTime.now();
+      final customer = CustomerModel(
+        id: 'slot-customer',
+        name: name,
+        phone: '770000001',
+        primaryCurrency: CurrencyCode.yer,
+        createdAt: now,
+        updatedAt: now,
+      );
+      state.customers.value = [customer];
+      state.relationships.value = [
+        RelationshipModel(
+          id: 'slot-relationship',
+          merchantId: 'm1',
+          customerId: customer.id,
+          createdBy: 'm1',
+          createdByRole: ParticipantRole.merchant,
+          createdAt: now,
+          approvals: const [],
+          statusOverride: RelationshipStatus.approved,
+        )
+      ];
+      state.movements.value = [
+        MovementModel(
+          id: 'slot-movement',
+          relationshipId: 'slot-relationship',
+          merchantId: 'm1',
+          customerId: customer.id,
+          amount: Decimal.parse('25'),
+          currency: CurrencyCode.yer,
+          type: MovementType.debt,
+          createdBy: 'm1',
+          createdByRole: ParticipantRole.merchant,
+          createdAt: now,
+          approvals: const [],
+          statusOverride: MovementStatus.approved,
+        )
+      ];
+
+      Future<void> pump(Widget screen) => tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: child!,
+                ),
+              ),
+              home: Scaffold(body: screen),
+            ),
+          );
+
+      await pump(MerchantMovementsTab(state: state));
+      await tester.scrollUntilVisible(find.text(name), 180,
+          scrollable: find.byType(Scrollable).first);
+      final movementName = tester.getSize(find.text(name));
+      final movementNameSlot = tester
+          .renderObject<RenderParagraph>(find.text(name))
+          .constraints
+          .maxWidth;
+      final movementX = tester.getTopLeft(find.byType(FinancialNameRow)).dx;
+      final shape = tester.widget<Material>(find.descendant(
+        of: find.byType(FinancialNameCard),
+        matching: find.byType(Material),
+      ).first).shape;
+      final movementRow = tester.getSize(find.byType(FinancialNameRow));
+      final movementAvatar = tester.getSize(find.byType(CircleAvatar).last);
+      final movementStyle = tester.widget<Text>(find.text(name)).style;
+      CustomerModel? opened;
+      await pump(MerchantCustomersTab(
+        state: state,
+        merchantId: 'm1',
+        initialCurrency: CurrencyCode.yer,
+        onCustomerTap: (customer, _) => opened = customer,
+      ));
+      await tester.scrollUntilVisible(find.text(name), 180,
+          scrollable: find.byType(Scrollable).first);
+      expect(tester.getSize(find.text(name)), movementName);
+      expect(
+        tester.renderObject<RenderParagraph>(find.text(name)).constraints.maxWidth,
+        movementNameSlot,
+      );
+      expect(tester.getTopLeft(find.byType(FinancialNameRow)).dx, movementX);
+      expect(tester.widget<Material>(find.descendant(
+        of: find.byType(FinancialNameCard),
+        matching: find.byType(Material),
+      ).first).shape, shape);
+      expect(tester.getSize(find.byType(FinancialNameRow)).width, movementRow.width);
+      expect(tester.getSize(find.byType(CircleAvatar).last), movementAvatar);
+      expect(tester.widget<Text>(find.text(name)).style, movementStyle);
+      expect(find.byType(FinancialNameCard), findsOneWidget);
+      await tester.tap(find.text(name));
+      expect(opened, customer);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('customers page has required CTA, search, metrics and filters',
       (tester) async {
@@ -73,6 +269,15 @@ void main() {
     await tester.pump();
     expect(find.text('أحمد علي'), findsOneWidget);
     expect(find.text('طلبات ارتباط معلقة'), findsOneWidget);
+    final search = find.byKey(const Key('customers_search'));
+    await tester.enterText(search, 'لا يطابق');
+    await tester.pump();
+    expect(find.text('أحمد علي'), findsNothing);
+    await tester.enterText(search, '777111222');
+    await tester.pump();
+    expect(find.text('أحمد علي'), findsOneWidget);
+    await tester.enterText(search, '');
+    await tester.pump();
 
     state.decideRelationship(
       relationshipId: 'r1', actorId: 'c1',
@@ -112,6 +317,7 @@ void main() {
     await tester.tap(find.byKey(const Key('customer_invite_close')));
     await tester.pumpAndSettle();
     expect(find.text('عملاء غير منضمين إلى التطبيق'), findsOneWidget);
+    expect(find.text('لا يوجد عملاء مطابقون للبحث أو الفلتر'), findsNothing);
     expect(find.byKey(
       Key('merchant_pending_contact_${state.merchantContacts.value.single.id}')),
       findsOneWidget);
@@ -153,8 +359,10 @@ void main() {
     expect(find.text('عملاء بمديونية'), findsOneWidget);
     expect(find.byKey(const Key('customer_p1_yer')), findsNothing);
 
-    await tester.ensureVisible(find.byKey(const Key('pending_open_profile_p1')));
-    await tester.tap(find.byKey(const Key('pending_open_profile_p1')));
+    expect(find.text('ملف العميل والحركة'), findsNothing);
+    final name = find.text('عميل لا يستخدم التطبيق');
+    await tester.ensureVisible(name);
+    await tester.tap(name);
     await tester.pumpAndSettle();
     expect(find.text('ملف عميل خارج التطبيق'), findsOneWidget);
     expect(find.textContaining('لا تدخل الرصيد المشترك المعتمد'), findsOneWidget);

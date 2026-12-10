@@ -98,22 +98,24 @@ test('FIN-13 PostgreSQL: legacy debts+payments, bilateral approval, exact ledger
       assert.equal(auto.ledger_posted,true);
       assert.equal((await store.ledger.operations(customer,rel.relationship_id,{limit:100})).items
         .find(x=>x.id===old.operation_id).status,'pending');
-      const pendingPayment=await store.ledger.createOperation(merchant,rel.relationship_id,
-        {type:'payment',amount:'1',currency:'USD'},key('not-auto-payment'));
-      assert.equal(pendingPayment.status,'pending');
+      const merchantReceipt=await store.ledger.createOperation(merchant,rel.relationship_id,
+        {type:'payment',amount:'1',currency:'USD'},key('merchant-receipt'));
+      assert.equal(merchantReceipt.status,'approved');
+      assert.equal(merchantReceipt.approval_method,'merchant_receipt');
+      assert.equal(merchantReceipt.auto_policy_version,null);
       const disabled=await store.ledger.setAutoApproval(customer,rel.relationship_id,{enabled:false});
       assert.equal(disabled.version,2);
       const manual=await store.ledger.createOperation(merchant,rel.relationship_id,
         {type:'debt',amount:'3',currency:'USD'},key('post-disabled'));
       assert.equal(manual.status,'pending');
       assert.equal((await store.ledger.balances(customer,rel.relationship_id)).currencies
-        .find(x=>x.currency==='USD').balance,'2.0001');
+        .find(x=>x.currency==='USD').balance,'1.0001');
       await store.ledger.decideOperation(customer,rel.relationship_id,old.operation_id,{decision:'reject'});
       assert.equal((await store.ledger.balances(customer,rel.relationship_id)).currencies
-        .find(x=>x.currency==='USD').balance,'2.0001');
+        .find(x=>x.currency==='USD').balance,'1.0001');
       await store.ledger.decideOperation(customer,rel.relationship_id,manual.operation_id,{decision:'accept'});
       assert.equal((await store.ledger.balances(customer,rel.relationship_id)).currencies
-        .find(x=>x.currency==='USD').balance,'5.0001');
+        .find(x=>x.currency==='USD').balance,'4.0001');
 
       // Correct approved debt with a NEW opposite-sign movement, not an UPDATE.
       const original=(await pool.query('SELECT id FROM financial_movements WHERE source_claim_id=$1',

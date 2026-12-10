@@ -53,7 +53,7 @@ class PremiumHomeHero extends StatelessWidget {
                     width: 230,
                     height: 180,
                     decoration: BoxDecoration(
-                      color: PremiumTokens.lilac.withValues(alpha: .42),
+                      color: context.premium.selected.withValues(alpha: .42),
                       borderRadius: BorderRadius.circular(110),
                     ),
                   ),

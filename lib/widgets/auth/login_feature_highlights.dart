@@ -5,7 +5,7 @@ import '../../theme/premium_tokens.dart';
 /// Four compact, informational feature highlights under the login form.
 ///
 /// These are visual feature labels, not shortcuts into protected accounts.
-/// All four follow the active blue/purple or feminine pink light/dark theme.
+/// All four follow the active royal blue or feminine pink light/dark theme.
 class LoginFeatureHighlights extends StatelessWidget {
   const LoginFeatureHighlights({super.key});
 

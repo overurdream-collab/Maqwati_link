@@ -1,4 +1,7 @@
+import 'dart:async';
+import '../services/financial_records_pager.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:clock/clock.dart';
 
 import '../models/app_models.dart';
@@ -8,6 +11,8 @@ import '../theme/premium_tokens.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/movement/movement_view_model.dart';
+import '../widgets/movement/movement_export_button.dart';
+import '../widgets/movement/financial_name_row.dart';
 
 /// Financial movement page adapted from the approved HTML reference.
 /// The global settings, notifications, night mode and five-item navigation
@@ -29,6 +34,7 @@ class MerchantMovementsTab extends StatefulWidget {
 }
 
 class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
+  FinancialRecordsPager? _pager;
   final TextEditingController _searchController = TextEditingController();
   late DateTime _from;
   late DateTime _to;
@@ -43,10 +49,14 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
     final today = clock.now();
     _from = DateTime(today.year, today.month, 1);
     _to = DateTime(today.year, today.month, today.day);
+    if(widget.state.financialGateway!=null){_pager=FinancialRecordsPager(widget.state);_pager!.addListener(_pageChanged);}
+
   }
 
+  void _pageChanged(){if(mounted)setState((){});}
   @override
   void dispose() {
+    _pager?.removeListener(_pageChanged);_pager?.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -113,6 +123,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    _pager?.filters({'from':'${_from.year}-${_from.month.toString().padLeft(2,'0')}-${_from.day.toString().padLeft(2,'0')}','to':'${_to.year}-${_to.month.toString().padLeft(2,'0')}-${_to.day.toString().padLeft(2,'0')}',if(_currency!=null)'currency':_currency!.name.toUpperCase(),if(_status!=null)'status':_status==MovementStatus.cancelled?'superseded':_status!.name,if(_searchController.text.trim().isNotEmpty)'search':_searchController.text.trim()});
     return AnimatedBuilder(
       animation: Listenable.merge([
         widget.state.movements,
@@ -120,11 +131,12 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
       ]),
       builder: (context, _) {
         final customers = {
+          ...?_pager?.customers,
           for (final customer in widget.state.customers.value)
             customer.id: customer,
         };
         // The totals are based on period/search/currency, NOT status tabs.
-        final periodRows = MovementQuery.filter(
+        final periodRows = _pager?.visibleRows ?? MovementQuery.filter(
           widget.state.movements.value,
           customers: customers,
           from: _from,
@@ -135,19 +147,25 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
         final rows = _status == null
             ? periodRows
             : periodRows.where((m) => m.status == _status).toList();
-        final totals = MovementQuery.totalsByCurrency(periodRows);
+        final totals = _pager?.totals ?? MovementQuery.totalsByCurrency(periodRows);
         final groups = MovementQuery.byDay(rows);
 
-        return ListView(
+        return Column(
           children: [
+            Expanded(
+              child: ListView(
+                children: [
             _fixedFilters(context, c, totals),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
               child: Column(
                 children: [
-                  _threeStats(c, totals),
+                  if(_pager==null||_pager!.hasLoaded)_threeStats(c, totals),
                   const SizedBox(height: 13),
                   _statusTabs(c),
+                  if(_pager!=null&&(!_pager!.hasLoaded||_pager!.busy))const LinearProgressIndicator(),
+                  if(_pager?.error!=null)Text(_pager!.error.toString(),style:TextStyle(color:c.danger)),
+                  if(_pager?.offlinePartial==true)const Text('تُعرض الحركات المحفوظة من آخر مزامنة؛ لا يتوفر كشف كامل لهذه الفترة دون اتصال.'),
                   const SizedBox(height: 13),
                   if (rows.isEmpty)
                     AppSurface(
@@ -182,7 +200,11 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                 ],
               ),
             ),
-            _reportBar(c, totals),
+            if(_pager?.cursor!=null)TextButton(onPressed:_pager!.busy?null:()=>_pager!.load(more:true),child:const Text('تحميل المزيد من الحركات')),
+                ],
+              ),
+            ),
+            _reportBar(c),
           ],
         );
       },
@@ -208,40 +230,10 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              Container(
-                height: 38,
-                width: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.pale,
-                  border: Border.all(color: c.cardBorder),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.receipt_long_rounded,
-                  color: c.petrol,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('سجل الحركة',
-                        style: TextStyle(
-                          color: c.text,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        )),
-                    Text('جميع تعاملاتك المالية',
-                        style: TextStyle(color: c.muted, fontSize: 10)),
-                  ],
-                ),
-              ),
-            ],
+          const MaqwatiSectionHeading(
+            title: 'الحركة',
+            icon: Icons.receipt_long_outlined,
+            subtitle: 'جميع تعاملاتك المالية',
           ),
           const SizedBox(height: 8),
           SizedBox(
@@ -340,10 +332,10 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
 
   Widget _currencyPicker(AppThemeColors c) {
     final options = <(CurrencyCode?, String)>[
+      (null, 'كل العملات'),
       (CurrencyCode.yer, 'YER'),
       (CurrencyCode.sar, 'SAR'),
       (CurrencyCode.usd, 'USD'),
-      (null, 'كل العملات'),
     ];
     return SizedBox(
       height: 30,
@@ -355,30 +347,28 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
           final option = options[index];
           final selected = option.$1 == _currency;
           return Material(
-            color: selected ? c.petrol : c.card,
+            color: c.card,
             borderRadius: BorderRadius.circular(9),
             child: InkWell(
               onTap: () => setState(() => _currency = option.$1),
               borderRadius: BorderRadius.circular(9),
-              child: Container(
+              child: Ink(
                 padding: const EdgeInsets.symmetric(horizontal: 13),
-                alignment: Alignment.center,
                 decoration: BoxDecoration(
+                  gradient: selected ? context.premium.accessibleAction : null,
                   border: Border.all(
-                    color: selected ? c.petrol : c.cardBorder,
+                    color: selected ? Colors.transparent : c.cardBorder,
                   ),
                   borderRadius: BorderRadius.circular(9),
                 ),
-                child: Text(
-                  option.$2,
-                  style: TextStyle(
-                    color: selected
-                        ? (Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.darkBackground
-                            : Colors.white)
-                        : c.text,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
+                child: Center(
+                  child: Text(
+                    option.$2,
+                    style: TextStyle(
+                      color: selected ? Colors.white : c.text,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -586,18 +576,21 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
           if (index > 0) const SizedBox(width: 5),
           Expanded(
               child: Material(
-            color: _status == options[index].$1 ? c.petrol : c.card,
+            color: c.card,
             borderRadius: BorderRadius.circular(9),
             child: InkWell(
               onTap: () => setState(() => _status = options[index].$1),
               borderRadius: BorderRadius.circular(9),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 32),
+              child: Ink(
+                height: 32,
                 decoration: BoxDecoration(
+                  gradient: _status == options[index].$1
+                      ? context.premium.accessibleAction
+                      : null,
                   borderRadius: BorderRadius.circular(9),
                   border: Border.all(
                       color: _status == options[index].$1
-                          ? c.petrol
+                          ? Colors.transparent
                           : c.cardBorder),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -609,9 +602,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                       Icon(options[index].$3,
                           size: 12,
                           color: _status == options[index].$1
-                              ? (Theme.of(context).brightness == Brightness.dark
-                                  ? AppColors.darkBackground
-                                  : Colors.white)
+                              ? Colors.white
                               : c.petrol),
                       const SizedBox(width: 3),
                       Text(
@@ -620,9 +611,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           color: _status == options[index].$1
-                              ? (Theme.of(context).brightness == Brightness.dark
-                                  ? AppColors.darkBackground
-                                  : Colors.white)
+                              ? Colors.white
                               : c.text,
                         ),
                       ),
@@ -645,13 +634,15 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
         ),
         child: Row(
           children: [
-            Text(_dayGroup(date),
-                style: TextStyle(
-                  color: c.text,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                )),
-            const Spacer(),
+            Expanded(
+              child: Text(_dayGroup(date),
+                  style: TextStyle(
+                    color: c.text,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  )),
+            ),
+            const SizedBox(width: 6),
             Icon(Icons.calendar_today_outlined, size: 13, color: c.petrol),
           ],
         ),
@@ -675,98 +666,63 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                 : c.danger;
     final sign = isDebt ? '+' : '−';
     final hour = TimeOfDay.fromDateTime(m.createdAt).format(context);
-    return Material(
-      color: c.card,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _showMovementDetails(m, name, c),
-        child: Container(
-          padding: const EdgeInsets.all(11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: c.cardBorder),
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: c.pale,
-                child: Icon(Icons.person_rounded, size: 18, color: c.petrol),
+    return FinancialNameCard(
+      onTap: () => _showMovementDetails(m, name, c),
+      child: FinancialNameRow(
+        name: name,
+        subtitle: '${isDebt ? 'إضافة دين' : 'تسجيل تسديد'} • $hour',
+        trailing: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              '$sign${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencySymbol(m.currency)}',
+              style: TextStyle(
+                color: amountColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        )),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${isDebt ? 'إضافة دين' : 'تسجيل تسديد'} • $hour',
-                      style: TextStyle(color: c.muted, fontSize: 10),
-                    ),
-                  ],
-                ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 7,
+                vertical: 3,
               ),
-              const SizedBox(width: 6),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              decoration: BoxDecoration(
+                color: m.status == MovementStatus.pending
+                    ? c.pendingBackground
+                    : statusColor.withValues(alpha: .1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    '$sign${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencySymbol(m.currency)}',
-                    style: TextStyle(
-                      color: amountColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
+                  Icon(
+                    m.status == MovementStatus.approved
+                        ? Icons.check_circle_rounded
+                        : m.status == MovementStatus.pending
+                            ? Icons.schedule_rounded
+                            : m.status == MovementStatus.cancelled
+                                ? Icons.block_rounded
+                                : Icons.cancel_rounded,
+                    size: 10,
+                    color: statusColor,
                   ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: m.status == MovementStatus.pending
-                          ? c.pendingBackground
-                          : statusColor.withValues(alpha: .1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          m.status == MovementStatus.approved
-                              ? Icons.check_circle_rounded
-                              : m.status == MovementStatus.pending
-                                  ? Icons.schedule_rounded
-                                  : m.status == MovementStatus.cancelled
-                                      ? Icons.block_rounded
-                                      : Icons.cancel_rounded,
-                          size: 10,
-                          color: statusColor,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(_statusLabel(m.status),
-                            style: TextStyle(
-                              color: statusColor,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                            )),
-                      ],
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      _statusLabel(m.status),
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -800,6 +756,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
               _detailsLine(
                   c, 'النوع', m.type == MovementType.debt ? 'دين' : 'تسديد'),
               _detailsLine(c, 'الحالة', _statusLabel(m.status)),
+              if(m.pendingExplanation!=null)_detailsLine(c,'سبب التعليق',m.pendingExplanation!),
               _detailsLine(c, 'المبلغ',
                   '${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencyCode(m.currency)}'),
               _detailsLine(c, 'التاريخ', _date(m.createdAt)),
@@ -852,10 +809,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
         ),
       );
 
-  Widget _reportBar(
-    AppThemeColors c,
-    Map<CurrencyCode, MovementPeriodTotals> totals,
-  ) {
+  Widget _reportBar(AppThemeColors c) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
       decoration: BoxDecoration(
@@ -879,7 +833,7 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                 color: c.petrol,
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(Icons.picture_as_pdf_outlined,
+              child: Icon(Icons.receipt_long_outlined,
                   color: Theme.of(context).brightness == Brightness.dark
                       ? AppColors.darkBackground
                       : Colors.white,
@@ -897,21 +851,20 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
                       fontWeight: FontWeight.w800,
                     )),
                 const SizedBox(height: 2),
-                Text('عرض ملخص الفترة المحددة',
+                Text('حفظ PDF للفترة المحددة، بجميع الحالات',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: c.muted, fontSize: 9)),
               ],
             )),
-            FilledButton(
-              onPressed: () => _showReport(c, totals),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(92, 32),
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 10),
+            Flexible(
+              child: MovementExportButton(
+                gateway: widget.state.financialGateway,
+                from: _from,
+                to: _to,
+                currency: _currency,
+                merchant: true,
               ),
-              child: const Text('إصدار التقرير'),
             ),
           ],
         ),
@@ -919,59 +872,4 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
     );
   }
 
-  void _showReport(
-    AppThemeColors c,
-    Map<CurrencyCode, MovementPeriodTotals> totals,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: c.card,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('كشف الحركة',
-                  style: TextStyle(
-                    color: c.petrol,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  )),
-              const SizedBox(height: 4),
-              Text('الفترة: ${_date(_from)} — ${_date(_to)}',
-                  style: TextStyle(color: c.muted, fontSize: 11)),
-              const SizedBox(height: 10),
-              for (final currency in CurrencyCode.values)
-                if (_currency == null || _currency == currency) ...[
-                  Text(FinanceDisplay.currencyName(currency),
-                      style: TextStyle(
-                          color: c.petrol, fontWeight: FontWeight.w800)),
-                  _detailsLine(
-                      c,
-                      'إجمالي الحركة',
-                      FinanceDisplay.amount(
-                          totals[currency]!.grossNonRejected)),
-                  _detailsLine(c, 'الديون المعتمدة',
-                      FinanceDisplay.amount(totals[currency]!.approvedDebts)),
-                  _detailsLine(c, 'المعلق',
-                      FinanceDisplay.amount(totals[currency]!.pending)),
-                  _detailsLine(
-                      c,
-                      'التسديد المعتمد',
-                      FinanceDisplay.amount(
-                          totals[currency]!.approvedPayments)),
-                  const SizedBox(height: 8),
-                ],
-              Text('التصدير إلى PDF غير متصل بعد بخدمة التقارير.',
-                  style: TextStyle(color: c.muted, fontSize: 10)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

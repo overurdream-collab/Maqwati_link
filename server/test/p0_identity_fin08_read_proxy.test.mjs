@@ -92,3 +92,44 @@ test('FIN08 read proxy: rejects missing authorization and prevents upstream leak
     authorization:session,account:customer}),
     e=>e.status===503 && !e.message.includes('db_secret'));
 });
+
+test('subscriptions are readable through the verified identity edge without exposing admin or receipt routes',async()=>{
+ const proxy=createIdentityFinanceReadProxy({financeBaseUrl:'http://fin08-private:8080/',fetchImpl:async()=>new Response('{"items":[]}',{headers:{'content-type':'application/json'}})});
+ for(const account of [merchant,customer])for(const suffix of ['catalog','mine'])assert.deepEqual(await proxy({method:'GET',url:'/v1/subscriptions/'+suffix,authorization:session,account}),{items:[]});
+ await assert.rejects(()=>proxy({method:'GET',url:'/admin/api/billing/requests',authorization:session,account:merchant}),{status:404});
+ await assert.rejects(()=>proxy({method:'GET',url:'/v1/subscriptions/requests/11111111-1111-4111-8111-111111111111/proof',authorization:session,account:customer}),{status:404});
+});
+
+test('financial read failures preserve status and fixed safe codes without leaking upstream details',async()=>{
+ for(const [status,code] of [[404,'not_found'],[409,'statement_changed'],[422,'invalid_input'],[429,'sync_capacity']]) {
+  const proxy=createIdentityFinanceReadProxy({financeBaseUrl:'http://fin08-private:8080/',
+   fetchImpl:async()=>new Response(JSON.stringify({error:'private-account',message:'private-phone-and-database-details'}),{status,headers:{'content-type':'application/json'}})});
+  await assert.rejects(()=>proxy({method:'GET',url:'/v1/financial/records',authorization:session,account:merchant}),
+   error=>error.status===status&&error.publicCode===code&&!error.message.includes('private'));
+ }
+});
+
+test('home queue parameters cross the Identity edge for both account roles', async()=>{
+  const forwarded=[];
+  const proxy=createIdentityFinanceReadProxy({
+    financeBaseUrl:'http://fin08-private:8080/',
+    fetchImpl:async url=>{
+      forwarded.push(url.pathname+url.search);
+      return new Response('{"ok":true}',{headers:{'content-type':'application/json'}});
+    },
+  });
+  const read=(account,url)=>proxy({method:'GET',url,account,authorization:session});
+  const valid=['/v1/financial/snapshot?home_sections=1',
+    '/v1/financial/changes?after=signed-cursor&wait=10&home_sections=1',
+    '/v1/financial/queue?bucket=needs_action&kind=activities&limit=50',
+    '/v1/financial/queue?bucket=relationships&limit=50'];
+  for(const account of [merchant,customer])
+    for(const url of valid) assert.deepEqual(await read(account,url),{ok:true});
+  for(const url of ['/v1/financial/snapshot?home_sections=2',
+    '/v1/financial/contacts?home_sections=1',
+    '/v1/financial/snapshot?home_sections=1&home_sections=1',
+    '/v1/financial/queue?kind=unrecognized',
+    '/v1/financial/records?kind=activities'])
+    await assert.rejects(()=>read(merchant,url),{status:400});
+  assert.deepEqual(forwarded,[...valid,...valid]);
+});

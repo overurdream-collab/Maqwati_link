@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "updated_on": "2026-12-10",
+  "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
+  "branch": "fix/financial-cycle-sync-scale",
+  "pull_request": "https://github.com/overurdream-collab/Maqwati_link/pull/2",
+  "phase": "cloud_verified_native_pilot_pending",
+  "production_deployment_performed": false,
+  "note": "Source results are pinned to source_commit; later documentation revisions have their own Git history and CI. A linked file is evidence location, not proof by itself.",
+  "steps": [
+    {
+      "id": "FC01",
+      "title": "قرارات المالك للدورة المالية",
+      "status": "documented",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/financial-cycle/DECISIONS_AR.md"
+      ],
+      "next_action": "التزم بالقرارات، واسأل عن أي قاعدة تجارية جديدة غير محسومة."
+    },
+    {
+      "id": "FC02",
+      "title": "المصدر المالي والإسقاطات والصلاحيات",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "server/test/financial_cycle.integration.test.mjs",
+        "docs/financial-cycle/REPORT_AR.md"
+      ],
+      "next_action": "حافظ على المصدر المعتمد والحمايات والعملات عند أي تعديل."
+    },
+    {
+      "id": "FC03",
+      "title": "الحفظ المشفر وإعادة الإرسال",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "test/services/financial_vault_test.dart",
+        "test/services/financial_offline_gateway_test.dart"
+      ],
+      "next_action": "أكمل قتل عملية Android وإعادة فتحها دون شبكة في P03."
+    },
+    {
+      "id": "FC04",
+      "title": "المزامنة والصفحات والكشف الأصلي",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "test/services/financial_records_pager_test.dart",
+        "docs/financial-cycle/benchmarks/ui-2026-12-07.json"
+      ],
+      "next_action": "قس الأداء على الهاتف والشبكة المحدودين في P04."
+    },
+    {
+      "id": "FC05",
+      "title": "مراقبة تيليجرام وحجب البيانات",
+      "status": "implemented_pending_live",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "server/test/operational_monitoring.test.mjs",
+        "deploy/monitoring/README_AR.md"
+      ],
+      "next_action": "اضبط القيم الخاصة على الخادم واختبر الوصول الفعلي في P05."
+    },
+    {
+      "id": "FC06",
+      "title": "الدورة الفعلية عبر الهوية والمال",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "server/test/phase_one_e2e.integration.test.mjs",
+        "docs/financial-cycle/REPORT_AR.md"
+      ],
+      "next_action": "أكمل SMS فعليًا على بيئة التجربة في P02."
+    },
+    {
+      "id": "FC07",
+      "title": "أحد عشر سيناريو متصفح مستقل",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/financial-cycle/benchmarks/ui-2026-12-07.json",
+        "qa/financial/smoke.mjs"
+      ],
+      "next_action": "لا تستبدل بها اختبار التطبيق الأصلي على جهازين."
+    },
+    {
+      "id": "FC08",
+      "title": "اختبار مليوني قيد والتنافس",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/financial-cycle/benchmarks/scale-2026-12-07.json",
+        "server/scripts/financial-scale.mjs"
+      ],
+      "next_action": "قس بيئة النشر الفعلية ولا تنسب نتيجة RAM إلى قرص الإنتاج."
+    },
+    {
+      "id": "FC09",
+      "title": "CI والبناء والتسليم للمراجعة",
+      "status": "delivered",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-01-financial-cycle.md",
+      "evidence": [
+        "docs/handover/evidence/ci-ec206700.json"
+      ],
+      "next_action": "راجع PR #2 وبوابات القبول؛ APK الافتراضي غير مهيأ لتجربة دخول."
+    },
+    {
+      "id": "DOC01",
+      "title": "تنظيم التوثيق والتسليم المستمر",
+      "status": "verified",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/steps/STEP-20261207-02-handover.md",
+      "evidence": [
+        "scripts/check_handover_docs.py",
+        ".github/scripts/check_feature_docs.py",
+        "docs/handover/evidence/documentation-validation.json"
+      ],
+      "next_action": "احفظ خطوة التسليم في PR #2، ثم استكمل أول بند قبول مفتوح بسجل جديد ونتيجة فعلية."
+    },
+    {
+      "id": "AND01",
+      "title": "فحص APK وحاجز توقيع release",
+      "status": "verified",
+      "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
+      "record": "docs/handover/steps/STEP-20261207-03-android-verification.md",
+      "evidence": [
+        "docs/handover/evidence/apk-static-d3d1fa2.json",
+        "scripts/verify_android_release_signing.py",
+        "test/screens/unified_auth_configured_widget_test.dart",
+        "docs/handover/evidence/ci-959aaf7.json",
+        "docs/handover/evidence/apk-static-959aaf7.json",
+        "docs/handover/evidence/android-environment-959aaf7.json",
+        "qa/android/inspect_apk.py",
+        "docs/handover/evidence/apk-signature-verification-959aaf7.json"
+      ],
+      "next_action": "احصل على الوصول إلى الهاتفين وخادم التجربة وإعداد تيليجرام الخاص، ثم أغلق P01–P07 بأدلة تشغيل فعلية."
+    },
+    {
+      "id": "P01",
+      "title": "تشغيل Android على جهازين",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "جهز APK مهيأ وسجل SHA والجهاز والتوقيع ونتائج الرحلة."
+    },
+    {
+      "id": "P02",
+      "title": "SMS فعلي وجلسات",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اختبر حسابي تجربة دون وضع الهاتف أو الرمز في السجل العام."
+    },
+    {
+      "id": "P03",
+      "title": "استمرارية أصلية دون إنترنت",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اقتل العملية وأعد الفتح ثم الشبكة وأثبت مصدرًا واحدًا لكل عملية."
+    },
+    {
+      "id": "P04",
+      "title": "أداء الهاتف والشبكة",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "قس الحفظ والمزامنة والذاكرة والإطارات على الجهاز المقصود."
+    },
+    {
+      "id": "P05",
+      "title": "تيليجرام حي",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اختبر وصول رسالة وعطل اصطناعي وعودة الخدمة وإعادة المحاولة."
+    },
+    {
+      "id": "P06",
+      "title": "بيئة النشر والاستعادة",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "وثق الترحيلات وHTTPS والصلاحيات والنسخ والاستعادة وخطة الرجوع."
+    },
+    {
+      "id": "P07",
+      "title": "اعتماد التجربة المحدودة",
+      "status": "pending",
+      "source_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+      "record": "docs/handover/ACCEPTANCE_AR.md",
+      "evidence": [],
+      "next_action": "اعرض أدلة P01–P06 على المالك وحدد مجموعة التجربة وخدماتها."
+    },
+    {
+      "id": "UI01",
+      "title": "اتساق الواجهات والتنقل والتمرير في التطبيقين",
+      "status": "verified",
+      "source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f",
+      "record": "docs/handover/steps/STEP-20261207-04-ui-review.md",
+      "evidence": [
+        "docs/ui-review/DECISIONS_AR.md",
+        "test/screens/ui_layout_audit_test.dart",
+        "docs/ui-review/evidence/local-results.json",
+        "docs/ui-review/evidence/source-hashes.json",
+        "docs/ui-review/evidence/ui-browser-f34da42.json",
+        "docs/ui-review/evidence/ci-f34da42.json",
+        "docs/handover/steps/STEP-20261207-05-ui-delivery.md"
+      ],
+      "next_action": "إغلاق تشغيل CI غير المنشأ على المصدر النهائي، ثم فحص Android الفعلي وفق الخطوة الخامسة. الوظائف المؤجلة مذكورة في تقرير UI؛ لا تدل verified على نشر/جهاز."
+    },
+    {
+      "id": "FC10",
+      "title": "التحقق المبكر من رقم العميل المحلي وإعادة فحص مزامنة الدين",
+      "status": "in_progress",
+      "source_commit": "860f8143f1ab6865b3588ffe93ced05b4c0e1bf0",
+      "record": "docs/handover/steps/STEP-20261208-01-offline-contact-sync.md",
+      "evidence": [
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/47904191421",
+        "test/services/financial_offline_gateway_test.dart",
+        "qa/financial/smoke.mjs"
+      ],
+      "next_action": "المرجع المذكور هو رأس الفشل؛ راجع نتيجة المتصفح على رأس الإصلاح ثم اختبر الهاتفين."
+    },
+    {
+      "id": "FC11",
+      "title": "توحيد حساب العميل وإضافة الدين والتسديد من التفاصيل",
+      "status": "implemented_pending_live",
+      "source_commit": "a3a7639ace4295e21401cfabe94f330e7e1a342e",
+      "record": "docs/handover/steps/STEP-20261209-01-merchant-customer-account.md",
+      "evidence": [
+        "qa/financial/merchant-account.mjs",
+        "test/screens/customers_screen_widget_test.dart",
+        "test/screens/shell_navigation_integration_test.dart"
+      ],
+      "next_action": "المرجع هو الأساس السابق. تحقق من رأس CI الجديد وابنِ نسخة حديثة على عنوان خادم اختبار متوافق قبل اختبار الجوالين."
+    },
+    {
+      "id": "FC12",
+      "title": "شرائح العملات في قائمة العملاء وتفاصيل الحساب",
+      "status": "implemented_pending_live",
+      "source_commit": "b1da916fdf44cda1b17c3da7a0afa30b2e6dc996",
+      "record": "docs/handover/steps/STEP-20261209-02-merchant-currency-strips.md",
+      "evidence": [
+        "test/screens/merchant_currency_balances_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "المرجع هو الأساس السابق. تحقق من فحوص الرأس الجديد وأعد بناء APK لاختبار العرض على الجوالين."
+    },
+    {
+      "id": "FC13",
+      "title": "توحيد وتصغير شرائح عملات رئيسية التاجر والعميل",
+      "status": "implemented_pending_live",
+      "source_commit": "222ba6a5cf47e74deccbf8918d2106a575bbd067",
+      "record": "docs/handover/steps/STEP-20261209-03-shared-home-currencies.md",
+      "evidence": [
+        "test/screens/home_currency_layout_test.dart",
+        "test/screens/customer_app_shell_widget_test.dart",
+        "qa/ui/home-currencies.mjs"
+      ],
+      "next_action": "المرجع هو الأساس السابق؛ راجع CI على الرأس الجديد واختبر APK مطابقًا على الهاتفين قبل النشر."
+    },
+    {
+      "id": "FC14",
+      "title": "التنبيه المالي أثناء فتح التطبيق وحفظ كشوف PDF",
+      "status": "implemented_pending_live",
+      "source_commit": "e4d3169f76bb1451895900d1534fd84e175f6b67",
+      "record": "docs/handover/steps/STEP-20261209-04-live-notifications-pdf.md",
+      "evidence": [
+        "test/services/report_pdf_output_test.dart",
+        "test/services/complete_ledger_statement_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "اختبار هاتفين: وصول التنبيهات داخل التطبيق من حساب مقابل وحفظ ملفات الحساب والحجز إلى مجلد يختاره المستخدم؛ إشعارات النظام خارج التطبيق والحملات ليست ضمن الإصلاح."
+    },
+    {
+      "id": "FC15",
+      "title": "شبكة مساحتي وصفحات خدمات التاجر",
+      "status": "implemented_pending_live",
+      "source_commit": "5c48ccb6c88395ff7eaf9c91bfe6330989b536ff",
+      "record": "docs/handover/steps/STEP-20261209-05-merchant-space-services.md",
+      "evidence": [
+        "test/screens/merchant_space_screen_widget_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "جرّب الشبكة والرجوع وتعديل المتجر وتنزيل كشف الحجز على APK مطابق. التقييمات وتحليلات المحتوى وإرسال الحملات بحاجة إلى ربط قبل اعتبارها جاهزة."
+    },
+    {
+      "id": "FC16",
+      "title": "إضافة العميل عبر جهات الهاتف أو QR",
+      "status": "implemented_pending_live",
+      "source_commit": "881015c2c1fa22008b8ca8ea1947511c8aa60958",
+      "record": "docs/handover/steps/STEP-20261209-06-merchant-contact-intake.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "test/widgets/merchant_customer_intake_test.dart",
+        "test/widgets/quick_actions/customer_qr_scanner_test.dart",
+        "server/test/p0_identity_http_postgres.test.mjs"
+      ],
+      "next_action": "حدّث خدمة الهوية على خادم الاختبار وابنِ APK مطابقًا؛ اختبر منتقي جهات الهاتف والكاميرا بين هاتفين ثم راجع الحفظ والتكرار دون اعتماد ضمني."
+    },
+    {
+      "id": "FC17",
+      "title": "توحيد الرجوع وترويسات صفحات التاجر والعميل وصفوف الاسم",
+      "status": "implemented_pending_live",
+      "source_commit": "c05da2c6d437aa4c6bd0fb3d41cdc1584cccfe21",
+      "record": "docs/handover/steps/STEP-20261209-07-unified-navigation-heading-rows.md",
+      "evidence": [
+        "test/screens/workspace_back_navigation_test.dart",
+        "test/screens/customers_screen_widget_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "اختبر الرجوع من القوائم والدفتر وتكبير الخط في APK بنفس الرأس من حسابين، ثم تحقق من CI قبل النشر."
+    },
+    {
+      "id": "FC18",
+      "title": "الثيم الأزرق الملكي وخيار كل العملات أولاً",
+      "status": "implemented_pending_live",
+      "source_commit": "18cde10bbd1d37f7bddd6f8c38b23f821780ecbe",
+      "record": "docs/handover/steps/STEP-20261209-08-royal-blue-currency-order.md",
+      "evidence": [
+        "test/theme/approved_ui_test.dart",
+        "test/screens/movement_screen_widget_test.dart"
+      ],
+      "next_action": "تحقق من فحوص الرأس وأعد بناء APK لاختبار الألوان وترتيب الفلاتر على الهاتفين."
+    },
+    {
+      "id": "FC19",
+      "title": "إعلانات الرئيسية من الأدمن حسب جمهور النشر",
+      "status": "implemented_pending_live",
+      "source_commit": "153af5dd3abc544c42a1d9101bc0e9488bcc3735",
+      "record": "docs/handover/steps/STEP-20261209-09-admin-home-banner-audiences.md",
+      "evidence": [
+        "server/test/home_banners.test.mjs",
+        "test/widgets/home_banners_test.dart",
+        "qa/admin/smoke.mjs"
+      ],
+      "next_action": "طبّق 023 على قاعدة المالية في الاختبار، حدّث الأدمن والمالية والهوية وHTTPS، وابنِ APK مطابقًا ثم افحص جمهور كل إعلان من جهازين."
+    },
+    {
+      "id": "FC20",
+      "title": "قائمة إضافة زجاجية صغيرة وألوان شريط التنقل",
+      "status": "implemented_pending_live",
+      "source_commit": "98050f60a4fe272ffb1826f94ea86970e67cbb47",
+      "record": "docs/handover/steps/STEP-20261209-10-glass-quick-add-bottom-bar.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "test/theme/approved_ui_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "ابنِ APK من الرأس المطابق واختبر المقاسات والكاميرا وتنقل الدورين على الجهازين."
+    },
+    {
+      "id": "FC21",
+      "title": "صفحة ضبط منظمة حسب الدور والوجهات المتاحة",
+      "status": "implemented_pending_live",
+      "source_commit": "ea57aa35ad6ed24a948789e6eadbec2ad4f14efd",
+      "record": "docs/handover/steps/STEP-20261209-11-account-settings.md",
+      "evidence": [
+        "test/widgets/account_settings_page_test.dart",
+        "qa/ui/settings.mjs"
+      ],
+      "next_action": "اختبر APK مطابقًا على الهاتفين، وتحقق من الباقات والعمل وموظفي التاجر وكود العميل بخادم الاختبار."
+    },
+    {
+      "id": "FC22",
+      "title": "تفعيل الهوية الوردية في التسجيل والضبط",
+      "status": "implemented_pending_live",
+      "source_commit": "c2143b47d386008008251b4a38a2cf29226cbb1e",
+      "record": "docs/handover/steps/STEP-20261209-12-pink-appearance.md",
+      "evidence": [
+        "test/widgets/account_appearance_test.dart",
+        "test/screens/fin25_pilot_test.dart",
+        "test/screens/session_restore_test.dart",
+        "test/screens/unified_auth_configured_widget_test.dart"
+      ],
+      "next_action": "ابنِ APK من الرأس المطابق واختبر حفظ اللون عبر إعادة الفتح في حسابَي تجربة، مع فصل النهاري والليلي."
+    },
+    {
+      "id": "FC23",
+      "title": "مطابقة بطاقات العملات مع حجم الإعلان",
+      "status": "implemented_pending_live",
+      "source_commit": "8871b6d6eb2ae275b35574a3ca3876c2007cddbf",
+      "record": "docs/handover/steps/STEP-20261209-13-home-currency-cards.md",
+      "evidence": [
+        "test/screens/home_currency_layout_test.dart",
+        "test/screens/customer_app_shell_widget_test.dart",
+        "qa/ui/home-currencies.mjs"
+      ],
+      "next_action": "ابنِ APK من الرأس المطابق وجرّب مقارنة الحجم والسحب على الهاتفين."
+    },
+    {
+      "id": "FC24",
+      "title": "فصل طلبات الارتباط وتوحيد قوائم الرئيسية واعتماد الدفعة المستلمة",
+      "status": "implemented_pending_live",
+      "source_commit": "ccf9f92b5a46abaa740b54f0fd8c9d062568aabb",
+      "record": "docs/handover/steps/STEP-20261209-14-home-queues-merchant-receipts.md",
+      "evidence": [
+        "qa/ui/home-queues.mjs",
+        "qa/financial/merchant-account.mjs",
+        "server/test/merchant_receipt.integration.test.mjs",
+        "test/screens/home_financial_assistant_navigation_test.dart"
+      ],
+      "next_action": "حدّث خادم التجربة بتطبيق ترحيل SQL ثم ابنِ APK مطابقًا واختبر الدورين على جهازين."
+    },
+    {
+      "id": "FC25",
+      "title": "تصدير الحركة وترتيب مساحتي والعملاء",
+      "status": "implemented_pending_live",
+      "source_commit": "c5052826d4e2ac04c4e808e6a86d4a5901cbdc65",
+      "record": "docs/handover/steps/STEP-20261209-15-movement-space-customers.md",
+      "evidence": [
+        "test/screens/customers_screen_widget_test.dart",
+        "test/screens/merchant_currency_balances_test.dart",
+        "qa/financial/merchant-account.mjs",
+        "qa/ui/movement-report.mjs",
+        "test/widgets/movement_report_test.dart"
+      ],
+      "next_action": "اختبر التصدير وأزرار المتجر وحسابات العملاء على APK مطابق باتصال بخادم التجربة."
+    },
+    {
+      "id": "FC26",
+      "title": "بطاقة بيانات العميل وكشف الحساب بعرض الشاشة",
+      "status": "implemented_pending_live",
+      "source_commit": "7e10f55eebe534cec45fc45af1f3de76a5f66758",
+      "record": "docs/handover/steps/STEP-20261209-16-customer-account-table.md",
+      "evidence": [
+        "test/screens/customer_details_screen_widget_test.dart",
+        "test/widgets/customer_statement_pdf_test.dart"
+      ],
+      "next_action": "ابنِ APK مطابقًا وجرّب قراءة كشف طويل وتصديره بعد اختيار عميل."
+    },
+    {
+      "id": "FC27",
+      "title": "قائمة الإضافة فوق شريط التنقل",
+      "status": "implemented_pending_live",
+      "source_commit": "8a6d76e23d4f1900d265b15a4c29ebd700068176",
+      "record": "docs/handover/steps/STEP-20261209-17-quick-add-above-bottom-nav.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "qa/financial/merchant-account.mjs"
+      ],
+      "next_action": "ابنِ APK مطابقًا وتحقق من المسافة والشريط وإغلاق القائمة من جهاز Android."
+    },
+    {
+      "id": "FC28",
+      "title": "فصل الإضافة السريعة عن سجل المطالبات",
+      "status": "implemented_pending_live",
+      "source_commit": "17aec95e46ee0ecc405e89a767fd08f1355b1286",
+      "record": "docs/handover/steps/STEP-20261209-18-direct-quick-actions.md",
+      "evidence": [
+        "test/screens/merchant_quick_actions_test.dart",
+        "test/widgets/merchant_quick_contact_picker_test.dart",
+        "qa/financial/merchant-account.mjs",
+        "qa/financial/smoke.mjs"
+      ],
+      "next_action": "ابنِ APK مطابقًا وجرّب الحفظ والإلغاء والاختيار والبحث ومسح الكود على الهاتف."
+    },
+    {
+      "id": "FC29",
+      "title": "توحيد هوية الدخول وحركة وصول الحجوزات",
+      "status": "implemented_pending_live",
+      "source_commit": "b3069a3598a0141f4033b84a1ae60b868a9798f0",
+      "record": "docs/handover/steps/STEP-20261209-19-login-booking-notification-identity.md",
+      "evidence": [
+        "test/screens/auth_screens_widget_test.dart",
+        "test/screens/unified_auth_configured_widget_test.dart",
+        "server/test/bookings.integration.test.mjs",
+        "qa/ui/booking-arrivals.mjs"
+      ],
+      "next_action": "حدّث خادم التجربة والبوابة، وابنِ APK مطابقًا؛ تحقق على الجهازين من الحركة ومن دخول OTP بقناة SMS الاختبار."
+    },
+    {
+      "id": "FC30",
+      "title": "اعتماد الحجوزات وتسليمها وتحويلها إلى مديونية معلقة",
+      "status": "implemented_pending_live",
+      "source_commit": "08e353bbe6199e11a0f1d4c1a3d653632cfb80e9",
+      "record": "docs/handover/steps/STEP-20261209-20-booking-fulfillment.md",
+      "evidence": [
+        "server/test/bookings.integration.test.mjs",
+        "qa/ui/booking-fulfillment.mjs"
+      ],
+      "next_action": "طبّق 025 في بيئة التجربة بعد 024، وحدّث خادم المالية والبوابة، وابنِ APK مطابقًا واختبر بالجهازين."
+    },
+    {
+      "id": "FC31",
+      "title": "تاريخ الحجز بتوقيت صنعاء ومشاركة الكشوف وصندوق التنبيهات",
+      "status": "implemented_pending_live",
+      "source_commit": "c5e7d9a9d9789de567df233a522c279b036e1a92",
+      "record": "docs/handover/steps/STEP-20261210-01-booking-cutoff-pdf-inbox.md",
+      "evidence": [
+        "server/test/bookings.integration.test.mjs",
+        "test/screens/client_store_booking_sheet_widget_test.dart",
+        "qa/financial/merchant-account.mjs",
+        "qa/ui/booking-fulfillment.mjs",
+        "server/test/notifications_inbox.integration.test.mjs",
+        "server/test/p0_identity_fin08_write_proxy.test.mjs",
+        "test/widgets/notification_inbox_test.dart"
+      ],
+      "next_action": "حدّث خادم المالية والهوية والبوابة وAPK في بيئة تجربة معزولة، ثم جرّب قائمة المشاركة من Android والدورين."
+    },
+    {
+      "id": "FC32",
+      "title": "طلبات الارتباط في الرئيسية والتنبيهات",
+      "status": "implemented_pending_live",
+      "source_commit": "43cbf0b50c38d2fa1b1339ba1fee18e294cb2644",
+      "record": "docs/handover/steps/STEP-20261210-02-relationship-arrival-home.md",
+      "evidence": [
+        "server/test/notifications_inbox.integration.test.mjs",
+        "server/test/p0_identity_fin08_read_proxy.test.mjs",
+        "test/widgets/home_relationship_badge_test.dart"
+      ],
+      "next_action": "حدّث المالية والهوية في بيئة الاختبار الموجودة ثم تحقق من المسح والعدّاد والتنبيه على الجهازين."
+    }
+  ],
+  "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
+  "current_ui_source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f",
+  "ui_evidence": "docs/ui-review/evidence/local-results.json"
+}

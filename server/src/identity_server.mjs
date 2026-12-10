@@ -79,7 +79,8 @@ const respond=(res,status,value,extraHeaders={})=>{
 };
 const api=createServer(async(req,res)=>{
   try {
-    const path=new URL(req.url || '/', 'http://localhost').pathname;
+    const url=new URL(req.url || '/', 'http://localhost');
+    const path=url.pathname;
     if(req.method==='GET' && path==='/healthz') {
       // Database and schema must be present before accepting a phone proof.
       // Never reveal connection strings, table contents or key material.
@@ -92,19 +93,21 @@ const api=createServer(async(req,res)=>{
       }
     }
     if(req.method==='GET' && path==='/v1/identity/me')
-      return respond(res,200,await logic.me(req.headers.authorization));
+      return respond(res,200,await logic.me(req.headers.authorization,{
+        shareContact:url.searchParams.get('include')==='contact-qr'
+      }));
     // Financial data through the already-networked Identity service.
     // Validate this session before calling FIN08; FIN08 also verifies its JWT.
-    const isFinancePath=path.startsWith('/v1/merchant/') ||
-      path.startsWith('/v1/customer/') || path.startsWith('/v1/relationships/');
-    if(req.method==='GET' && isFinancePath) {
+    const isFinancePath=path.startsWith('/v1/financial/') || path.startsWith('/v1/diagnostics/') || path.startsWith('/v1/merchant/') ||
+      path.startsWith('/v1/customer/') || path.startsWith('/v1/relationships/') || path.startsWith('/v1/subscriptions/') || path.startsWith('/v1/staff/') || path.startsWith('/v1/engagement/');
+    if(req.method==='GET' && (isFinancePath || path==='/v1/home/banners' || path==='/v1/notifications/inbox')) {
       const account=(await logic.me(req.headers.authorization)).account;
       const budget=financeLimiter.check(account.id,'read');
       if(!budget.allowed) return respond(res,429,{error:'Too many financial requests'},
         {'retry-after':String(budget.retryAfterSeconds)});
       return respond(res,200,await financeRead({
         method:req.method,url:req.url,
-        authorization:req.headers.authorization,account
+        authorization:req.headers.authorization,account,workspace:req.headers['x-merchant-workspace']
       }));
     }
     if(req.method==='POST' && isFinancePath) {
@@ -114,10 +117,10 @@ const api=createServer(async(req,res)=>{
       const budget=financeLimiter.check(account.id,'write');
       if(!budget.allowed) return respond(res,429,{error:'Too many financial requests'},
         {'retry-after':String(budget.retryAfterSeconds)});
-      const body=await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : 65536);
+      const body=await readBody(req, path==='/v1/merchant/storefront' ? 28_000_000 : (path.startsWith('/v1/engagement/')||/^\/v1\/relationships\/[a-f0-9-]{36}\/operations$/i.test(path))?6_800_000 : /^\/v1\/subscriptions\/requests\/[a-f0-9-]{36}\/proof$/i.test(path) ? 6_800_000 : 65536);
       const result=await financeWrite({
         url:req.url,authorization:req.headers.authorization,account,body,
-        idempotencyKey:req.headers['idempotency-key']
+        idempotencyKey:req.headers['idempotency-key'],workspace:req.headers['x-merchant-workspace']
       });
       return respond(res,result.status,result.data);
     }
@@ -147,7 +150,7 @@ const api=createServer(async(req,res)=>{
     });
     return respond(res,200,result);
   } catch(e) {
-    if(e instanceof IdentityError) return respond(res,e.status,{error:e.message});
+    if(e instanceof IdentityError) return respond(res,e.status,{error:e.publicCode??e.message,...(e.publicCode?{message:e.message}:{})});
     // Never log body, phone, proof, credentials or SQL details.
     console.error('Identity request failed:',e?.name || 'InternalError');
     return respond(res,500,{error:'Identity service unavailable'});

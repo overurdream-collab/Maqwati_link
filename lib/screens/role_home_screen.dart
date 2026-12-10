@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
+import '../services/offline/financial_vault.dart';
+import '../services/client_diagnostics.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/app_models.dart';
@@ -8,8 +12,10 @@ import '../services/fin14_batch_gateway.dart';
 import '../services/fin15_amendment_gateway.dart';
 import '../services/fin16_credit_gateway.dart';
 import '../services/identity_session_client.dart';
+import '../services/identity_session_coordinator.dart';
 import '../services/maqwati_api_config.dart';
 import '../services/session_store.dart';
+import '../theme/account_appearance.dart';
 import 'customer_app_shell.dart';
 import 'fin08_customer_claims_screen.dart';
 import 'fin08_customer_relationships_screen.dart';
@@ -59,6 +65,8 @@ class RoleHomeScreen extends StatefulWidget {
 
 class _RoleHomeScreenState extends State<RoleHomeScreen> {
   http.Client? _http;
+  Future<FinancialVault>? _vault;
+  IdentitySessionCoordinator? _sessions;
   Fin08ClaimsGateway? _gateway;
   Fin14BatchGateway? _batchGateway;
   Fin15AmendmentGateway? _amendmentGateway;
@@ -82,12 +90,26 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
         _configError = 'عنوان الخادم غير مهيأ. لا يمكن عرض أي بيانات.';
       } else {
         _http = http.Client();
+        _sessions = IdentitySessionCoordinator(
+          session: widget.session,
+          client: IdentitySessionClient(baseUri: origin, httpClient: _http!),
+          store: widget.store ?? SessionStore.instance,
+          deviceId: IdentitySessionCoordinator.storedDeviceId,
+        );
+        _vault = FinancialVault.open(
+            owner: widget.session.id,
+            role: widget.session.role,
+            origin: origin.origin);
         final transport = Fin08HttpClaimsGateway(
           baseUri: origin,
+          vault: _vault,
           client: _http!,
-          accessToken: () async => widget.session.accessToken,
+          accessToken: _sessions!.accessToken,
+          onUnauthorized: _sessions!.refreshAfterUnauthorized,
         );
         _gateway = transport;
+        transport.startOutbox();
+        ClientDiagnostics.instance.attach(transport.queueDiagnostic);
         _batchGateway ??= Fin14HttpBatchGateway(transport);
         _amendmentGateway ??= Fin15HttpAmendmentGateway(transport);
         _ledgerGateway ??= Fin13HttpLedgerGateway(transport);
@@ -98,6 +120,11 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
 
   @override
   void dispose() {
+    ClientDiagnostics.instance.detach();
+    final gateway = _gateway;
+    if (gateway is Fin08HttpClaimsGateway) unawaited(gateway.stopOutbox());
+    final vault = _vault;
+    if (vault != null) unawaited(vault.then((v) => v.close()));
     _http?.close();
     super.dispose();
   }
@@ -110,7 +137,29 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
     }
   }
 
+  Future<String> _ownCustomerPhone() async {
+    final coordinator = _sessions;
+    if (!_isCustomer || coordinator == null) {
+      throw const IdentitySessionException('حساب عميل موثق مطلوب.');
+    }
+    final token = await coordinator.accessToken();
+    try {
+      return await coordinator.client.customerContactPhone(
+          accessToken: token, customerId: widget.session.id);
+    } on IdentitySessionException catch (error) {
+      if (error.statusCode != 401) rethrow;
+      final renewed = await coordinator.refreshAfterUnauthorized(token);
+      return await coordinator.client.customerContactPhone(
+          accessToken: renewed, customerId: widget.session.id);
+    }
+  }
+
   Future<void> _logout() async {
+    ClientDiagnostics.instance.detach();
+    final gateway = _gateway;
+    if (gateway is Fin08HttpClaimsGateway) await gateway.stopOutbox();
+    await _sessions?.stop();
+    final session = _sessions?.session ?? widget.session;
     if (widget.onLoggedOut == null) {
       final origin = MaqwatiApiConfig.origin;
       if (origin != null) {
@@ -122,8 +171,8 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
         );
         try {
           await client.logout(
-            accessToken: widget.session.accessToken,
-            refreshToken: widget.session.refreshToken,
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken,
           );
         } on Exception {
           // Revocation is best effort; local clear still signs the user out.
@@ -143,6 +192,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
       onLoggedOut();
       return;
     }
+    AppearanceScope.read(context)?.clear();
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
@@ -182,15 +232,18 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
     final gateway = _gateway;
     if (widget.usePremiumUi && _configError == null && gateway != null) {
       final toggleTheme = widget.onToggleTheme ?? () {};
+      final isDark = Theme.of(context).brightness == Brightness.dark;
       if (_isMerchant) {
         return MerchantAppShell(
-          isDark: widget.isDark,
+          isDark: isDark,
           onToggleTheme: toggleTheme,
           merchantId: widget.session.id,
           accountName: widget.session.displayName ?? 'حساب التاجر',
           gateway: gateway,
           ledgerGateway: _ledgerGateway,
           amendmentGateway: _amendmentGateway,
+          batchGateway: _batchGateway,
+          creditGateway: _creditGateway,
           onOpenFin08: _openFin08,
           onLogout: _logout,
           readOnly: true,
@@ -198,9 +251,10 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
       }
       if (_isCustomer) {
         return CustomerAppShell(
-          isDark: widget.isDark,
+          isDark: isDark,
           onToggleTheme: toggleTheme,
           customerId: widget.session.id,
+          loadCustomerContactPhone: _sessions == null ? null : _ownCustomerPhone,
           verifiedSession: true,
           customerName: widget.session.displayName ?? 'حساب العميل',
           claimsGateway: gateway,
@@ -278,7 +332,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
 
     final safeIndex = tabs.isEmpty ? 0 : _index.clamp(0, tabs.length - 1);
     return Scaffold(
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
         title: Text(widget.session.displayName == null
             ? 'مقوتي لينك'
             : 'مقوتي لينك — ${widget.session.displayName}'),

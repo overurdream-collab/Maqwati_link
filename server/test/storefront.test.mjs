@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeStorefront, StorefrontService } from '../src/storefront.mjs';
 
+function policyFixture(pool) {
+  return { query: async (sql, params) => {
+    if (sql.startsWith('SELECT enabled FROM commercial_service_flags')) return {rows:[{enabled:true}],rowCount:1};
+    if (sql.includes('SELECT require_subscription') || sql.includes('pg_advisory_xact_lock') || sql.includes('FROM account_subscriptions') || sql.includes('FROM merchant_subscriptions') || sql.includes('FROM admin_media_moderation')) return {rows:[],rowCount:0};
+    return pool.query(sql, params);
+  }};
+}
+
 const b64 = (text) => Buffer.from(text).toString('base64');
 
 test('storefront normalizes profile, banner, ads and media', () => {
@@ -63,6 +71,8 @@ test('storefront keeps the merchant id when no storefront row exists yet', async
   const queries = [];
   const pool = {
     query: async (sql) => {
+      if (sql.startsWith('SELECT enabled FROM commercial_service_flags')) return { rows: [{enabled:true}], rowCount:1 };
+      if (sql.includes('SELECT require_subscription') || sql.includes('pg_advisory_xact_lock') || sql.includes('FROM account_subscriptions') || sql.includes('FROM merchant_subscriptions') || sql.includes('FROM admin_media_moderation')) return {rows:[],rowCount:0};
       queries.push(sql);
       if (sql.includes('FROM merchant_relationships')) return { rowCount: 1, rows: [{}] };
       if (sql.includes('FROM merchant_profiles')) {
@@ -79,7 +89,7 @@ test('storefront keeps the merchant id when no storefront row exists yet', async
       throw new Error('unexpected query');
     },
   };
-  const service = new StorefrontService({ pool });
+  const service = new StorefrontService({ pool: policyFixture(pool),tx:fn=>fn(policyFixture(pool)) });
   const merchant = await service.merchant({ id: 'm1' });
   assert.equal(merchant.merchant_id, 'm1');
   assert.equal(merchant.store_name, 'متجر السدر');
@@ -105,7 +115,7 @@ test('public storefront directory lists published stores with booking availabili
       };
     },
   };
-  const service = new StorefrontService({ pool });
+  const service = new StorefrontService({ pool: policyFixture(pool),tx:fn=>fn(policyFixture(pool)) });
   const result = await service.listPublic({ id: 'c1' }, { limit: 10 });
   assert.equal(result.items[0].store_name, 'متجر السدر');
   assert.equal(result.items[0].accepts_bookings, true);
@@ -130,7 +140,7 @@ test('public storefront detail returns published storefront without a relationsh
       };
     },
   };
-  const service = new StorefrontService({ pool });
+  const service = new StorefrontService({ pool: policyFixture(pool),tx:fn=>fn(policyFixture(pool)) });
   const detail = await service.publicDetail({ id: 'c1' }, 'm1');
   assert.equal(detail.merchant_id, 'm1');
   assert.equal(detail.store_name, 'متجر مخصص');
@@ -139,7 +149,7 @@ test('public storefront detail returns published storefront without a relationsh
 
 test('public storefront detail hides unpublished stores', async () => {
   const pool = { query: async () => ({ rows: [] }) };
-  const service = new StorefrontService({ pool });
+  const service = new StorefrontService({ pool: policyFixture(pool),tx:fn=>fn(policyFixture(pool)) });
   await assert.rejects(service.publicDetail({ id: 'c1' }, 'm1'), {
     status: 404,
   });

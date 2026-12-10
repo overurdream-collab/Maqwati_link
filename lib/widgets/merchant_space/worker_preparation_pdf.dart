@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' as material;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import '../../services/report_pdf_output.dart';
 import 'package:printing/printing.dart';
 
 import 'merchant_space_models.dart';
@@ -55,16 +56,15 @@ abstract final class WorkerPreparationPdf {
     return doc.save();
   }
 
-  static Future<bool> share(Uint8List bytes, DateTime day) => Printing.sharePdf(
-        bytes: bytes,
-        filename: 'maqwati_workers_${_date(day)}.pdf',
-      );
+  static Future<bool> share(Uint8List bytes, DateTime day) =>
+      ReportPdfOutput.share(bytes, 'maqwati_workers_${_date(day)}.pdf');
 
   static Future<bool> print(Uint8List bytes, DateTime day) =>
-      Printing.layoutPdf(
-        name: 'maqwati_workers_${_date(day)}.pdf',
-        onLayout: (_) async => bytes,
-      );
+      Printing.layoutPdf(name: 'maqwati_workers_${_date(day)}.pdf',
+          onLayout: (_) async => bytes);
+
+  static Future<bool> save(Uint8List bytes, DateTime day) =>
+      ReportPdfOutput.save(bytes, 'maqwati_workers_${_date(day)}.pdf');
 
   static Future<Uint8List> _page({
     required DateTime day,
@@ -137,12 +137,16 @@ abstract final class WorkerPreparationPdf {
       write(r.item, 517, y + 12, 188, size: 19);
       write('${r.bundles}', 312, y + 10, 75, size: 25, bold: true);
       write(r.pickupTime, 218, y + 12, 105, size: 20);
+      if (r.status == ReservationStatus.awaitingConfirmation) {
+        write('غير معتمد', 218, y + 38, 105, size: 14, bold: true,
+            color: const ui.Color(0xFFA15214));
+      }
     }
     rect(35, 1060, 724, 1, const ui.Color(0xFFE0E3F9));
     write('نسخة للتجهيز فقط • لا تتضمن بيانات مالية أو أرقام هواتف', 751, 1072,
         695,
         size: 15);
-    write('مسودة محلية: تأكد من مطابقة الطلبات قبل التسليم', 751, 1091, 695,
+    write('لا تجهّز الحجز غير المعتمد قبل تأكيده.', 751, 1091, 695,
         size: 14);
     final picture = recorder.endRecording();
     final image =

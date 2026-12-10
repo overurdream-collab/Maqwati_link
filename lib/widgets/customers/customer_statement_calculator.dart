@@ -19,8 +19,11 @@ class CustomerStatement {
     required this.rows,
     required this.allPeriodRows,
     required this.hasApprovedRelationship,
+    this.serverVerified = false,
+    this.completeRows = true,
   });
 
+  final bool serverVerified, completeRows;
   final String customerId;
   final CurrencyCode currency;
   final DateTime from;
@@ -49,6 +52,7 @@ abstract final class CustomerStatementCalculator {
     required Iterable<RelationshipModel> relationships,
     required Iterable<MovementModel> movements,
     MovementStatus? filter,
+    bool includeUnlinked = false,
   }) {
     final fromDay = DateTime(from.year, from.month, from.day);
     final toExclusive = DateTime(to.year, to.month, to.day + 1);
@@ -71,7 +75,7 @@ abstract final class CustomerStatementCalculator {
         merchantId.isNotEmpty &&
         m.merchantId == merchantId &&
         m.currency == currency &&
-        relationIds.contains(m.relationshipId));
+        (includeUnlinked || relationIds.contains(m.relationshipId)));
 
     var opening = Decimal.zero;
     var debts = Decimal.zero;

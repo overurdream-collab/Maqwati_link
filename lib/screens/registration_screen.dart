@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:flutter/services.dart';
 
 import '../features/auth/auth_input_validation.dart';
@@ -7,6 +8,7 @@ import '../services/fin25_otp_client.dart';
 import '../services/maqwati_api_config.dart';
 import 'fin25_otp_screen.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/premium_tokens.dart';
 import '../widgets/auth/premium_auth_brand_hero.dart';
 
@@ -35,6 +37,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   final _confirmPin = TextEditingController();
   RegistrationRole _selectedRole = RegistrationRole.merchant;
   bool _showPin = false;
+  ProfileGender _profileGender = ProfileGender.unspecified;
 
   @override
   void dispose() {
@@ -79,17 +82,26 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         onToggleTheme: widget.onToggleTheme,
         requestedRole: _selectedRole.name,
         displayName: _name.text.trim(),
+        registrationPink: _profileGender == ProfileGender.female,
       ),
     ));
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+        data: AppTheme.build(
+          dark: Theme.of(context).brightness == Brightness.dark,
+          pink: _profileGender == ProfileGender.female,
+        ),
+        child: Builder(builder: _registrationForm),
+      );
+
+  Widget _registrationForm(BuildContext context) {
     final c = context.colors;
     final isDarkNow = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: c.background,
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
         title: const Text('إنشاء حساب جديد',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         actions: [
@@ -187,6 +199,29 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                   ),
                                 ],
                               ),
+                            ),
+                            const SizedBox(height: 13),
+                            DropdownButtonFormField<ProfileGender>(
+                              key: const Key('register_profile_gender'),
+                              initialValue: ProfileGender.unspecified,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'الجنس (اختياري)',
+                                helperText: 'يُستخدم لاختيار لون الواجهة فقط',
+                                helperMaxLines: 2,
+                              ),
+                              items: [
+                                for (final item in ProfileGender.values)
+                                  DropdownMenuItem(
+                                    value: item,
+                                    child: Text(item.title),
+                                  ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => _profileGender = value);
+                                }
+                              },
                             ),
                             const SizedBox(height: 19),
                             TextFormField(

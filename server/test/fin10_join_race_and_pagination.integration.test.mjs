@@ -43,8 +43,14 @@ test('FIN-10: concurrent phone verification never loses invites and microsecond 
         'race-claim-a-'+suffix);
       const b=await store.createClaim(m1,{contact_id:c1.id,amount:'20.2500',currency:'USD'},
         'race-claim-b-'+suffix);
-      await pool.query('UPDATE merchant_claims SET created_at=now() WHERE id IN($1,$2)',
-        [a.claim.id,b.claim.id]);
+      const fixture=await pool.connect();
+      try {
+        await fixture.query('BEGIN');
+        await fixture.query('ALTER TABLE merchant_claims DISABLE TRIGGER financial_claim_recorded_provenance');
+        await fixture.query('UPDATE merchant_claims SET created_at=now() WHERE id IN($1,$2)',[a.claim.id,b.claim.id]);
+        await fixture.query('ALTER TABLE merchant_claims ENABLE TRIGGER financial_claim_recorded_provenance');
+        await fixture.query('COMMIT');
+      } catch(e){await fixture.query('ROLLBACK');throw e;} finally{fixture.release();}
       const inbox=await store.claimsInbox(customer,{limit:1});
       assert.ok(inbox.next_cursor);
       const next=await store.claimsInbox(customer,{limit:1,cursor:inbox.next_cursor});

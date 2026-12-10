@@ -1,0 +1,2 @@
+# Local APK inspection only; not an application/runtime dependency.
+androguard==4.1.3

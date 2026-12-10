@@ -1,16 +1,16 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../features/auth/auth_input_validation.dart';
 import '../services/fin25_otp_client.dart';
 import '../services/maqwati_api_config.dart';
+import '../theme/account_appearance.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/premium_tokens.dart';
 import '../widgets/auth/login_feature_highlights.dart';
 import '../widgets/auth/premium_auth_brand_hero.dart';
 import 'fin25_otp_screen.dart';
-import 'notification_design_preview_screen.dart';
 import 'registration_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -30,25 +30,21 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _phone = TextEditingController();
-  final _pin = TextEditingController();
-  bool _showPin = false;
+  bool _previewPink = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppearanceScope.maybeOf(context)?.hasAccount == true) {
+      // The public preview is deliberately not a remembered account setting.
+      _previewPink = false;
+    }
+  }
 
   @override
   void dispose() {
     _phone.dispose();
-    _pin.dispose();
     super.dispose();
-  }
-
-  void _notConnected(String action) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '$action غير متاح حتى توصيل المصادقة الآمنة بالخادم. '
-          'لا تُفتح الحسابات بمجرد تعبئة البيانات.',
-        ),
-      ),
-    );
   }
 
   void _supportUnavailable() {
@@ -62,36 +58,38 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _signInWithSms() {
+    if (!_formKey.currentState!.validate()) return;
     final String phone;
     try {
       phone = Fin25OtpClient.normalizeYemeniPhone(_phone.text);
     } on Fin25OtpException catch (error) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
       return;
     }
     final origin = MaqwatiApiConfig.origin;
     if (origin == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('لم يُجهَّز عنوان خدمة تسجيل الدخول الآمن لهذا الإصدار.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'لم يُجهَّز عنوان خدمة تسجيل الدخول الآمن لهذا الإصدار.',
+          ),
+        ),
+      );
       return;
     }
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => Fin25OtpScreen(
-        phone: phone,
-        baseUri: origin,
-        identityBaseUri: origin,
-        isDark: widget.isDark,
-        onToggleTheme: widget.onToggleTheme,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Fin25OtpScreen(
+          phone: phone,
+          baseUri: origin,
+          identityBaseUri: origin,
+          isDark: widget.isDark,
+          onToggleTheme: widget.onToggleTheme,
+          appearancePreviewPink: _previewPink,
+        ),
       ),
-    ));
-  }
-
-  void _signIn() {
-    if (!_formKey.currentState!.validate()) return;
-    _notConnected('تسجيل الدخول');
+    );
   }
 
   InputDecoration _inputDecoration(BuildContext context) {
@@ -101,9 +99,9 @@ class _LoginScreenState extends State<LoginScreen> {
       c.card,
     );
     OutlineInputBorder outline(Color color) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(color: color),
-        );
+      borderRadius: BorderRadius.circular(30),
+      borderSide: BorderSide(color: color),
+    );
     return InputDecoration(
       filled: true,
       fillColor: c.card,
@@ -118,7 +116,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.build(dark: widget.isDark, pink: _previewPink),
+    child: Builder(builder: _buildLogin),
+  );
+
+  Widget _buildLogin(BuildContext context) {
     final c = context.colors;
     final compact = MediaQuery.sizeOf(context).height < 860;
     return Scaffold(
@@ -153,7 +156,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           height: 90,
                           width: double.infinity,
                           child: CustomPaint(
-                            painter: const _ApprovedLoginWavesPainter(),
+                            painter: _ApprovedLoginWavesPainter(
+                              context.premium,
+                            ),
                           ),
                         ),
                       ),
@@ -173,114 +178,139 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              LayoutBuilder(builder: (context, constraints) {
-                                final heroWidth =
-                                    constraints.maxWidth + (compact ? 24 : 36);
-                                final heroHeight =
-                                    (heroWidth * .69).clamp(210.0, 270.0);
-                                return SizedBox(
-                                  height: heroHeight,
-                                  child: Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Positioned.fill(
-                                        child: OverflowBox(
-                                          minWidth: heroWidth,
-                                          maxWidth: heroWidth,
-                                          minHeight: heroHeight,
-                                          maxHeight: heroHeight,
-                                          child: PremiumAuthBrandHero(
-                                            displayHeight: heroHeight,
-                                            artFraction: .53,
-                                            referenceStyle: true,
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final heroWidth =
+                                      constraints.maxWidth +
+                                      (compact ? 24 : 36);
+                                  final heroHeight = (heroWidth * .69).clamp(
+                                    210.0,
+                                    270.0,
+                                  );
+                                  return SizedBox(
+                                    height: heroHeight,
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Positioned.fill(
+                                          child: OverflowBox(
+                                            minWidth: heroWidth,
+                                            maxWidth: heroWidth,
+                                            minHeight: heroHeight,
+                                            maxHeight: heroHeight,
+                                            child: PremiumAuthBrandHero(
+                                              displayHeight: heroHeight,
+                                              artFraction: .53,
+                                              referenceStyle: true,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      Positioned(
-                                        top: 20,
-                                        left: 0,
-                                        right: 0,
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Container(
-                                              decoration: BoxDecoration(
-                                                color: context.premium.surface,
-                                                borderRadius:
-                                                    BorderRadius.circular(27),
-                                                border: Border.all(
+                                        Positioned(
+                                          top: 20,
+                                          left: 0,
+                                          right: 0,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Container(
+                                                decoration: BoxDecoration(
                                                   color:
-                                                      context.premium.outline,
-                                                ),
-                                              ),
-                                              child:
-                                                  DropdownButtonHideUnderline(
-                                                child: DropdownButton<String>(
-                                                  key: const Key(
-                                                    'login_language',
-                                                  ),
-                                                  value: 'ar',
-                                                  isDense: true,
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 12,
-                                                    vertical: 12,
-                                                  ),
-                                                  iconSize: 18,
-                                                  icon: Icon(
-                                                    Icons
-                                                        .keyboard_arrow_down_rounded,
+                                                      context.premium.surface,
+                                                  borderRadius:
+                                                      BorderRadius.circular(27),
+                                                  border: Border.all(
                                                     color:
-                                                        context.premium.accent,
+                                                        context.premium.outline,
                                                   ),
-                                                  style: TextStyle(
-                                                    fontFamily: 'Cairo',
-                                                    color: context.premium.ink,
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                  items: const [
-                                                    DropdownMenuItem(
-                                                      value: 'ar',
-                                                      child: Row(
-                                                        mainAxisSize:
-                                                            MainAxisSize.min,
-                                                        children: [
-                                                          Icon(
-                                                            Icons
-                                                                .language_rounded,
-                                                            size: 19,
-                                                          ),
-                                                          SizedBox(width: 7),
-                                                          Text('العربية'),
-                                                        ],
-                                                      ),
+                                                ),
+                                                child: DropdownButtonHideUnderline(
+                                                  child: DropdownButton<String>(
+                                                    key: const Key(
+                                                      'login_language',
                                                     ),
-                                                  ],
-                                                  onChanged: (_) {},
+                                                    value: 'ar',
+                                                    isDense: true,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 12,
+                                                          vertical: 12,
+                                                        ),
+                                                    iconSize: 18,
+                                                    icon: Icon(
+                                                      Icons
+                                                          .keyboard_arrow_down_rounded,
+                                                      color: context
+                                                          .premium
+                                                          .accent,
+                                                    ),
+                                                    style: TextStyle(
+                                                      fontFamily: 'Cairo',
+                                                      color:
+                                                          context.premium.ink,
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                    items: const [
+                                                      DropdownMenuItem(
+                                                        value: 'ar',
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Icon(
+                                                              Icons
+                                                                  .language_rounded,
+                                                              size: 19,
+                                                            ),
+                                                            SizedBox(width: 7),
+                                                            Text('العربية'),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                    onChanged: (_) {},
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                            IconButton(
-                                              tooltip: widget.isDark
-                                                  ? 'الوضع النهاري'
-                                                  : 'الوضع الليلي',
-                                              onPressed: widget.onToggleTheme,
-                                              icon: Icon(
-                                                widget.isDark
-                                                    ? Icons.light_mode_outlined
-                                                    : Icons.dark_mode_outlined,
-                                                color: c.link,
+                                              const Spacer(),
+                                              IconButton(
+                                                key: const Key('login_palette'),
+                                                tooltip: _previewPink
+                                                    ? 'اختيار المظهر الأزرق'
+                                                    : 'اختيار المظهر الوردي',
+                                                onPressed: () => setState(
+                                                  () => _previewPink =
+                                                      !_previewPink,
+                                                ),
+                                                icon: Icon(
+                                                  Icons.palette_outlined,
+                                                  color: context.premium.accent,
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                              IconButton(
+                                                tooltip: widget.isDark
+                                                    ? 'الوضع النهاري'
+                                                    : 'الوضع الليلي',
+                                                onPressed: widget.onToggleTheme,
+                                                icon: Icon(
+                                                  widget.isDark
+                                                      ? Icons
+                                                            .light_mode_outlined
+                                                      : Icons
+                                                            .dark_mode_outlined,
+                                                  color: c.link,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
                               SizedBox(height: compact ? 0 : 3),
                               Container(
                                 padding: EdgeInsets.fromLTRB(
@@ -311,7 +341,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       Text(
-                                        'تسجيل الدخول',
+                                        'مرحبًا بك',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           color: context.premium.ink,
@@ -339,8 +369,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: context.premium.selected,
-                                          borderRadius:
-                                              BorderRadius.circular(17),
+                                          borderRadius: BorderRadius.circular(
+                                            17,
+                                          ),
                                           border: Border.all(
                                             color: context.premium.outline,
                                           ),
@@ -384,227 +415,111 @@ class _LoginScreenState extends State<LoginScreen> {
                                         autofillHints: const [
                                           AutofillHints.telephoneNumber,
                                         ],
-                                        decoration:
-                                            _inputDecoration(context).copyWith(
-                                          labelText: 'رقم الجوال',
-                                          hintText: '771234567',
-                                          prefixIcon: const Icon(
-                                            Icons.phone_android_rounded,
-                                          ),
-                                          suffixIcon: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              textDirection: TextDirection.ltr,
-                                              children: [
-                                                Text(
-                                                  '+967',
-                                                  key: const Key(
-                                                    'login_country_code',
-                                                  ),
+                                        decoration: _inputDecoration(context)
+                                            .copyWith(
+                                              labelText: 'رقم الجوال',
+                                              hintText: '771234567',
+                                              prefixIcon: const Icon(
+                                                Icons.phone_android_rounded,
+                                              ),
+                                              suffixIcon: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                    ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
                                                   textDirection:
                                                       TextDirection.ltr,
-                                                  style: TextStyle(
-                                                    color: context.premium.ink,
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
+                                                  children: [
+                                                    Text(
+                                                      '+967',
+                                                      key: const Key(
+                                                        'login_country_code',
+                                                      ),
+                                                      textDirection:
+                                                          TextDirection.ltr,
+                                                      style: TextStyle(
+                                                        color:
+                                                            context.premium.ink,
+                                                        fontSize: 14,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 10),
+                                                    Container(
+                                                      width: 1,
+                                                      height: 24,
+                                                      color: context
+                                                          .premium
+                                                          .outline,
+                                                    ),
+                                                  ],
                                                 ),
-                                                const SizedBox(width: 10),
-                                                Container(
-                                                  width: 1,
-                                                  height: 24,
-                                                  color:
-                                                      context.premium.outline,
-                                                ),
-                                              ],
+                                              ),
                                             ),
-                                          ),
-                                        ),
                                         validator: AuthInputValidation.phone,
                                       ),
                                       SizedBox(height: compact ? 8 : 12),
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          gradient:
-                                              context.premium.accessibleAction,
-                                          borderRadius:
-                                              BorderRadius.circular(32),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: context.premium.shadow,
-                                              blurRadius: 22,
-                                              offset: const Offset(0, 10),
+                                      TextFormField(
+                                        key: const Key('login_pin'),
+                                        enabled: false,
+                                        obscureText: true,
+                                        decoration: _inputDecoration(context)
+                                            .copyWith(
+                                              labelText: 'رمز الدخول',
+                                              hintText: '••••',
+                                              prefixIcon: const Icon(
+                                                Icons.lock_outline_rounded,
+                                              ),
                                             ),
-                                          ],
-                                        ),
-                                        child: FilledButton.icon(
-                                          key: const Key('login_with_otp'),
+                                      ),
+                                      Align(
+                                        alignment:
+                                            AlignmentDirectional.centerEnd,
+                                        child: TextButton(
+                                          key: const Key('login_forgot_pin'),
                                           onPressed: _signInWithSms,
-                                          style: FilledButton.styleFrom(
-                                            minimumSize: const Size.fromHeight(
-                                              54,
-                                            ),
-                                            backgroundColor: Colors.transparent,
-                                            foregroundColor: Colors.white,
-                                            shadowColor: Colors.transparent,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(32),
-                                            ),
-                                          ),
-                                          icon: const Icon(Icons.sms_outlined),
-                                          label: const Text(
-                                            'الدخول برمز تحقق SMS',
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w900,
-                                            ),
+                                          child: const Text(
+                                            'نسيت رمز الدخول؟',
+                                            style: TextStyle(fontSize: 12),
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(height: 8),
                                       Text(
-                                        'تصل رسالة إلى جوالك للتحقق من ملكية الرقم',
+                                        'الدخول واستعادة الوصول متاحان حاليًا برمز SMS فقط.',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           fontSize: 11,
                                           color: context.premium.muted,
                                         ),
                                       ),
-                                      SizedBox(height: compact ? 10 : 15),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Divider(
-                                              color: context.premium.outline,
-                                            ),
-                                          ),
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                            ),
-                                            child: Text(
-                                              'الدخول بالرمز الخاص (غير مفعّل)',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: context.premium.muted,
-                                              ),
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Divider(
-                                              color: context.premium.outline,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
                                       SizedBox(height: compact ? 8 : 12),
-                                      TextFormField(
-                                        key: const Key('login_pin'),
-                                        controller: _pin,
-                                        keyboardType: TextInputType.number,
-                                        maxLength: 4,
-                                        obscureText: !_showPin,
-                                        obscuringCharacter: '●',
-                                        textDirection: TextDirection.ltr,
-                                        textAlign: TextAlign.right,
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter.allow(
-                                            RegExp(r'[0-9]'),
-                                          ),
-                                          LengthLimitingTextInputFormatter(4),
-                                        ],
-                                        decoration:
-                                            _inputDecoration(context).copyWith(
-                                          labelText: 'رمز الدخول',
-                                          hintText: '••••',
-                                          counterText: '',
-                                          prefixIcon: const Icon(
-                                            Icons.lock_outline_rounded,
-                                          ),
-                                          suffixIcon: IconButton(
-                                            key: const Key(
-                                              'toggle_login_pin',
-                                            ),
-                                            tooltip: _showPin
-                                                ? 'إخفاء الرمز'
-                                                : 'إظهار الرمز',
-                                            onPressed: () => setState(
-                                              () => _showPin = !_showPin,
-                                            ),
-                                            icon: Icon(
-                                              _showPin
-                                                  ? Icons
-                                                      .visibility_off_outlined
-                                                  : Icons.visibility_outlined,
-                                            ),
-                                          ),
-                                        ),
-                                        validator: AuthInputValidation.pin,
-                                      ),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TextButton(
-                                          onPressed: () => _notConnected(
-                                            'استعادة رمز الدخول',
-                                          ),
-                                          child: const Text('نسيت الرمز؟'),
-                                        ),
-                                      ),
-                                      SizedBox(height: compact ? 2 : 4),
-                                      OutlinedButton.icon(
-                                        key: const Key('login_submit'),
-                                        onPressed: _signIn,
-                                        style: OutlinedButton.styleFrom(
+                                      FilledButton.icon(
+                                        key: const Key('login_with_otp'),
+                                        onPressed: _signInWithSms,
+                                        style: FilledButton.styleFrom(
                                           minimumSize: const Size.fromHeight(
-                                            47,
-                                          ),
-                                          foregroundColor:
-                                              context.premium.muted,
-                                          side: BorderSide(
-                                            color: context.premium.outline,
+                                            54,
                                           ),
                                           shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(20),
+                                            borderRadius: BorderRadius.circular(
+                                              32,
+                                            ),
                                           ),
                                         ),
-                                        icon: const Icon(
-                                          Icons.lock_clock_outlined,
-                                        ),
+                                        icon: const Icon(Icons.sms_outlined),
                                         label: const Text(
-                                          'الدخول بالرمز الخاص (قيد التطوير)',
+                                          'تسجيل الدخول',
                                           style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w900,
                                           ),
                                         ),
                                       ),
                                       SizedBox(height: compact ? 5 : 10),
-                                      if (kDebugMode) ...[
-                                        OutlinedButton.icon(
-                                          key: const Key(
-                                            'open_notification_design_preview',
-                                          ),
-                                          onPressed: () =>
-                                              Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  const NotificationDesignPreviewScreen(),
-                                            ),
-                                          ),
-                                          icon: const Icon(
-                                            Icons.auto_awesome_outlined,
-                                          ),
-                                          label: const Text(
-                                            'معاينة حركة التنبيهات والحجوزات',
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                      ],
                                       Wrap(
                                         alignment: WrapAlignment.center,
                                         crossAxisAlignment:
@@ -622,15 +537,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                             key: const Key('open_registration'),
                                             onPressed: () =>
                                                 Navigator.of(context).push(
-                                              MaterialPageRoute<void>(
-                                                builder: (_) =>
-                                                    RegistrationScreen(
-                                                  isDark: widget.isDark,
-                                                  onToggleTheme:
-                                                      widget.onToggleTheme,
+                                                  MaterialPageRoute<void>(
+                                                    builder: (_) =>
+                                                        RegistrationScreen(
+                                                          isDark: widget.isDark,
+                                                          onToggleTheme: widget
+                                                              .onToggleTheme,
+                                                        ),
+                                                  ),
                                                 ),
-                                              ),
-                                            ),
                                             iconAlignment: IconAlignment.end,
                                             icon: const Icon(
                                               Icons.chevron_left_rounded,
@@ -695,7 +610,9 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 class _ApprovedLoginWavesPainter extends CustomPainter {
-  const _ApprovedLoginWavesPainter();
+  const _ApprovedLoginWavesPainter(this.palette);
+
+  final PremiumVisualPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -744,19 +661,20 @@ class _ApprovedLoginWavesPainter extends CustomPainter {
     canvas.drawPath(
       back,
       Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFFBA8CF5), Color(0xFF8F80F6), Color(0xFF82CBFF)],
+        ..shader = LinearGradient(
+          colors: [palette.selected, palette.accent.withValues(alpha: .45)],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
       front,
       Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFFE1B6FB), Color(0xFFA279F9), Color(0xFF70CAFA)],
+        ..shader = LinearGradient(
+          colors: [palette.accent.withValues(alpha: .65), palette.selected],
         ).createShader(Offset.zero & size),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _ApprovedLoginWavesPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ApprovedLoginWavesPainter oldDelegate) =>
+      oldDelegate.palette != palette;
 }

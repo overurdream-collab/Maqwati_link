@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/models/app_models.dart';
 import 'package:qat_link/screens/merchant_bookings_screen.dart';
 import 'package:qat_link/services/app_state.dart';
+import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:qat_link/theme/app_theme.dart';
 import 'package:qat_link/widgets/merchant_space/merchant_space_models.dart';
 
@@ -108,4 +109,53 @@ void main() {
   });
 
 
+  testWidgets('live actions approve only customer requests and deliver only checked eligible rows',
+      (tester) async {
+    final day = DateTime(2026, 11, 15);
+    ReservationDraft row(String id, ParticipantRole role, ReservationStatus status) =>
+        ReservationDraft(
+          id: id, customerName: 'عميل $id', phone: '771234567',
+          item: 'صنف', bundles: 2, pickupTime: '11:00', day: day,
+          createdAt: day, status: status, createdByRole: role,
+        );
+    final calls = <(MerchantBookingAction, List<String>)>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(body: MerchantBookingsScreen(
+        state: state, day: day, storeName: 'متجر',
+        bookings: [
+          row('customer', ParticipantRole.customer, ReservationStatus.awaitingConfirmation),
+          row('merchant', ParticipantRole.merchant, ReservationStatus.awaitingConfirmation),
+          row('ready', ParticipantRole.merchant, ReservationStatus.ready),
+        ],
+        onDayChanged: (_) {}, onAddBooking: (){}, onBack: (){},
+        onUpdateBooking: (_, __){},
+        onModifyBookings: (action, ids, _) async => calls.add((action, ids)),
+      )),
+    ));
+    Future<void> tap(Finder finder) async {
+      await tester.scrollUntilVisible(finder, 170, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.text('اعتماد الكل (1)'));
+    expect(calls.single.$1, MerchantBookingAction.approve);
+    expect(calls.single.$2, ['customer']);
+    expect(find.byKey(const Key('bookings_batch_debt')), findsNothing);
+    await tap(find.byKey(const Key('bookings_select_ready')));
+    final deliver = find.text('تسليم المحدد (1)');
+    await tester.ensureVisible(deliver);
+    await tester.pumpAndSettle();
+    await tester.tap(deliver);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(calls.length, 1, reason: 'opening the review must not mark delivery');
+    await tester.tap(find.widgetWithText(FilledButton, 'تأكيد التسليم'));
+    await tester.pumpAndSettle();
+    expect(calls.last.$1, MerchantBookingAction.deliver);
+    expect(calls.last.$2, ['ready']);
+    expect(state.movements.value, isEmpty);
+  });
 }

@@ -3,7 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22"},
-  "scripts": {"start": "node src/index.mjs", "test": "node --test", "check": "node --check src/index.mjs && node --check src/store.mjs && node --check src/http.mjs && node --check src/auth.mjs && node --check src/validation.mjs && node --check src/merchant_read.mjs && node --check src/merchant_relationships.mjs && node --check src/customer_relationships.mjs && node --check src/ledger.mjs && node --check src/batch.mjs && node --check src/amendments.mjs && node --check src/credit_limits.mjs && node --check src/settlements.mjs && node --check src/decimal.mjs && node --check src/bookings.mjs && node --check src/storefront.mjs"},
-  "dependencies": {"pg": "^8.16.3"}
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test",
+    "check": "node scripts/check-syntax.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.16.3",
+    "sharp": "0.35.6"
+  }
 }

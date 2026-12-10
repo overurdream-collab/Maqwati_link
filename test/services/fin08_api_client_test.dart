@@ -8,6 +8,18 @@ import 'package:qat_link/models/app_models.dart';
 import 'package:qat_link/services/fin08_api_client.dart';
 
 void main() {
+  test('commercial service restriction has a clear safe message', () async {
+    final client = MockClient((_) async => http.Response(
+      '{"error":"service_unavailable","message":"private internal detail"}', 403));
+    addTearDown(client.close);
+    final api = Fin08HttpClaimsGateway(baseUri: Uri.parse('https://api.example.test/'),
+      client: client, accessToken: () async => 'verified-session');
+    await expectLater(api.sendFinancial('GET', 'v1/relationships/r/balances'),
+      throwsA(isA<Fin08ApiError>()
+        .having((e) => e.statusCode, 'status', 403)
+        .having((e) => e.message, 'safe service explanation', allOf(contains('الباقة'), isNot(contains('private internal'))))));
+  });
+
   test('rejects unencrypted non-loopback transport', () {
     expect(() => Fin08HttpClaimsGateway(
       baseUri: Uri.parse('http://qatlink.example/'),

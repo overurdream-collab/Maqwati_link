@@ -1,58 +1,57 @@
 #!/usr/bin/env python3
-"""PR gate: do not modify Flutter feature code without a documentation diff.
-
-This check intentionally does NOT claim semantic accuracy; reviewers must read
-and validate the updated docs and tests. PR template requires that review.
+"""Require runtime/configuration changes to carry docs and a handover step.
+This policy gate validates changed paths; reviewers still assess factual accuracy.
 """
 import os
+from pathlib import Path
 import subprocess
 import sys
 
+ROOT = Path(__file__).resolve().parents[2]
+PREFIXES = ('lib/', 'server/', 'test/', 'web/', 'android/',
+            'deploy/', 'qa/', 'scripts/', '.github/workflows/', '.github/scripts/')
+DEPENDENCIES = {'pubspec.yaml', 'pubspec.lock', 'server/package.json', 'server/package-lock.json'}
 
-def main() -> int:
-    base = os.environ.get("DOCS_BASE_SHA", "")
-    head = os.environ.get("DOCS_HEAD_SHA", "")
+
+def evaluate_paths(paths):
+    paths = set(paths)
+    runtime = sorted(p for p in paths if p.startswith(PREFIXES) or p in DEPENDENCIES)
+    if not runtime:
+        return []
+    errors = []
+    if not any(p.startswith('docs/') and p.endswith('.md') for p in paths):
+        errors.append('Runtime/configuration change requires a docs/*.md update')
+    if 'docs/handover/PROGRESS.json' not in paths:
+        errors.append('Runtime/configuration change requires an updated handover progress manifest')
+    if not any(p.startswith('docs/handover/steps/') and p.endswith('.md') for p in paths):
+        errors.append('Runtime/configuration change requires a new or updated handover step record')
+    if 'docs/IMPLEMENTATION_LOG.md' not in paths:
+        errors.append('Runtime/configuration change requires an implementation log entry')
+    return errors
+
+
+def main():
+    checked = subprocess.run([sys.executable, str(ROOT / 'scripts/check_handover_docs.py')], cwd=ROOT, check=False)
+    if checked.returncode:
+        return checked.returncode
+    base, head = os.environ.get('DOCS_BASE_SHA', ''), os.environ.get('DOCS_HEAD_SHA', '')
     if not base or not head:
-        print("Documentation gate: not a pull_request; skipping.")
+        print('Change gate: no PR comparison supplied; structural handover check completed.')
         return 0
-
-    proc = subprocess.run(
-        ["git", "diff", "--name-only", base, head],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+    proc = subprocess.run(['git', 'diff', '--name-only', base, head], cwd=ROOT,
+                          text=True, capture_output=True, check=False)
     if proc.returncode:
-        print("Unable to determine PR file changes:", proc.stderr, file=sys.stderr)
+        print('Unable to determine changed paths:', proc.stderr, file=sys.stderr)
         return 1
-
-    paths = set(proc.stdout.splitlines())
-    flutter_code = sorted(
-        path for path in paths if path.startswith("lib/") and path.endswith(".dart")
-    )
-    if not flutter_code:
-        print("Documentation gate: no lib/*.dart changes.")
-        return 0
-
-    docs = sorted(
-        path for path in paths if path.startswith("docs/") and path.endswith(".md")
-    )
-    if not docs:
-        print("Documentation update required for changes to:")
-        for path in flutter_code:
-            print(" -", path)
-        print(
-            "Update the relevant docs/ feature reference, handover, "
-            "implementation status or decision log in this PR."
-        )
+    errors = evaluate_paths(proc.stdout.splitlines())
+    for error in errors:
+        print('ERROR:', error)
+    if errors:
         return 1
-
-    print("Documentation gate: feature code accompanied by docs changes.")
-    for path in docs:
-        print(" -", path)
-    print("Note: reviewers still verify factual accuracy and updated status.")
+    print('PASS: changed code/configuration has linked documentation, progress and handover records.')
+    print('Reviewers still verify actual results and the commit to which each result belongs.')
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+if __name__ == '__main__':
+    sys.exit(main())

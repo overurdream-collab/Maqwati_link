@@ -314,7 +314,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('في انتظار الموافقات'),
+      find.text('في انتظار موافقة العملاء'),
       300,
       scrollable: find.byType(Scrollable).first,
     );

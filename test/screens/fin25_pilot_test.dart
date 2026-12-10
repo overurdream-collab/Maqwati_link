@@ -7,6 +7,9 @@ import 'package:qat_link/screens/fin25_pilot_setup_screen.dart';
 import 'package:qat_link/screens/fin25_otp_screen.dart';
 import 'package:qat_link/screens/role_home_screen.dart';
 import 'package:qat_link/services/identity_session_client.dart';
+import 'package:qat_link/theme/account_appearance.dart';
+import 'package:qat_link/theme/app_theme.dart';
+import 'package:qat_link/theme/premium_tokens.dart';
 
 void main() {
   test('pilot accepts an HTTPS origin and rejects credentials or path', () {
@@ -133,6 +136,49 @@ class _FakeIdentityClient extends IdentitySessionClient {
 }
 
 void _premiumRouteTests() {
+  testWidgets('verified registration activates the pink workspace palette',
+      (tester) async {
+    final appearance = AccountAppearance(MemoryAppearanceStore());
+    addTearDown(appearance.dispose);
+    final httpClient = MockClient((_) async => http.Response(
+          '{"verified":true,"proofToken":"11111111-1111-4111-8111-11111111111122222222-2222-4222-8222-222222222222"}',
+          200,
+        ));
+    addTearDown(httpClient.close);
+    await tester.pumpWidget(AppearanceScope(
+      appearance: appearance,
+      child: ListenableBuilder(
+        listenable: appearance,
+        builder: (_, __) => MaterialApp(
+          theme: AppTheme.build(dark: false, pink: appearance.pink),
+          home: Fin25OtpScreen(
+            phone: '+967700000009',
+            baseUri: Uri.parse('https://test.example/'),
+            httpClient: httpClient,
+            identityClient: _FakeIdentityClient(),
+            manualRequestIdOnly: true,
+            requestedRole: 'merchant',
+            registrationPink: true,
+          ),
+        ),
+      ),
+    ));
+    expect(appearance.hasAccount, isFalse);
+    await tester.enterText(find.byKey(const Key('otp_manual_request_id')),
+        '11111111-1111-4111-8111-111111111111');
+    await tester.tap(find.byKey(const Key('otp_manual_continue')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('otp_code')), '123456');
+    final verify = find.byKey(const Key('otp_verify'));
+    await tester.ensureVisible(verify);
+    await tester.tap(verify);
+    await tester.pumpAndSettle();
+    expect(appearance.hasAccount, isTrue);
+    expect(appearance.pink, isTrue);
+    expect(Theme.of(tester.element(find.byType(RoleHomeScreen)))
+        .extension<PremiumVisualPalette>()!.feminineIdentity, isTrue);
+  });
+
   testWidgets('successful OTP login opens the premium shell, not legacy home',
       (tester) async {
     final httpClient = MockClient((_) async => http.Response(

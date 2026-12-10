@@ -1,6 +1,12 @@
 :443 {
  tls /etc/caddy/certs/server.crt /etc/caddy/certs/server.key
- @enroll path /v1/gateway/enrollment/request /v1/gateway/enroll /v1/gateway/challenge /v1/gateway/prove /v1/gateway/approve /v1/gateway/revoke /v1/gateway/heartbeat
+ # Administrative mutations are available only on the private enrollment
+ # service, with its admin key. Never expose them through the public ingress.
+ @gatewayAdmin path /v1/gateway/approve /v1/gateway/revoke
+ handle @gatewayAdmin {
+   respond 404
+ }
+ @enroll path /v1/gateway/enrollment/request /v1/gateway/enroll /v1/gateway/challenge /v1/gateway/prove /v1/gateway/heartbeat
  handle @enroll {
    reverse_proxy enrollment:8082
  }
@@ -31,7 +37,7 @@
  # Only explicit GET paths are exposed here; mutations use the allowlist below.
  @financeRead {
    method GET
-   path /v1/merchant/contacts /v1/merchant/contacts/*/claims /v1/merchant/claims/summary /v1/merchant/relationships /v1/merchant/amendments /v1/merchant/booking-settings /v1/merchant/storefront /v1/merchant/bookings /v1/customer/relationships /v1/customer/stores /v1/customer/stores/* /v1/customer/merchants/*/booking-settings /v1/customer/merchants/*/storefront /v1/customer/previous-claims /v1/customer/amendments /v1/customer/bookings /v1/relationships/*/balances /v1/relationships/*/operations /v1/relationships/*/statement /v1/relationships/*/auto-approval /v1/relationships/*/credit-limits
+   path /v1/notifications/inbox /v1/home/banners /v1/merchant/booking-arrivals /v1/customer/booking-arrivals /v1/relationships/*/operations/*/evidence /v1/financial/queue /v1/financial/statement /v1/financial/snapshot /v1/financial/records /v1/financial/contacts /v1/financial/changes /v1/engagement/settings /v1/engagement/surveys /v1/engagement/surveys/* /v1/engagement/tickets /v1/engagement/tickets/* /v1/engagement/attachments/* /v1/engagement/notifications /v1/merchant/reports/ledger /v1/merchant/reports/staff-self /v1/staff/mine /v1/merchant/staff /v1/merchant/staff/activity /v1/subscriptions/catalog /v1/subscriptions/mine /v1/subscriptions/notifications /v1/merchant/contacts /v1/merchant/contacts/*/claims /v1/merchant/claims/summary /v1/merchant/relationships /v1/merchant/amendments /v1/merchant/booking-settings /v1/merchant/storefront /v1/merchant/bookings /v1/customer/relationships /v1/customer/stores /v1/customer/stores/* /v1/customer/merchants/*/booking-settings /v1/customer/merchants/*/storefront /v1/customer/previous-claims /v1/customer/amendments /v1/customer/bookings /v1/relationships/*/balances /v1/relationships/*/operations /v1/relationships/*/statement /v1/relationships/*/auto-approval /v1/relationships/*/credit-limits
  }
  handle @financeRead {
    reverse_proxy identity:8090
@@ -39,7 +45,7 @@
  # Authenticated financial mutations are allowlisted in the Identity service.
  @financeWrite {
    method POST
-   path /v1/merchant/contacts /v1/merchant/claims /v1/merchant/relationship-requests /v1/merchant/booking-settings /v1/merchant/storefront /v1/merchant/bookings /v1/merchant/bookings/*/status /v1/customer/relationships/*/decision /v1/customer/relationships/*/auto-approval /v1/customer/previous-claims/*/decision /v1/customer/previous-claims/batch-decisions /v1/customer/previous-claims/*/amendments /v1/customer/bookings /v1/customer/bookings/*/cancel /v1/merchant/amendments/*/decision /v1/relationships/*/operations /v1/relationships/*/operations/*/decision /v1/relationships/*/operations/batch-decisions /v1/relationships/*/operations/*/amendments /v1/relationships/*/reversals /v1/relationships/*/credit-limits
+   path /v1/diagnostics/events /v1/financial/relationships/request /v1/financial/relationships/*/decision /v1/engagement/tickets /v1/engagement/tickets/*/reply /v1/engagement/surveys/*/draft /v1/engagement/surveys/*/grant /v1/engagement/surveys/*/respond /v1/engagement/surveys/*/response-access /v1/engagement/notifications/*/read /v1/staff/*/accept /v1/merchant/staff /v1/merchant/staff/* /v1/merchant/staff/roles/* /v1/merchant/contacts/* /v1/subscriptions/notifications/*/read /v1/subscriptions/requests /v1/subscriptions/trial /v1/subscriptions/requests/*/proof /v1/subscriptions/requests/*/cancel /v1/merchant/contacts /v1/merchant/claims /v1/merchant/relationship-requests /v1/merchant/booking-settings /v1/merchant/storefront /v1/merchant/bookings /v1/merchant/bookings/*/status /v1/merchant/bookings/batch /v1/customer/relationships/*/decision /v1/customer/relationships/*/auto-approval /v1/customer/previous-claims/*/decision /v1/customer/previous-claims/batch-decisions /v1/customer/previous-claims/*/amendments /v1/customer/bookings /v1/customer/bookings/*/cancel /v1/customer/bookings/*/confirm /v1/merchant/amendments/*/decision /v1/relationships/*/operations /v1/relationships/*/operations/*/decision /v1/relationships/*/operations/batch-decisions /v1/relationships/*/operations/*/amendments /v1/relationships/*/reversals /v1/relationships/*/credit-limits
  }
  handle @financeWrite {
    reverse_proxy identity:8090

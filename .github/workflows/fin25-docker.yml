@@ -19,6 +19,7 @@ jobs:
       - name: Check Docker Compose syntax without live secrets
         working-directory: deploy/fin25
         env:
+          FIN25_DOCKER_NETWORK: fin25-ci-isolated
           DATABASE_URL: postgresql://test:test@host.docker.internal:5432/test
           FIN25_ADMIN_KEY: "00000000000000000000000000000000"
           OTP_HMAC_SECRET: synthetic-only

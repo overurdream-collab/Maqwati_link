@@ -1,0 +1,23 @@
+services:
+  monitor:
+    build:
+      context: ../../server
+      dockerfile: Dockerfile.identity
+    command: ["node", "src/monitoring/agent.mjs"]
+    env_file: .env
+    networks: [finance, identity, otp]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+networks:
+  finance:
+    external: true
+    name: ${MONITOR_FINANCE_NETWORK:?Confirm the existing finance network}
+  identity:
+    external: true
+    name: ${MONITOR_IDENTITY_NETWORK:?Confirm the existing identity network}
+  otp:
+    external: true
+    name: ${MONITOR_OTP_NETWORK:?Confirm the existing OTP network}

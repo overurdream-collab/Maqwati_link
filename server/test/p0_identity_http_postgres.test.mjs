@@ -67,6 +67,10 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
   });
   const fin08=createServer(async(req,res)=>{
     try {
+      if(req.method==='GET'&&req.url==='/v1/financial/snapshot'){
+        assert.equal(verify(req.headers.authorization).role,'merchant');
+        res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({scope:'canonical_financial_cycle'}));return;
+      }
       assert.equal(verify(req.headers.authorization).role,'identity_service');
       const body=await readJson(req);
       finance.push({path:req.url,body});
@@ -131,11 +135,17 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
     assert.equal((await merchantMe.json()).account.id,m.payload.account.id);
     assert.equal(typeof m.payload.refreshToken,'string');
 
+    const merchantQr=await fetch(origin+'/v1/identity/me?include=contact-qr',
+      {headers:{authorization:'Bearer '+m.payload.accessToken}});
+    assert.equal(merchantQr.status,403);
+    assert.equal((await merchantQr.json()).account,undefined);
     const wrongDevice=await fetch(origin+'/v1/identity/refresh',{
       method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({refreshToken:m.payload.refreshToken,deviceId:otherDevice})
     });
     assert.equal(wrongDevice.status,401);
+    const financialSnapshot=await fetch(origin+'/v1/financial/snapshot',{headers:{authorization:'Bearer '+m.payload.accessToken}});
+    assert.equal(financialSnapshot.status,200);assert.equal((await financialSnapshot.json()).scope,'canonical_financial_cycle');
     const refreshed=await fetch(origin+'/v1/identity/refresh',{
       method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({refreshToken:m.payload.refreshToken,deviceId})
@@ -169,6 +179,18 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
     assert.equal(finance[1].body.customer_id,c.payload.account.id);
     assert.equal(finance[1].body.phone,'+967772345678');
 
+    const contactQrPath=origin+'/v1/identity/me?include=contact-qr';
+    const qrMe=await fetch(contactQrPath+'&subject='+m.payload.account.id,
+      {headers:{authorization:'Bearer '+c.payload.accessToken}});
+    assert.equal(qrMe.status,200);
+    assert.equal(qrMe.headers.get('cache-control'),'no-store');
+    const qrAccount=(await qrMe.json()).account;
+    assert.equal(qrAccount.id,c.payload.account.id);
+    assert.equal(qrAccount.contact_phone,'+967772345678');
+    const ordinaryMe=await fetch(origin+'/v1/identity/me',
+      {headers:{authorization:'Bearer '+c.payload.accessToken}});
+    assert.equal((await ordinaryMe.json()).account.contact_phone,undefined);
+    assert.equal((await fetch(contactQrPath)).status,401);
     const escalation=await exchange({phone:'+967772345678',role:'merchant',name:'مزيف'});
     assert.equal(escalation.response.status,409);
     assert.equal(finance.length,2,'Role escalation must never invoke finance');
@@ -196,7 +218,8 @@ test('P0 HTTP + real PostgreSQL: synthetic FIN25 proof -> identity JWT -> FIN08,
     const untouchedHealth=await fetch(origin+'/healthz');
     assert.equal(untouchedHealth.status,200,'Rate limit must not disable health endpoint');
     const result=await pool.query(
-      'SELECT role, finance_provisioned_at IS NOT NULL AS done FROM identity_accounts ORDER BY role');
+      'SELECT role, finance_provisioned_at IS NOT NULL AS done FROM identity_accounts WHERE subject=ANY($1::uuid[]) ORDER BY role',
+      [[m.payload.account.id,c.payload.account.id]]);
     assert.equal(result.rowCount,2);
     assert.ok(result.rows.every(row=>row.done===true));
     assert.deepEqual(result.rows.map(row=>row.role),['customer','merchant']);

@@ -1,3 +1,22 @@
+# التسليم الحالي — مقوتي لينك
+
+آخر تحديث: 7 ديسمبر 2026. **[ابدأ هنا](docs/handover/START_HERE_AR.md)** لاستلام النسخة الحالية. الحزمة مقسمة لتسهيل تحديث كل مرحلة دون خلط التاريخ بالحالة الحالية:
+
+- [خريطة المكونات وتدفق المال](docs/handover/ARCHITECTURE_AR.md).
+- [التشغيل وإعداد اللابتوب والترحيلات والاستعادة](docs/handover/RUNBOOK_AR.md).
+- [الحالة الحالية](docs/IMPLEMENTATION_STATUS_AR.md)، [الخطوات](docs/handover/PROGRESS.json)، و[أدلة القبول والمتبقي](docs/handover/ACCEPTANCE_AR.md).
+- [تقرير الدورة المالية](docs/financial-cycle/REPORT_AR.md)، [نتائج CI للنسخة البرمجية](docs/handover/evidence/ci-ec206700.json)، و[تفصيل المراحل](docs/handover/steps/STEP-20261207-01-financial-cycle.md).
+- [سياسة التوثيق المستمر](docs/DEVELOPMENT_WORKFLOW_AR.md) و[قالب تسليم كل خطوة](docs/handover/STEP_TEMPLATE_AR.md).
+
+المرجع البرمجي المختبر `ec206700`، على `fix/financial-cycle-sync-scale` في PR #2. لم ننشر إصلاحات هذه المرحلة. لا تعني شهادة بناء APK فحصه على هاتف أو اتصال SMS أو تيليجرام. عناوين البيئة ونتائج الأجهزة وأرقام الاختبارات في تسليم ديسمبر6 المؤرشف أدناه تخص تاريخها، ولا تثبت جاهزية النسخة الحالية.
+
+<!-- current-handover:end -->
+
+<details>
+<summary>أرشيف الوثيقة السابقة — مرجع تاريخي مؤرخ، وليس الحالة الحالية</summary>
+
+> **حالة أحدث — 6 ديسمبر 2026:** راجع [تقرير v1.1](docs/subscriptions/IMPLEMENTATION_V1_1_AR.md) و[تشغيل الأدمن والترحيلات](docs/ADMIN_PANEL_AR.md) قبل الاعتماد على وصف الميزات القديم أدناه. عدد التجار المرتبطين بالعميل مفتوح حاليًا، والتجديد بعد نهاية الفترة والترقية فور الاعتماد بلا احتساب فرق تلقائي. لم تُنشر هذه التغييرات على بيئة التشغيل.
+
 # وثيقة التسليم الشاملة — مقوتي لينك (Maqwati Link)
 
 > **هذه هي الوثيقة المرجعية للتسليم التقني والتشغيلي للمشروع.**
@@ -892,3 +911,6 @@ pg_restore --dbname=qatlink_restore_test --clean --if-exists qatlink-*.dump
 ---
 
 **نهاية وثيقة التسليم.**
+
+
+</details>
