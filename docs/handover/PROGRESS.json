@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_on": "2026-12-09",
+  "updated_on": "2026-12-10",
   "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
   "branch": "fix/financial-cycle-sync-scale",
   "pull_request": "https://github.com/overurdream-collab/Maqwati_link/pull/2",
@@ -514,6 +514,19 @@
         "test/widgets/notification_inbox_test.dart"
       ],
       "next_action": "حدّث خادم المالية والهوية والبوابة وAPK في بيئة تجربة معزولة، ثم جرّب قائمة المشاركة من Android والدورين."
+    },
+    {
+      "id": "FC32",
+      "title": "طلبات الارتباط في الرئيسية والتنبيهات",
+      "status": "implemented_pending_live",
+      "source_commit": "43cbf0b50c38d2fa1b1339ba1fee18e294cb2644",
+      "record": "docs/handover/steps/STEP-20261210-02-relationship-arrival-home.md",
+      "evidence": [
+        "server/test/notifications_inbox.integration.test.mjs",
+        "server/test/p0_identity_fin08_read_proxy.test.mjs",
+        "test/widgets/home_relationship_badge_test.dart"
+      ],
+      "next_action": "حدّث المالية والهوية في بيئة الاختبار الموجودة ثم تحقق من المسح والعدّاد والتنبيه على الجهازين."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

@@ -76,4 +76,6 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/023_home_banners.sql
       - name: Apply merchant payment receipt provenance
         run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/024_merchant_receipt_approval.sql
+      - name: Apply booking fulfillment links required by inbox acceptance
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U fin08 -d qatlink_test -f sql/025_booking_debt_link.sql
       - run: npm test

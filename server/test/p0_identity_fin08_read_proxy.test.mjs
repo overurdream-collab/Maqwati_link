@@ -108,3 +108,28 @@ test('financial read failures preserve status and fixed safe codes without leaki
    error=>error.status===status&&error.publicCode===code&&!error.message.includes('private'));
  }
 });
+
+test('home queue parameters cross the Identity edge for both account roles', async()=>{
+  const forwarded=[];
+  const proxy=createIdentityFinanceReadProxy({
+    financeBaseUrl:'http://fin08-private:8080/',
+    fetchImpl:async url=>{
+      forwarded.push(url.pathname+url.search);
+      return new Response('{"ok":true}',{headers:{'content-type':'application/json'}});
+    },
+  });
+  const read=(account,url)=>proxy({method:'GET',url,account,authorization:session});
+  const valid=['/v1/financial/snapshot?home_sections=1',
+    '/v1/financial/changes?after=signed-cursor&wait=10&home_sections=1',
+    '/v1/financial/queue?bucket=needs_action&kind=activities&limit=50',
+    '/v1/financial/queue?bucket=relationships&limit=50'];
+  for(const account of [merchant,customer])
+    for(const url of valid) assert.deepEqual(await read(account,url),{ok:true});
+  for(const url of ['/v1/financial/snapshot?home_sections=2',
+    '/v1/financial/contacts?home_sections=1',
+    '/v1/financial/snapshot?home_sections=1&home_sections=1',
+    '/v1/financial/queue?kind=unrecognized',
+    '/v1/financial/records?kind=activities'])
+    await assert.rejects(()=>read(merchant,url),{status:400});
+  assert.deepEqual(forwarded,[...valid,...valid]);
+});

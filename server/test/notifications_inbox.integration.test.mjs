@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { createApi } from '../src/http.mjs';
+import { createIdentityFinanceReadProxy } from '../src/identity_fin08_read_proxy.mjs';
 import { Fin08Store } from '../src/store.mjs';
 
 const url=process.env.FIN08_TEST_DATABASE_URL;
@@ -17,15 +18,45 @@ test('authenticated inbox keeps own read notices, real booking history and finan
   const server=createApi({store,verify:header=>tokens[header]??null});
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
-  const endpoint='http://127.0.0.1:'+server.address().port+'/v1/notifications/inbox';
+  const base='http://127.0.0.1:'+server.address().port;
+  const endpoint=base+'/v1/notifications/inbox';
+  const proxy=createIdentityFinanceReadProxy({financeBaseUrl:base,fetchImpl:fetch});
+  const throughIdentity=(account,path)=>proxy({
+    method:'GET',url:path,authorization:'Bearer '+Object.keys(tokens)
+      .find(key=>tokens[key]===account).slice(7),account,
+  });
+  const snapshot=account=>throughIdentity(account,'/v1/financial/snapshot?home_sections=1');
   const read=(who,query='')=>fetch(endpoint+query,{headers:{Authorization:'Bearer '+who}});
   try {
     const phone='+96772'+String(Math.floor(Math.random()*1e7)).padStart(7,'0');
     await store.onboardMerchant(identity,{merchant_id:merchant.id,verified_display_name:'Synthetic merchant'});
-    const contact=await store.createContact(merchant,{name:'Hidden name',phone});
+    // Verify the customer first, then save their phone as the QR action does.
     await store.verifyPhone(identity,{customer_id:customer.id,phone,proof_reference:randomUUID()});
+    const cursors=new Map();
+    for (const who of [merchant,customer]) {
+      const before=await snapshot(who);
+      assert.equal(before.queue_counts.relationships,'0');
+      cursors.set(who,before.change_cursor);
+    }
+    const contact=await store.createContact(merchant,{name:'Hidden name',phone});
     const request=await store.requestRelationship(merchant,{contact_id:contact.id});
+    for (const who of [merchant,customer]) {
+      const after=await throughIdentity(who,'/v1/financial/changes?wait=0&home_sections=1&after='+
+        encodeURIComponent(cursors.get(who)));
+      assert.ok(after.events.length>0);
+      assert.equal(after.queue_counts.relationships,'1');
+      assert.equal(after.home_queues.relationships.items[0].id,request.relationship_id);
+      const queue=await throughIdentity(who,'/v1/financial/queue?bucket=relationships&limit=50');
+      assert.equal(queue.items.length,1);
+      assert.equal(queue.items[0].next_actor,'customer');
+    }
+    assert.equal((await snapshot(stranger)).queue_counts.relationships,'0');
+    const pendingNotices=(await (await read('customer')).json()).items;
+    assert.equal(pendingNotices.filter(n=>n.title==='وصل طلب ارتباط جديد').length,1);
+    assert.equal((await (await read('merchant')).json()).items.some(n=>n.title==='وصل طلب ارتباط جديد'),false);
     await store.decideRelationship(customer,request.relationship_id,{decision:'accept'});
+    for (const who of [merchant,customer])
+      assert.equal((await snapshot(who)).queue_counts.relationships,'0');
     await store.createClaim(merchant,{contact_id:contact.id,amount:'9876.0001',currency:'YER',type:'debt'},randomUUID());
     await store.bookings.updateSettings(merchant,{enabled:true,all_day:true,opens_at_minute:0,closes_at_minute:1439});
     const day=new Date(Date.now()+86400000*3).toISOString().slice(0,10);

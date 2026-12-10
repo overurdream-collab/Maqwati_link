@@ -64,10 +64,16 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
     if(typeof authorization!=='string' || !authorization.startsWith('Bearer ')) {
       throw new IdentityError(401,'Authentication required');
     }
-    // Pagination is the only supported query input. The actual FIN08 service
-    // validates cursor ownership and the account-scoped JWT independently.
+    // Forward only supported query input. FIN08 validates cursor ownership and
+    // the account-scoped JWT independently.
+    const homeSections = path.searchParams.getAll('home_sections');
+    const kind = path.searchParams.getAll('kind');
+    if (homeSections.length && (!/^\/v1\/financial\/(snapshot|changes)$/.test(path.pathname) ||
+        homeSections.length !== 1 || homeSections[0] !== '1')) throw new IdentityError(400,'Invalid query');
+    if (kind.length && (path.pathname !== '/v1/financial/queue' ||
+        kind.length !== 1 || !['all','activities'].includes(kind[0]))) throw new IdentityError(400,'Invalid query');
     for(const key of path.searchParams.keys()) {
-      if(!['cursor','limit','currency','from','to','q','type','sort','day','status','version'].includes(key)&&!(key==='offset'&&path.pathname.startsWith('/v1/engagement/'))&&!(path.pathname.startsWith('/v1/financial/')&&['after','wait','contact_id','bucket','version','search','totals'].includes(key))) throw new IdentityError(400,'Invalid query');
+      if(!['home_sections','kind','cursor','limit','currency','from','to','q','type','sort','day','status','version'].includes(key)&&!(key==='offset'&&path.pathname.startsWith('/v1/engagement/'))&&!(path.pathname.startsWith('/v1/financial/')&&['after','wait','contact_id','bucket','version','search','totals'].includes(key))) throw new IdentityError(400,'Invalid query');
     }
     const target=new URL(path.pathname+path.search,base);
     const abort=new AbortController();

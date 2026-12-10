@@ -306,14 +306,21 @@ class FinancialSyncController extends ChangeNotifier {
           for (final row in financialRows(data['contacts'])) {
             if (row['relationship_id'] == null ||
                 !changedContacts.contains(row['contact_id'])) continue;
+            final pending = row['relationship_status'] == 'pending';
+            // Only the receiving party gets a new-request alert. The sender
+            // still sees the request and count in the canonical home queue.
+            if (pending &&
+                row['relationship_created_by_role'] !=
+                    (merchant ? 'customer' : 'merchant')) continue;
             final id =
                 'relationship:${row['relationship_id']}:${row['relationship_status']}';
             if (notices.containsKey(id)) continue;
             notices[id] = {
               'id': id,
-              'title': 'تحديث الارتباط المالي',
-              'message':
-                  '${merchant ? row['name'] : row['merchant_name']} • ${row['relationship_status']}',
+              'title': pending ? 'وصل طلب ارتباط جديد' : 'تحديث الارتباط المالي',
+              'message': pending
+                  ? 'افتح طلبات الارتباط في الرئيسية لمراجعة الطلب وحالته الحالية.'
+                  : 'راجع حالة الارتباط في حسابك.',
               'received_at': DateTime.now().toUtc().toIso8601String()
             };
             newest ??= notices[id];

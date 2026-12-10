@@ -39,6 +39,15 @@ export async function readNotificationInbox(store, actor, params) {
          (a.action='status_changed' AND $2='customer') OR
          (a.action IN ('cancelled','customer_confirmed') AND $2='merchant'))
       UNION ALL
+      SELECT 'relationship:'||r.id||':pending','financial',a.event_time,
+        'relationship_requested',NULL,NULL,NULL
+      FROM merchant_relationships r
+      JOIN fin08_audit_events a ON a.entity_type='relationship' AND a.entity_id=r.id::text
+      WHERE r.created_by_role<>$2 AND
+        ${merchant ? 'r.merchant_id=$1' : 'r.customer_id=$1 AND financial_customer_for_contact(r.contact_id)=$1'}
+        AND a.action IN ('merchant_requested','merchant_private_contact_invitation_delivered_pending',
+          'customer_requested_relationship','customer_requested_financial_link')
+      UNION ALL
       SELECT 'financial:'||f.version,'financial',f.committed_at,
         f.source,NULL,NULL,NULL
       FROM financial_changes f
@@ -104,6 +113,9 @@ function presentation(row) {
       return typeof message === 'string' ? { title:'تحديث حالة الحجز', message } : null;
     }
     case 'financial':
+      if (row.kind === 'relationship_requested') return {
+        title:'وصل طلب ارتباط جديد',message:'افتح طلبات الارتباط في الرئيسية لمراجعة الطلب وحالته الحالية.',
+      };
       return row.kind === 'contact'
         ? { title:'تحديث الارتباط المالي', message:'راجع الارتباطات في حسابك.' }
         : { title:'تحديث حركة مالية', message:'راجع تفاصيل العملية وحالتها الحالية في صفحة الحركة.' };
