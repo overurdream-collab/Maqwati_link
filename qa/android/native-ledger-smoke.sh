@@ -69,6 +69,18 @@ expect() {
   done
   cat "$dir/$1-error.txt" >&2; return 1
 }
+resume_qa_if_restarted() {
+  local role="$1"
+  if find_label "^QA $role\$" >/dev/null; then
+    printf '%s resumed synthesized session after Android activity restart\n' "$serial"
+    click "^QA $role\$"
+    if [[ "$role" == Merchant ]]; then
+      find_label '^أرصدة المتجر$' >/dev/null || sleep 2
+    else
+      find_label '^ملخص الحسابات$' >/dev/null || sleep 2
+    fi
+  fi
+}
 approve() {
   click '^تحتاج إلى مراجعتك'
   click '^(موافقة|موافق)$'
@@ -84,6 +96,7 @@ typed 'EDIT:2' ANDROIDQADEBT
 click '^حفظ كدين معلق$'
 expect debtPending
 serial="$customer"
+resume_qa_if_restarted Customer
 approve
 expect debtPosted
 click '^رجوع$'
@@ -95,7 +108,8 @@ typed 'EDIT:1' 20
 click '^إرسال الطلب$'
 expect paymentPending
 serial="$merchant"
-click '^العودة للعملاء$'
+resume_qa_if_restarted Merchant
+if find_label '^العودة للعملاء$' >/dev/null; then click '^العودة للعملاء$'; fi
 click '^الرئيسية$'
 approve
 expect final
