@@ -553,6 +553,18 @@
         "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49016935932"
       ],
       "next_action": "التحقق مستقل على جهازين وعلى نسخة سامسونج/اللابتوب؛ لا ينوب هذا الفحص عنه."
+    },
+    {
+      "id": "QA30",
+      "title": "دفتر عميل واحد مرتبط بتاجرين",
+      "status": "verified",
+      "source_commit": "d33b3c813bcab25a0265075b888b2c910451feb9",
+      "record": "docs/handover/steps/STEP-20261212-30-ledger-shared-customer.md",
+      "evidence": [
+        "server/scripts/financial-concurrent-http.mjs",
+        "docs/financial-cycle/benchmarks/shared-customer-http-2026-12-12.json"
+      ],
+      "next_action": "تحقق الجهاز والخادم المحلي الحي مستقل؛ لم يشغّل هذا السيناريو GitHub Actions."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

@@ -1,0 +1,107 @@
+{
+  "verification": "local on fresh loopback PostgreSQL, no GitHub Actions run for this scenario",
+  "engine_commit": "d33b3c813bcab25a0265075b888b2c910451feb9",
+  "harness_sha256": "785c33c40d7d54a1601ffb5e514fd319368c3d9576b69724fc0cc2e4f2f2da3c",
+  "shared_customer": {
+    "status": "passed",
+    "source": null,
+    "scenario": "shared-customer",
+    "merchants": 2,
+    "customers": 1,
+    "relationships": 2,
+    "postgres": "16.2",
+    "phase": "done",
+    "scope": "Synthetic authorized loopback HTTP, real signature verification and PostgreSQL. No device, SMS, production, or full identity-provider flow.",
+    "activity": {
+      "requests": 52,
+      "server_peak_write_requests": 12,
+      "client_peak_distinct_merchants_writing": 2
+    },
+    "scoped_net": {
+      "relationship_a": {
+        "YER": "7.2684",
+        "SAR": "-0.8286",
+        "USD": "0.0000"
+      },
+      "relationship_b": {
+        "YER": "-2.2339",
+        "SAR": "-0.8291",
+        "USD": "9.5040"
+      }
+    },
+    "counts": {
+      "merchants": 2,
+      "approved_relationships": 2,
+      "distinct_customers": 1,
+      "operations": 10,
+      "projected_requests": 10,
+      "posted": 6,
+      "unique_sources": 6
+    },
+    "reconciliation": {
+      "canonical_operations_checked": 10,
+      "mismatches": 0,
+      "unposted_pending": 2,
+      "unposted_rejected": 2,
+      "relationship_currency_checks_per_stage": 12,
+      "merchant_totals_checked": 6,
+      "customer_totals_checked": 3,
+      "scoped_snapshots": 3,
+      "initial_empty_snapshots": 3,
+      "scoped_contact_record_reads": 4,
+      "duplicate_request_pairs": 2,
+      "duplicate_decision_pairs": 6
+    },
+    "expected_net_by_currency": {
+      "YER": "5.0345",
+      "SAR": "-1.6577",
+      "USD": "9.5040"
+    },
+    "elapsed_seconds": 0.6782848659999999
+  },
+  "separate_customers_regression": {
+    "status": "passed",
+    "source": null,
+    "scenario": "separate-customers",
+    "merchants": 20,
+    "customers": 200,
+    "relationships": 200,
+    "postgres": "16.2",
+    "phase": "done",
+    "scope": "Synthetic authorized loopback HTTP, real signature verification and PostgreSQL. No device, SMS, production, or full identity-provider flow.",
+    "activity": {
+      "requests": 4440,
+      "server_peak_write_requests": 113,
+      "client_peak_distinct_merchants_writing": 20
+    },
+    "counts": {
+      "merchants": 20,
+      "approved_relationships": 200,
+      "distinct_customers": 200,
+      "operations": 1000,
+      "projected_requests": 1000,
+      "posted": 600,
+      "unique_sources": 600
+    },
+    "reconciliation": {
+      "canonical_operations_checked": 1000,
+      "mismatches": 0,
+      "unposted_pending": 200,
+      "unposted_rejected": 200,
+      "relationship_currency_checks_per_stage": 1200,
+      "merchant_totals_checked": 60,
+      "customer_totals_checked": 600,
+      "scoped_snapshots": 220,
+      "initial_empty_snapshots": 0,
+      "scoped_contact_record_reads": 0,
+      "duplicate_request_pairs": 200,
+      "duplicate_decision_pairs": 600
+    },
+    "expected_net_by_currency": {
+      "YER": "1487.5100",
+      "SAR": "-175.6700",
+      "USD": "0.0000"
+    },
+    "elapsed_seconds": 5.834301528999999
+  }
+}

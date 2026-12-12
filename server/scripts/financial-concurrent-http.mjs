@@ -9,10 +9,13 @@ import {createApi} from '../src/http.mjs';
 import {Fin08Store} from '../src/store.mjs';
 import {isolatedMigrations} from './isolated-migrations.mjs';
 
-const merchants = Number(process.env.HTTP_LEDGER_MERCHANTS ?? 20);
-const customersEach = Number(process.env.HTTP_LEDGER_CUSTOMERS_PER_MERCHANT ?? 10);
+const scenario=process.env.HTTP_LEDGER_SCENARIO??'separate-customers';
+assert.ok(['separate-customers','shared-customer'].includes(scenario));
+const shared=scenario==='shared-customer';
+const merchants = shared?2:Number(process.env.HTTP_LEDGER_MERCHANTS ?? 20);
+const customersEach = shared?1:Number(process.env.HTTP_LEDGER_CUSTOMERS_PER_MERCHANT ?? 10);
 assert(Number.isInteger(merchants) && merchants >= 2 && merchants <= 20);
-assert(Number.isInteger(customersEach) && customersEach >= 2 && customersEach <= 10);
+assert(Number.isInteger(customersEach) && customersEach >= 1 && customersEach <= 10);
 const url = new URL(process.env.HTTP_LEDGER_DATABASE_URL);
 assert.equal(url.hostname, '127.0.0.1');
 assert.equal(url.pathname, '/maqwati_http_ledger');
@@ -20,7 +23,7 @@ const out = new URL('../../.audit/financial-cycle/', import.meta.url);
 mkdirSync(out,{recursive:true});
 const start = performance.now();
 const evidence = {
-  status:'failed', source:process.env.GITHUB_SHA??null, merchants, customers:merchants*customersEach,
+  status:'failed', source:process.env.GITHUB_SHA??null, scenario, merchants, customers:shared?1:merchants*customersEach, relationships:merchants*customersEach,
   postgres:null, phase:'initialize',
   scope:'Synthetic authorized loopback HTTP, real signature verification and PostgreSQL. No device, SMS, production, or full identity-provider flow.',
   activity:{requests:0,server_peak_write_requests:0,client_peak_distinct_merchants_writing:0}
@@ -78,9 +81,17 @@ function oracle(lines) {
     return [unit,{approved_debts:toDecimal(totals.debt),approved_payments:toDecimal(totals.payment),balance:toDecimal(totals.debt-totals.payment)}];
   }));
 }
+function formatExact(value){
+  assert.equal(typeof value,'string');
+  assert.match(value,/^-?\d+(?:\.\d{1,4})?$/);
+  const negative=value.startsWith('-');
+  const [whole,frac='']=value.replace(/^-/,'').split('.');
+  const minor=BigInt(whole)*10000n+BigInt(frac.padEnd(4,'0'));
+  return toDecimal(negative?-minor:minor);
+}
 function compareCurrencies(got,expected) {
   assert.equal(got.length,3);
-  assert.deepEqual(Object.fromEntries(got.map(({currency,approved_debts,approved_payments,balance})=>[currency,{approved_debts,approved_payments,balance}])),expected);
+  assert.deepEqual(Object.fromEntries(got.map(({currency,approved_debts,approved_payments,balance})=>[currency,{approved_debts:formatExact(approved_debts),approved_payments:formatExact(approved_payments),balance:formatExact(balance)}])),expected);
 }
 function compareRecords(items,expected){
   assert.equal(items.length,expected.length);
@@ -111,6 +122,105 @@ function opsFor(i) {
     {type:'payment',currency:'USD',minor:12201n+11n*n,author:'customer',expected:'pending'},
   ];
 }
+async function runRelationship(m,customer,rel,ordinal,firstWave){
+  const relPath='/v1/relationships/'+rel;
+  const input=opsFor(ordinal);
+  if(shared&&ordinal===1){
+    input[0]={...input[0],currency:'USD'};
+    input[3]={...input[3],currency:'SAR'};
+  }
+  const lines=input.map(x=>({...x,id:randomUUID(),key:randomUUID(),rel,merchant:m.id,customer:customer.id}));
+  const post=(x,code=[200,201])=>http(x.author==='merchant'?m:customer,relPath+'/operations',{
+    body:{type:x.type,currency:x.currency,amount:toDecimal(x.minor),client_operation_id:x.id},
+    key:x.key,code,owner:m.id
+  });
+
+  // The first write can race its own retry. Other operations for the same
+  // relationship, and all other merchants, are written in the same wave.
+  if(firstWave) await merchantGate();
+  const [first,replay,...rest]=await Promise.all([post(lines[0]),post(lines[0]),...lines.slice(1).map(x=>post(x,201))]);
+  assert.deepEqual([first.code,replay.code].sort(),[200,201]);
+  assert.deepEqual([first.data.replayed,replay.data.replayed].sort(),[false,true]);
+  for(const [response,x] of [[first,lines[0]],[replay,lines[0]],...rest.map((r,i)=>[r,lines[i+1]])]){
+    assert.equal(response.data.operation_id,x.id);
+    assert.equal(response.data.status,x.receipt?'approved':'pending');
+    assert.equal(response.data.ledger_posted,Boolean(x.receipt));
+    if(x.receipt)assert.equal(response.data.approval_method,'merchant_receipt');
+  }
+  const preDecision=oracle(lines.filter(x=>x.receipt));
+  for(const principal of [m,customer]){
+    const {data}=await http(principal,relPath+'/balances');
+    assert.equal(data.relationship_id,rel);
+    compareCurrencies(data.currencies,preDecision);
+  }
+  await Promise.all(lines.filter(x=>x.decision).map(async x=>{
+    const counterparty=x.author==='merchant'?customer:m;
+    const decide=()=>http(counterparty,relPath+'/operations/'+x.id+'/decision',{body:{decision:x.decision},owner:m.id});
+    const pair=await Promise.all([decide(),decide()]);
+    assert.deepEqual(pair.map(x=>x.data.replayed).sort(),[false,true]);
+    for(const {data} of pair){
+      assert.equal(data.status,x.expected);
+      assert.equal(data.operation_id,x.id);
+      assert.equal(data.ledger_posted,!data.replayed&&x.expected==='approved');
+    }
+  }));
+  const finalReplay=await post(lines[0],200);
+  assert.equal(finalReplay.data.replayed,true);
+  assert.equal(finalReplay.data.status,'approved');
+  assert.equal(finalReplay.data.operation_id,lines[0].id);
+  const expected=oracle(lines);
+  for(const principal of [m,customer]){
+    const {data}=await http(principal,relPath+'/balances');
+    assert.equal(data.relationship_id,rel);
+    compareCurrencies(data.currencies,expected);
+  }
+  return lines;
+}
+async function assertSnapshot(principal,lines){
+  const snapshot=(await http(principal,'/v1/financial/snapshot')).data;
+  compareCurrencies(snapshot.currencies,oracle(lines));
+  assert.equal(snapshot.records.next_cursor,null);
+  compareRecords(snapshot.records.items,lines);
+}
+async function runSharedCustomer(){
+  const customer=actor('customer');
+  const principals=Array.from({length:2},()=>actor('merchant'));
+  const phone='+967737601901';
+  const contacts=await Promise.all(principals.map(async (m,i)=>{
+    await http(identity,'/v1/internal/merchant-profiles',{body:{merchant_id:m.id,verified_display_name:'Shared case merchant '+i}});
+    return (await http(m,'/v1/merchant/contacts',{body:{name:'Shared customer contact '+i,phone},code:201})).data;
+  }));
+  assert.notEqual(contacts[0].id,contacts[1].id);
+  await http(identity,'/v1/internal/verified-phones',{body:{customer_id:customer.id,phone,proof_reference:'test-only-shared-customer'}});
+  const relationships=(await http(customer,'/v1/customer/relationships')).data.items;
+  assert.equal(relationships.length,2);
+  const ids=principals.map(m=>relationships.find(x=>x.merchant_id===m.id).relationship_id);
+  assert.notEqual(ids[0],ids[1]);
+  await Promise.all(ids.map(rel=>http(customer,'/v1/financial/relationships/'+rel+'/decision',{body:{decision:'accept'}})));
+  await Promise.all([customer,...principals].map(p=>assertSnapshot(p,[])));
+  const result=await Promise.all(principals.map((m,i)=>runRelationship(m,customer,ids[i],i,true)));
+  // Only legitimate reads: the customer holds both relationships; each
+  // merchant queries only its own contact. No unauthorized target requests.
+  await Promise.all([
+    assertSnapshot(customer,result.flat()),
+    ...principals.map((m,i)=>assertSnapshot(m,result[i]))
+  ]);
+  for(const [i,contact] of contacts.entries()){
+    const filter='/v1/financial/records?contact_id='+encodeURIComponent(contact.id)+'&limit=100&totals=1';
+    for(const principal of [customer,principals[i]]){
+      const {data}=await http(principal,filter);
+      assert.equal(data.next_cursor,null);
+      compareRecords(data.items,result[i]);
+      compareCurrencies(data.currencies,oracle(result[i]));
+    }
+  }
+  evidence.scoped_net={
+    relationship_a:Object.fromEntries(Object.entries(oracle(result[0])).map(([k,v])=>[k,v.balance])),
+    relationship_b:Object.fromEntries(Object.entries(oracle(result[1])).map(([k,v])=>[k,v.balance]))
+  };
+  return result;
+}
+
 async function runMerchant(m,mIndex) {
   const mOps=[];
   await http(identity,'/v1/internal/merchant-profiles',{body:{merchant_id:m.id,verified_display_name:'Synthetic merchant '+mIndex}});
@@ -125,52 +235,8 @@ async function runMerchant(m,mIndex) {
     assert.equal(relationships.length,1,'Fixture has exactly one relationship');
     const {relationship_id:rel}=relationships[0];
     await http(customer,'/v1/financial/relationships/'+rel+'/decision',{body:{decision:'accept'}});
-    const relPath='/v1/relationships/'+rel;
-    const lines=opsFor(ordinal).map(x=>({...x,id:randomUUID(),key:randomUUID(),rel,merchant:m.id,customer:customer.id}));
-    const post=(x,code=[200,201])=>http(x.author==='merchant'?m:customer,relPath+'/operations',{
-      body:{type:x.type,currency:x.currency,amount:toDecimal(x.minor),client_operation_id:x.id},
-      key:x.key,code,owner:m.id
-    });
-
-    // The first write can race its own retry. Other operations for the same
-    // relationship, and all other merchants, are written in the same wave.
-    if(j===0) await merchantGate();
-    const [first,replay,...rest]=await Promise.all([post(lines[0]),post(lines[0]),...lines.slice(1).map(x=>post(x,201))]);
-    assert.deepEqual([first.code,replay.code].sort(),[200,201]);
-    assert.deepEqual([first.data.replayed,replay.data.replayed].sort(),[false,true]);
-    for(const [response,x] of [[first,lines[0]],[replay,lines[0]],...rest.map((r,i)=>[r,lines[i+1]])]){
-      assert.equal(response.data.operation_id,x.id);
-      assert.equal(response.data.status,x.receipt?'approved':'pending');
-      assert.equal(response.data.ledger_posted,Boolean(x.receipt));
-      if(x.receipt)assert.equal(response.data.approval_method,'merchant_receipt');
-    }
-    const preDecision=oracle(lines.filter(x=>x.receipt));
-    for(const principal of [m,customer]){
-      const {data}=await http(principal,relPath+'/balances');
-      assert.equal(data.relationship_id,rel);
-      compareCurrencies(data.currencies,preDecision);
-    }
-    await Promise.all(lines.filter(x=>x.decision).map(async x=>{
-      const counterparty=x.author==='merchant'?customer:m;
-      const decide=()=>http(counterparty,relPath+'/operations/'+x.id+'/decision',{body:{decision:x.decision},owner:m.id});
-      const pair=await Promise.all([decide(),decide()]);
-      assert.deepEqual(pair.map(x=>x.data.replayed).sort(),[false,true]);
-      for(const {data} of pair){
-        assert.equal(data.status,x.expected);
-        assert.equal(data.operation_id,x.id);
-        assert.equal(data.ledger_posted,!data.replayed&&x.expected==='approved');
-      }
-    }));
-    const finalReplay=await post(lines[0],200);
-    assert.equal(finalReplay.data.replayed,true);
-    assert.equal(finalReplay.data.status,'approved');
-    assert.equal(finalReplay.data.operation_id,lines[0].id);
+    const lines=await runRelationship(m,customer,rel,ordinal,j===0);
     const expected=oracle(lines);
-    for(const principal of [m,customer]){
-      const {data}=await http(principal,relPath+'/balances');
-      assert.equal(data.relationship_id,rel);
-      compareCurrencies(data.currencies,expected);
-    }
     const snapshot=(await http(customer,'/v1/financial/snapshot')).data;
     compareCurrencies(snapshot.currencies,expected);
     assert.equal(snapshot.records.next_cursor,null);
@@ -216,17 +282,17 @@ try{
   await new Promise((resolve,reject)=>{api.once('error',reject);api.listen(0,'127.0.0.1',resolve);});
   base='http://127.0.0.1:'+api.address().port;
   evidence.phase='authenticated journeys';
-  const result=await Promise.all(Array.from({length:merchants},(_,i)=>runMerchant(actor('merchant'),i)));
+  const result=shared?await runSharedCustomer():await Promise.all(Array.from({length:merchants},(_,i)=>runMerchant(actor('merchant'),i)));
   assert.equal(evidence.activity.client_peak_distinct_merchants_writing,merchants);
   assert.ok(evidence.activity.server_peak_write_requests>=2,'Server did not overlap multiple writes');
   evidence.phase='reconcile';
   const expected=result.flat();
   const byId=new Map(expected.map(x=>[x.id,x]));
   const counts=(await admin.query(
-    "SELECT (SELECT count(*)::int FROM merchant_profiles) AS merchants,(SELECT count(*)::int FROM merchant_relationships WHERE status='approved') AS customers,(SELECT count(distinct customer_id)::int FROM merchant_relationships) AS distinct_customers,(SELECT count(*)::int FROM relationship_operations) AS operations,(SELECT count(*)::int FROM financial_requests) AS projected_requests,(SELECT count(*)::int FROM financial_movements) AS posted,(SELECT count(distinct source_operation_id)::int FROM financial_movements) AS unique_sources"
+    "SELECT (SELECT count(*)::int FROM merchant_profiles) AS merchants,(SELECT count(*)::int FROM merchant_relationships WHERE status='approved') AS approved_relationships,(SELECT count(distinct customer_id)::int FROM merchant_relationships) AS distinct_customers,(SELECT count(*)::int FROM relationship_operations) AS operations,(SELECT count(*)::int FROM financial_requests) AS projected_requests,(SELECT count(*)::int FROM financial_movements) AS posted,(SELECT count(distinct source_operation_id)::int FROM financial_movements) AS unique_sources"
   )).rows[0];
   evidence.counts=counts;
-  assert.deepEqual(counts,{merchants,customers:merchants*customersEach,distinct_customers:merchants*customersEach,
+  assert.deepEqual(counts,{merchants,approved_relationships:merchants*customersEach,distinct_customers:shared?1:merchants*customersEach,
     operations:expected.length,projected_requests:expected.length,posted:merchants*customersEach*3,unique_sources:merchants*customersEach*3});
   const rows=(await admin.query(
     "SELECT o.id,o.relationship_id,o.merchant_id,o.customer_id,o.amount::text,o.currency,o.operation_type,o.status,o.created_by,o.decided_by,o.approval_method,m.id AS movement_id,m.relationship_id AS movement_relationship,m.merchant_id AS movement_merchant,m.customer_id AS movement_customer,m.amount::text AS movement_amount,m.currency AS movement_currency,m.type AS movement_type,m.posted_by FROM relationship_operations o LEFT JOIN financial_movements m ON m.source_operation_id=o.id"
@@ -252,9 +318,12 @@ try{
   evidence.phase='done';
   evidence.reconciliation={
     canonical_operations_checked:rows.length, mismatches:0,
+    unposted_pending:expected.filter(x=>x.expected==='pending').length,
+    unposted_rejected:expected.filter(x=>x.expected==='rejected').length,
     relationship_currency_checks_per_stage:merchants*customersEach*2*3,
-    merchant_totals_checked:merchants*3, customer_totals_checked:merchants*customersEach*3,
-    scoped_snapshots:merchants+merchants*customersEach, duplicate_request_pairs:merchants*customersEach,
+    merchant_totals_checked:merchants*3, customer_totals_checked:(shared?1:merchants*customersEach)*3,
+    scoped_snapshots:merchants+(shared?1:merchants*customersEach),
+    initial_empty_snapshots:shared?3:0, scoped_contact_record_reads:shared?4:0, duplicate_request_pairs:merchants*customersEach,
     duplicate_decision_pairs:merchants*customersEach*3
   };
   evidence.expected_net_by_currency=Object.fromEntries(Object.entries(oracle(expected)).map(([unit,v])=>[unit,v.balance]));
@@ -264,11 +333,12 @@ try{
   process.exitCode=1;
 }finally{
   evidence.elapsed_seconds=(performance.now()-start)/1000;
-  writeFileSync(new URL('concurrent-http-ledger.json',out),JSON.stringify(evidence,null,2)+'\n');
+  writeFileSync(new URL(shared?'shared-customer-http-ledger.json':'concurrent-http-ledger.json',out),JSON.stringify(evidence,null,2)+'\n');
   console.log(JSON.stringify(evidence,null,2));
   if(api?.listening){api.closeAllConnections();await new Promise((resolve,reject)=>api.close(err=>err?reject(err):resolve()));}
   await store?.financialCycle.close();
   await runtime?.end();
   await admin.end();
 }
+
 
