@@ -35,32 +35,40 @@ jobs:
           console.log('CHROMIUM_PATH='+chromium.executablePath());
           JS
       - name: Build isolated test entry point
+        id: isolated_web
         run: flutter build web --release --no-pub --no-wasm-dry-run --no-web-resources-cdn --target qa/financial/main.dart --output .audit/financial-cycle/web
       - name: Both roles, themes, small screens and persistent navigation
+        if: ${{ !cancelled() && steps.isolated_web.outcome == 'success' }}
         env:
           FINANCIAL_UI_SUITE: ui
         run: node qa/financial/run.mjs
       - name: Role-specific home queues and independent relationship decisions
+        if: ${{ !cancelled() && steps.isolated_web.outcome == 'success' }}
         env:
           FINANCIAL_UI_SUITE: home-queues
         run: node qa/financial/run.mjs
       - name: Merchant receipt in linked account and customer approval of debt
+        if: ${{ !cancelled() && steps.isolated_web.outcome == 'success' }}
         env:
           FINANCIAL_UI_SUITE: merchant-account
         run: node qa/financial/run.mjs
       - name: Download period movement PDF in both roles
+        if: ${{ !cancelled() && steps.isolated_web.outcome == 'success' }}
         env:
           FINANCIAL_UI_SUITE: movement-report
         run: node qa/financial/run.mjs
       - name: Booking arrival animation on the verified merchant and customer
+        if: ${{ !cancelled() && steps.isolated_web.outcome == 'success' }}
         env:
           FINANCIAL_UI_SUITE: booking-arrivals
         run: node qa/financial/run.mjs
       - name: Booking approval, delivery and manual debt conversion
+        if: ${{ !cancelled() && steps.isolated_web.outcome == 'success' }}
         env:
           FINANCIAL_UI_SUITE: booking-fulfillment
         run: node qa/financial/run.mjs
       - name: Financial journeys through the changed UI navigation
+        if: ${{ !cancelled() && steps.isolated_web.outcome == 'success' }}
         run: node qa/financial/run.mjs
       - uses: actions/upload-artifact@v4
         if: always()

@@ -63,8 +63,14 @@ try {
       for(const name of ['تسجيل دين','استلام مبلغ','تسجيل عميل جديد','مسح الباركود'])assert.equal(await button(page,name).count(),1);
       await tap(page,'إغلاق');
       await tap(page,'إضافة سريعة');await tap(page,'تسجيل دين');
-      await page.getByRole('heading',{name:'اختر العميل لتسجيل دين جديد',exact:true}).waitFor();
-      assert.equal(await button(page,'الرئيسية').count(),1,'book retains global navigation');
+      const picker=page.getByRole('alertdialog');
+      await picker.getByText('اختر العميل لتسجيل دين جديد',{exact:true}).waitFor();
+      await picker.getByRole('textbox',{name:'البحث بالاسم أو رقم الهاتف',exact:true}).waitFor();
+      await picker.getByRole('button',{name:/^عميل مرتبط\s/}).waitFor();
+      await picker.getByRole('button',{name:'إلغاء',exact:true}).dispatchEvent('click');
+      await picker.waitFor({state:'hidden'});
+      await button(page,'الرئيسية').waitFor();
+      assert.equal(await button(page,'الرئيسية').count(),1,'dismissed contact picker restores exactly one global home action');
       await home(page);
     }else{
       await tap(page,'التجار');await tap(page,'دخول المتجر');
