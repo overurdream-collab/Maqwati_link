@@ -9,6 +9,7 @@ import 'package:qat_link/services/identity_session_client.dart';
 import 'package:qat_link/services/session_store.dart';
 import 'package:qat_link/theme/app_theme.dart';
 import 'package:qat_link/services/fin08_api_client.dart';
+import 'package:qat_link/services/fin13_ledger_gateway.dart';
 
 const _pem = String.fromEnvironment('MAQWATI_DISPOSABLE_CA_PEM');
 final _origin = Uri.parse('https://10.0.2.2:9443/');
@@ -79,6 +80,7 @@ class _StartState extends State<_Start> {
       setState(() { status='HTTPS snapshot PASS $role'; });
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoleHomeScreen(
         session: session, gateway: gateway, usePremiumUi: true,
+        ledgerGateway: role == 'customer' ? Fin13HttpLedgerGateway(gateway) : null,
         store: MemorySessionStore(), onLoggedOut: () => Navigator.of(context).pop(),
       )));
     } catch (_) {
