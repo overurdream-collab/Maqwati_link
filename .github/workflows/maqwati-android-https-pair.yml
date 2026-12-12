@@ -134,14 +134,12 @@ jobs:
           }
           boot maqwati-merchant 5554
           boot maqwati-customer 5556
-          bash qa/android/https-pair-smoke.sh emulator-5554 Merchant "$APK" "$EVIDENCE/merchant" &
-          m=$!
-          bash qa/android/https-pair-smoke.sh emulator-5556 Customer "$APK" "$EVIDENCE/customer" &
-          cpid=$!
-          failed=0
-          wait "$m" || failed=1
-          wait "$cpid" || failed=1
-          test "$failed" = 0
+          # Keep two independent live instances, but do not race cold Dart
+          # initialization for the shared standard runner's compute.
+          bash qa/android/https-pair-smoke.sh emulator-5554 Merchant "$APK" "$EVIDENCE/merchant"
+          bash qa/android/https-pair-smoke.sh emulator-5556 Customer "$APK" "$EVIDENCE/customer"
+          adb -s emulator-5554 shell pidof com.maqwati.qat_link > "$EVIDENCE/merchant/final-pid.txt"
+          adb -s emulator-5556 shell pidof com.maqwati.qat_link > "$EVIDENCE/customer/final-pid.txt"
           "${c[@]}" --cacert "$tls/ca.pem" -f "$uri/__android_qa_ready" > "$EVIDENCE/finance-proof.json"
           node -e 'const p=require("./connected-android-evidence/finance-proof.json"); if(p.ready!==true || p.served.merchant<1 || p.served.customer<1) process.exit(1); console.log("HTTPS authenticated finance 200s:",p.served);'
       - uses: actions/upload-artifact@v4

@@ -9,7 +9,7 @@ dir="${4:?evidence}"
 mkdir -p "$dir"
 d() { adb -s "$serial" "$@"; }
 locate() {
-  d shell uiautomator dump /sdcard/android-https.xml >/dev/null 2>&1 || return 1
+  timeout 15 adb -s "$serial" shell uiautomator dump /sdcard/android-https.xml >/dev/null 2>&1 || return 1
   d exec-out cat /sdcard/android-https.xml > "$dir/last.xml"
   python3 - "$dir/last.xml" "$1" <<'PY'
 import re,sys,xml.etree.ElementTree as E
@@ -42,8 +42,11 @@ d shell input keyevent 82
 d logcat -b crash -c
 d install "$apk" | tee "$dir/install.txt"
 grep -Fxq Success "$dir/install.txt"
-d shell am start -W com.maqwati.qat_link/.MainActivity | tee "$dir/launch.txt"
-grep -iq '^Status: ok' "$dir/launch.txt"
+# am start's short cold timing isn't the readiness oracle. The native QA
+# control and the real role workspace below must actually become visible.
+d shell am start com.maqwati.qat_link/.MainActivity | tee "$dir/launch.txt"
+grep -Fq 'com.maqwati.qat_link/.MainActivity' "$dir/launch.txt"
+if grep -Eiq 'error|exception' "$dir/launch.txt"; then exit 1; fi
 xy="$(await_label "QA $role")"
 read -r x y <<< "$xy"
 d shell input tap "$x" "$y"
