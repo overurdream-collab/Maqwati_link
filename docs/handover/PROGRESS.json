@@ -527,6 +527,20 @@
         "test/widgets/home_relationship_badge_test.dart"
       ],
       "next_action": "حدّث المالية والهوية في بيئة الاختبار الموجودة ثم تحقق من المسح والعدّاد والتنبيه على الجهازين."
+    },
+    {
+      "id": "QA29",
+      "title": "إعادة التحقق من واجهات المتصفح ولوحة الإدارة",
+      "status": "in_progress",
+      "source_commit": "231aa6fc43212cf1cbe1bca3f5924925fd0a4172",
+      "record": "docs/handover/steps/STEP-20261212-29-browser-readiness-revalidation.md",
+      "evidence": [
+        "qa/ui/smoke.mjs",
+        "qa/admin/fixtures.mjs",
+        ".github/workflows/mobile-web-ui.yml",
+        ".github/workflows/admin-panel.yml"
+      ],
+      "next_action": "اقرأ نتائج CI للفرع التجريبي وثبّت أي إخفاق حقيقي دون حذف الفحوص."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

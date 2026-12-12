@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Fin08Store } from '../../server/src/store.mjs';
@@ -118,12 +119,22 @@ export async function fixtures(finance, identity, videoBase64) {
         { type, amount, currency },
         randomUUID(),
       );
-      await store.ledger.decideOperation(
-        customer,
-        request.relationship_id,
-        operation.operation_id,
-        { decision: 'accept' },
-      );
+      if (type === 'payment') {
+        assert.equal(operation.approval_method, 'merchant_receipt');
+        assert.equal(operation.status, 'approved');
+        assert.equal(operation.ledger_posted, true);
+      } else {
+        assert.equal(operation.status, 'pending');
+        assert.equal(operation.ledger_posted, false);
+        const decision = await store.ledger.decideOperation(
+          customer,
+          request.relationship_id,
+          operation.operation_id,
+          { decision: 'accept' },
+        );
+        assert.equal(decision.status, 'approved');
+        assert.equal(decision.ledger_posted, true);
+      }
     }
     for (const [subject, role, name, number] of [
       [

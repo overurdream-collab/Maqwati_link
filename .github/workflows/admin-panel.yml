@@ -1,7 +1,7 @@
 name: Admin panel browser acceptance
 on:
   push:
-    branches: [main]
+    branches: [main, 'test/browser-readiness-revalidation']
   pull_request:
     branches: [main]
   workflow_dispatch:
