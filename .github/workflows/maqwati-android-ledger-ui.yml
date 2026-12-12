@@ -44,6 +44,30 @@ jobs:
           flutter-version: '3.50.2'
           channel: stable
           cache: true
+      - name: Configure the official Maven Central mirror for this isolated build
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init"
+          cat > "$init/maqwati-qa-central.gradle" <<'GRADLE'
+          def preferKotlinMirror = { repos ->
+            def mirror = repos.maven {
+              name = "MaqwatiCiGoogleCentralKotlin"
+              url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+              content { includeGroupByRegex('org[.]jetbrains[.]kotlin([.].+)?') }
+            }
+            repos.remove(mirror)
+            repos.addFirst(mirror)
+          }
+          gradle.beforeSettings { settings ->
+            preferKotlinMirror(settings.pluginManagement.repositories)
+          }
+          gradle.beforeProject { project ->
+            preferKotlinMirror(project.buildscript.repositories)
+            preferKotlinMirror(project.repositories)
+          }
+          GRADLE
       - name: Build a QA-only APK with a disposable CA
         shell: bash
         run: |
