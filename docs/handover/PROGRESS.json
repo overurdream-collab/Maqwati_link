@@ -542,14 +542,15 @@
     {
       "id": "STUDIO01",
       "title": "تهيئة الاستوديو عند الدخول وبناء الصفوف حسب الطلب",
-      "status": "implemented_pending_live",
-      "source_commit": "26efddce56fdc1a0a74f639835bf6bf384a4d232",
+      "status": "verified",
+      "source_commit": "d49d2a37adba5c44ed2ae9c19a01a9e5101f2410",
       "record": "docs/handover/steps/STEP-20261212-30-studio-lazy-feed.md",
       "evidence": [
         "test/screens/customer_studio_lazy_feed_test.dart",
-        ".github/workflows/studio-lazy-feed.yml"
+        ".github/workflows/studio-lazy-feed.yml",
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49032782228/job/150820478940"
       ],
-      "next_action": "تحقق من نتائج تشغيل المقارنة على رأس فرع المراجعة. دمج مشغل نسخة اللابتوب ومقارنة الإطارات والشبكة لاحقاً."
+      "next_action": "قارن مع فرع اللابتوب قبل النقل. اختبر بدء التشغيل والإطارات والشبكة على الجهاز؛ تخزين ما شُغّل فعلاً منفصل."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
