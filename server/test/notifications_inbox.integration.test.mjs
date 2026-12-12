@@ -115,3 +115,84 @@ test('authenticated inbox keeps own read notices, real booking history and finan
     await pool.end();
   }
 });
+
+test('financial notifications follow each relationship approval independently', {skip:!url}, async () => {
+  const pool=new Pool({connectionString:url});
+  const customer={id:randomUUID(),role:'customer'};
+  const accepted={id:randomUUID(),role:'merchant'};
+  const pending={id:randomUUID(),role:'merchant'};
+  const identity={id:'inbox-synthetic-approval-identity',role:'identity_service'};
+  const store=new Fin08Store(pool,{cursorSecret:'approval-inbox-test-'+'x'.repeat(40)});
+  const principals=[accepted,pending,customer];
+  const server=createApi({store,verify:header=>principals.find(a=>header==='Bearer '+a.id)??null});
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const base='http://127.0.0.1:'+server.address().port;
+  const proxy=createIdentityFinanceReadProxy({financeBaseUrl:base,fetchImpl:fetch});
+  const throughIdentity=(account,path)=>proxy({method:'GET',url:path,authorization:'Bearer '+account.id,account});
+  const snapshot=a=>throughIdentity(a,'/v1/financial/snapshot?home_sections=1');
+  const changes=(a,after)=>throughIdentity(a,'/v1/financial/changes?wait=0&after='+encodeURIComponent(after));
+  const inbox=async a=>{
+    const response=await fetch(base+'/v1/notifications/inbox?limit=100',{headers:{Authorization:'Bearer '+a.id}});
+    assert.equal(response.status,200);
+    return (await response.json()).items;
+  };
+  const movements=rows=>rows.filter(n=>n.source==='financial'&&n.title==='تحديث حركة مالية');
+  try {
+    const phone='+96772'+String(Math.floor(Math.random()*1e7)).padStart(7,'0');
+    await store.verifyPhone(identity,{customer_id:customer.id,phone,proof_reference:randomUUID()});
+    const links=[];
+    for (const merchant of [accepted,pending]) {
+      await store.onboardMerchant(identity,{merchant_id:merchant.id,verified_display_name:'Synthetic merchant'});
+      const contact=await store.createContact(merchant,{name:'Synthetic contact',phone});
+      const request=await store.requestRelationship(merchant,{contact_id:contact.id});
+      links.push({contact,relationshipId:request.relationship_id});
+    }
+    await store.decideRelationship(customer,links[0].relationshipId,{decision:'accept'});
+    assert.ok((await inbox(customer)).some(n=>n.id==='relationship:'+links[1].relationshipId+':pending'));
+    const cursor=(await snapshot(customer)).change_cursor;
+    const baseline=movements(await inbox(customer)).length;
+
+    // Ordinary merchant actions in synthetic relationships. The accepted
+    // one must still produce both a live event and history for this customer.
+    const approvedSide=await store.ledger.createOperation(accepted,links[0].relationshipId,
+      {amount:'12.3456',currency:'SAR',type:'debt'},randomUUID());
+    const pendingSide=await store.createClaim(pending,{contact_id:links[1].contact.id,
+      amount:'4.5000',currency:'YER',type:'debt'},randomUUID());
+
+    const customerInbox=await inbox(customer);
+    assert.ok(customerInbox.some(n=>n.id==='relationship:'+links[1].relationshipId+':pending'));
+    assert.equal(movements(customerInbox).length,baseline+1);
+    assert.equal(movements(await inbox(pending)).length,1);
+
+    const delta=await changes(customer,cursor);
+    assert.deepEqual(delta.items.map(x=>x.id),[approvedSide.operation_id]);
+    assert.deepEqual(delta.events.filter(x=>['claim','operation'].includes(x.source)).map(x=>x.entity_id),[approvedSide.operation_id]);
+    assert.notEqual(delta.change_cursor,cursor);
+    assert.deepEqual((await changes(customer,delta.change_cursor)).events,[]);
+
+    const linkApproval=await store.decideRelationship(customer,links[1].relationshipId,{decision:'accept'});
+    assert.equal(linkApproval.newly_posted_movements,0);
+    const revealed=await changes(customer,delta.change_cursor);
+    assert.equal(revealed.items.length,1);
+    assert.equal(revealed.items[0].id,pendingSide.claim.id);
+    assert.equal(revealed.items[0].status,'pending');
+    assert.equal(revealed.items[0].pending_reason,'customer_approval');
+    assert.equal(revealed.items[0].movement_id,null);
+    assert.equal(movements(await inbox(customer)).length,baseline+2);
+    const nextCursor=(await snapshot(customer)).change_cursor;
+    const next=await store.ledger.createOperation(pending,links[1].relationshipId,
+      {amount:'1.2000',currency:'USD',type:'debt'},randomUUID());
+    const afterApproval=await changes(customer,nextCursor);
+    assert.deepEqual(afterApproval.items.map(x=>x.id),[next.operation_id]);
+    assert.equal(movements(await inbox(customer)).length,baseline+3);
+    const posted=await pool.query('SELECT count(*)::int AS n FROM financial_movements WHERE source_claim_id=$1 OR source_operation_id=ANY($2::uuid[])',
+      [pendingSide.claim.id,[approvedSide.operation_id,next.operation_id]]);
+    assert.equal(posted.rows[0].n,0,'Visibility must not post an unapproved debt');
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+    await store.financialCycle.close();
+    await pool.end();
+  }
+});

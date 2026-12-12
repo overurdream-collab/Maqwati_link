@@ -1,3 +1,4 @@
+import { customerApprovedFinancialNotice } from './financial_notice_visibility.mjs';
 import { ApiError, decodeCursor, encodeCursor, page } from './validation.mjs';
 
 const scope = 'notification_inbox';
@@ -53,7 +54,7 @@ export async function readNotificationInbox(store, actor, params) {
       FROM financial_changes f
       JOIN merchant_contacts c ON c.id=f.contact_id
       WHERE f.role=$2 AND f.subject=$1 AND f.source IN ('claim','operation','contact')
-        AND ${merchant ? 'c.merchant_id=$1' : 'financial_customer_for_contact(c.id)=$1'}
+        AND ${merchant ? 'c.merchant_id=$1' : customerApprovedFinancialNotice}
         AND (f.source<>'contact' OR EXISTS (
           SELECT FROM merchant_relationships r WHERE r.contact_id=c.id AND r.merchant_id=c.merchant_id))
       UNION ALL

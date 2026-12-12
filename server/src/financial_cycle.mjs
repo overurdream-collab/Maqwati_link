@@ -1,3 +1,4 @@
+import { customerApprovedFinancialNotice } from './financial_notice_visibility.mjs';
 import {statementPeriod} from './ledger.mjs';
 import { reserveUsage } from './subscription_limits.mjs';
 import { ApiError,assertText,decodeCursor,encodeCursor,page,uuid } from './validation.mjs';
@@ -175,13 +176,38 @@ export class FinancialCycleService {
   }
   if(signal?.aborted)return null;
   return this.read(async db=>{
-   const events=(await db.query('SELECT version::text,source,entity_id,contact_id,committed_at FROM financial_changes WHERE role=$1 AND subject=$2 AND version>$3::bigint ORDER BY version LIMIT 101',[actor.role,actor.id,cursor.version])).rows;
-   const selected=events.slice(0,100),contactIds=[...new Set(selected.map(e=>e.contact_id).filter(Boolean))];
+   // The client builds live financial notifications from this feed. Apply
+   // approval from the same DB snapshot as the inbox and preserve the raw
+   // page cursor even when an unapproved financial item is omitted.
+   const events=(await db.query(`SELECT f.version::text,f.source,f.entity_id,f.contact_id,f.committed_at,
+     ${actor.role==='customer'?`CASE WHEN f.source IN ('claim','operation') THEN (${customerApprovedFinancialNotice}) IS TRUE ELSE TRUE END`:'TRUE'} AS visible
+     FROM financial_changes f${actor.role==='customer'?' LEFT JOIN merchant_contacts c ON c.id=f.contact_id':''}
+     WHERE f.subject=$1 AND f.role=$2 AND f.version>$3::bigint ORDER BY f.version LIMIT 101`,[actor.id,actor.role,cursor.version])).rows;
+   const rawPage=events.slice(0,100);
+   const selected=rawPage.filter(e=>e.visible).map(({visible,...event})=>event);
+   const contactIds=[...new Set(selected.map(e=>e.contact_id).filter(Boolean))];
    const contacts=await this.contactRows(actor,contactIds,db),visible=new Set(contacts.map(c=>c.contact_id)),removedContacts=contactIds.filter(id=>!visible.has(id));
    const identities=[...new Map(selected.filter(e=>['claim','operation'].includes(e.source)).map(e=>[e.source+':'+e.entity_id,{source:e.source,id:e.entity_id}])).values()];
    let records=[];
    if(identities.length){const rows=(await db.query('SELECT f.*,f.amount::text AS amount,f.created_at::text AS created_at FROM financial_requests f JOIN jsonb_to_recordset($1::jsonb) AS x(source text,id uuid) ON f.source=x.source AND f.id=x.id WHERE '+(actor.role==='merchant'?'f.merchant_id=$2':'financial_customer_for_contact(f.contact_id)=$2'),[JSON.stringify(identities),actor.id])).rows;records=await this.decorate(actor,rows,db);}
-   const version=selected.at(-1)?.version??cursor.version;
+   if(actor.role==='customer'){
+    // A contact change from link approval can unlock pending rows whose
+    // original cursor already advanced while the relationship was pending.
+    // Hydrate them without writing events or recalculating the ledger.
+    const changedLinks=[...new Set(selected.filter(e=>e.source==='contact').map(e=>e.contact_id).filter(Boolean))];
+    if(changedLinks.length){
+     const unlocked=(await db.query(`SELECT f.*,f.amount::text AS amount,f.created_at::text AS created_at
+       FROM financial_requests f JOIN merchant_contacts c ON c.id=f.contact_id
+       WHERE c.id=ANY($2::uuid[]) AND f.status='pending' AND ${customerApprovedFinancialNotice}
+       ORDER BY f.created_at DESC,f.id DESC,f.source DESC LIMIT 101`,[actor.id,changedLinks])).rows;
+     // Use the established snapshot resync rather than silently truncating
+     // a large backlog. The normal paginated ledger and inbox remain valid.
+     if(unlocked.length>100)return {reset_required:true};
+     const present=new Set(records.map(r=>r.source+':'+r.id));
+     records.push(...await this.decorate(actor,unlocked.filter(r=>!present.has(r.source+':'+r.id)),db));
+    }
+   }
+   const version=rawPage.at(-1)?.version??cursor.version;
    const currencies=await this.totals(actor,db);
    return {events:selected,items:records,contacts,removed_contacts:removedContacts,currencies,...(selected.length?await this.queueProjection(actor,db,currencies,params.get('home_sections')==='1'):{}),change_cursor:this.cursor(actor,'financial_changes',{version}),has_more:events.length>100};
   });
