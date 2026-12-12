@@ -75,12 +75,15 @@ class StorefrontMedia {
     final id = json['id'];
     final kind = json['kind'];
     final mime = json['mime'];
-    final data = json['data_base64'];
+    final rawData = json['data_base64'];
+    final isDeferredVideo = kind == 'video' &&
+        json['download_deferred'] == true && rawData == null;
+    final data = isDeferredVideo ? '' : rawData;
     if (id is! String ||
         kind is! String ||
         mime is! String ||
         data is! String ||
-        data.isEmpty) {
+        (data.isEmpty && !isDeferredVideo)) {
       throw const FormatException('Invalid storefront media');
     }
     return StorefrontMedia(

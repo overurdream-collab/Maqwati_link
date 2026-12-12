@@ -10,6 +10,19 @@ const json = (res,status,payload)=> {
   res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
   res.end(JSON.stringify(payload));
 };
+function customerVideoView(url, storefront) {
+  const modes = url.searchParams.getAll('videos');
+  if (!modes.length) return storefront;
+  if (modes.length !== 1 || modes[0] !== 'metadata') {
+    throw new ApiError(422, 'invalid_input', 'Invalid video read mode');
+  }
+  // Authorization and moderation have already applied to this exact response.
+  return { ...storefront, media: storefront.media.map((item) =>
+    item.kind !== 'video' ? item : {
+      id: item.id, kind: item.kind, mime: item.mime, caption: item.caption,
+      download_deferred: true,
+    }) };
+}
 async function readBody(req, limit = 16384) {
   let size=0; const chunks=[];
   for await (const chunk of req) {
@@ -312,12 +325,12 @@ export function createApi({store,verify,monitor}) {
       const publicStore=path.match(/^\/v1\/customer\/stores\/([\w-]+)$/);
       if(method==='GET' && publicStore){
         requireRole(actor,'customer');
-        return json(res,200,await store.storefront.publicDetail(actor,publicStore[1]));
+        return json(res,200,customerVideoView(url,await store.storefront.publicDetail(actor,publicStore[1])));
       }
       const customerStorefront=path.match(/^\/v1\/customer\/merchants\/([\w-]+)\/storefront$/);
       if(method==='GET' && customerStorefront){
         requireRole(actor,'customer');
-        return json(res,200,await store.storefront.customer(actor,customerStorefront[1]));
+        return json(res,200,customerVideoView(url,await store.storefront.customer(actor,customerStorefront[1])));
       }
       // Only explicit conversion creates a pending debt request. None of
       // these routes posts a ledger entry or grants financial consent.

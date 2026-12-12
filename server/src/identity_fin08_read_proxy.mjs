@@ -72,7 +72,12 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
         homeSections.length !== 1 || homeSections[0] !== '1')) throw new IdentityError(400,'Invalid query');
     if (kind.length && (path.pathname !== '/v1/financial/queue' ||
         kind.length !== 1 || !['all','activities'].includes(kind[0]))) throw new IdentityError(400,'Invalid query');
+    const videos = path.searchParams.getAll('videos');
+    const customerStorefront = /^\/v1\/customer\/(?:stores\/[\w-]+|merchants\/[\w-]+\/storefront)$/.test(path.pathname);
+    if (videos.length && (!customerStorefront || videos.length !== 1 ||
+        videos[0] !== 'metadata')) throw new IdentityError(400,'Invalid query');
     for(const key of path.searchParams.keys()) {
+      if (key === 'videos') continue;
       if(!['home_sections','kind','cursor','limit','currency','from','to','q','type','sort','day','status','version'].includes(key)&&!(key==='offset'&&path.pathname.startsWith('/v1/engagement/'))&&!(path.pathname.startsWith('/v1/financial/')&&['after','wait','contact_id','bucket','version','search','totals'].includes(key))) throw new IdentityError(400,'Invalid query');
     }
     const target=new URL(path.pathname+path.search,base);

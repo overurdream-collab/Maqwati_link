@@ -1479,7 +1479,8 @@ class Fin08HttpClaimsGateway
   Future<StorefrontRecord> customerMerchantStorefront(
           String merchantId) async =>
       _parseStorefront(await _request('GET',
-          'v1/customer/merchants/${Uri.encodeComponent(merchantId)}/storefront'));
+          'v1/customer/merchants/${Uri.encodeComponent(merchantId)}/storefront',
+          query: const {'videos': 'metadata'}));
 
   @override
   Future<List<StorefrontSummary>> customerPublicStores({int limit = 50}) async {
@@ -1507,7 +1508,8 @@ class Fin08HttpClaimsGateway
   @override
   Future<StorefrontRecord> customerPublicStorefront(String merchantId) async =>
       _parseStorefront(await _request(
-          'GET', 'v1/customer/stores/${Uri.encodeComponent(merchantId)}'));
+          'GET', 'v1/customer/stores/${Uri.encodeComponent(merchantId)}',
+          query: const {'videos': 'metadata'}));
 
   @override
   Future<BookingSettingsRecord> merchantBookingSettings() async {

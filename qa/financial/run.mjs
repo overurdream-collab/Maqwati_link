@@ -13,6 +13,7 @@ try {
  });
  const suites=new Map([
   ['ui','qa/ui/smoke.mjs'],
+  ['video-transfer','qa/ui/video-transfer.mjs'],
   ['merchant-account','qa/financial/merchant-account.mjs'],
   ['home-currencies','qa/ui/home-currencies.mjs'],
   ['home-queues','qa/ui/home-queues.mjs'],
