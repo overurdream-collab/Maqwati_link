@@ -77,7 +77,7 @@ jobs:
       - name: Install finance fixture dependencies
         working-directory: server
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Run authenticated read on two disposable Android devices
+      - name: Run authenticated native ledger journey on two disposable Android devices
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -125,7 +125,7 @@ jobs:
             local name="$1" port="$2" pid
             printf 'no\n' | avdmanager create avd --force --name "$name" --package "$image" --path "$ANDROID_AVD_HOME/$name.avd"
             emulator -list-avds | grep -Fxq "$name"
-            emulator "@$name" -port "$port" -accel on -memory 1536 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$EVIDENCE/$name.txt" 2>&1 &
+            emulator "@$name" -port "$port" -accel on -memory 1536 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -feature -Vulkan > "$EVIDENCE/$name.txt" 2>&1 &
             pid=$!
             for i in {1..150}; do
               if [[ "$(adb -s "emulator-$port" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then return; fi
@@ -138,6 +138,10 @@ jobs:
           boot maqwati-customer 5556
           # Keep two independent live instances, but do not race cold Dart
           # initialization for the shared standard runner's compute.
+          for serial in emulator-5554 emulator-5556; do
+            adb -s "$serial" shell wm size 480x900
+            adb -s "$serial" shell wm density 160
+          done
           bash qa/android/https-pair-smoke.sh emulator-5554 Merchant "$APK" "$EVIDENCE/merchant"
           bash qa/android/https-pair-smoke.sh emulator-5556 Customer "$APK" "$EVIDENCE/customer"
           adb -s emulator-5554 shell pidof com.maqwati.qat_link > "$EVIDENCE/merchant/final-pid.txt"
