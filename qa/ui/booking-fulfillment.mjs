@@ -59,15 +59,51 @@ try {
   const errors=[];
   for(const page of [merchant,customer])page.on('pageerror',e=>errors.push(e.message));
   await Promise.all([merchant.goto(base+'/?actor=merchant'),customer.goto(base+'/?actor=linked')]);
-  await click(customer,'استديو');
-  await customer.getByText('حجوزاتي',{exact:true}).click();
+  const selectBookings=async()=>{
+    await click(customer,'استديو');
+    await customer.getByText('حجوزاتي',{exact:true}).click();
+    await customer.getByText('عرض التاجر',{exact:true}).waitFor();
+  };
+  const inspectOffer=async(status,bundles)=>{
+    for(const [role,session] of [['merchant',ms],['customer',cs]]){
+      const rows=(await api('/v1/'+role+'/bookings',session)).items;
+      const matches=rows.filter(row=>row.booking_id===offer.booking_id);
+      assert.equal(matches.length,1,'one merchant offer in '+role+' account');
+      assert.equal(matches[0].status,status);
+      assert.equal(matches[0].bundles,bundles);
+    }
+  };
+  await selectBookings();
   await click(customer,'موافقة وتحديد الكمية');
-  await customer.getByRole('textbox',{name:'الكمية',exact:true}).waitFor();
-  const accepted=receipt(customer,`/v1/customer/bookings/${offer.booking_id}/confirm`);
-  await click(customer.getByRole('alertdialog'),'اعتماد الحجز');
-  assert.equal((await (await accepted).json()).bundles,2);
+  let confirmDialog=customer.getByRole('alertdialog');
+  await click(confirmDialog,'رجوع');
+  await confirmDialog.waitFor({state:'hidden'});
+  await inspectOffer('awaiting_confirmation',2);
+  await click(customer,'موافقة وتحديد الكمية');
+  confirmDialog=customer.getByRole('alertdialog');
+  const newQuantity=confirmDialog.getByRole('textbox',{name:'الكمية',exact:true});
+  await newQuantity.waitFor();
+  await newQuantity.fill('3');
+  const confirmPath=`/v1/customer/bookings/${offer.booking_id}/confirm`;
+  const accepted=receipt(customer,confirmPath);
+  await click(confirmDialog,'اعتماد الحجز');
+  const approved=await (await accepted).json();
+  assert.equal(approved.booking_id,offer.booking_id);
+  assert.equal(approved.status,'confirmed');
+  assert.equal(approved.bundles,3);
+  await inspectOffer('confirmed',3);
+  assert.deepEqual((await api('/qa/state')).movements,[]);
 
-  console.log('PASS customer confirmed the merchant booking with the displayed quantity');
+  // Reload the user UI and replay a legitimate retry; neither duplicates the offer.
+  await customer.reload();
+  await selectBookings();
+  assert.equal(await customer.getByText('عرض التاجر',{exact:true}).count(),1);
+  assert.equal(await button(customer,'موافقة وتحديد الكمية').count(),0);
+  const replay=await api(confirmPath,cs,{bundles:3});
+  assert.equal(replay.booking_id,offer.booking_id);
+  await inspectOffer('confirmed',3);
+  assert.deepEqual((await api('/qa/state')).movements,[]);
+  console.log('PASS merchant invitation pending after dialog back; customer confirms 3 instead of 2 without second approval; same offer after reload and retry, zero ledger postings');
   await click(merchant,'مساحتي');
   await merchant.getByRole('button',{name:/^الحجوزات/}).dispatchEvent('click');
   await click(merchant,'إدارة الكل');
@@ -97,7 +133,7 @@ try {
   await card.waitFor({timeout:25000});
   await click(card,'موافقة');
   await click(customer.getByRole('alertdialog'),'تأكيد');
-  await eventually(async()=>assert.deepEqual((await api('/qa/state')).movements.map(m=>[m.amount,m.currency]),[['10.0000','USD']]));
+  await eventually(async()=>assert.deepEqual((await api('/qa/state')).movements.map(m=>[m.amount,m.currency]),[['15.0000','USD']]));
   const rejection=customer.getByRole('group',{name:/حجز: حجز العميل الأول/}).last();
   await click(rejection,'رفض');
   await click(customer.getByRole('alertdialog'),'تأكيد');
@@ -107,7 +143,7 @@ try {
       ['عرض التاجر','approved'],['حجز العميل الأول','rejected'],['حجز العميل الثاني','pending'],
     ]));
   });
-  assert.deepEqual((await api('/qa/state')).movements.map(m=>[m.amount,m.currency]),[['10.0000','USD']]);
+  assert.deepEqual((await api('/qa/state')).movements.map(m=>[m.amount,m.currency]),[['15.0000','USD']]);
   for (const [page, actor] of [[merchant,'merchant'],[customer,'linked']]) {
     // Reload first: the inbox must not depend on an event having appeared as
     // an animation in this browser instance.

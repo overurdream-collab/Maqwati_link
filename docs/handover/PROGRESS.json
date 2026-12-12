@@ -541,6 +541,18 @@
         ".github/workflows/admin-panel.yml"
       ],
       "next_action": "اقرأ نتائج CI للفرع التجريبي وثبّت أي إخفاق حقيقي دون حذف الفحوص."
+    },
+    {
+      "id": "QA31",
+      "title": "قبول دعوة الحجز بعد تعديل الكمية وإعادة التحميل",
+      "status": "in_progress",
+      "source_commit": "55befc900fba7bbcbfe8dc210ce067c1972eb939",
+      "record": "docs/handover/steps/STEP-20261212-31-booking-invitation-acceptance.md",
+      "evidence": [
+        "qa/ui/booking-fulfillment.mjs",
+        ".github/workflows/booking-invitation-qa.yml"
+      ],
+      "next_action": "تحقق من نتائج مسار التجربة الآلية ثم اختبر النسخة المثبتة عند توحيد الإصدار."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
