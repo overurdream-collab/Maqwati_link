@@ -538,6 +538,18 @@
         "qa/ui/video-transfer.mjs"
       ],
       "next_action": "اختبر نقل البايتات ثم طابق مسار المشغل الموجود في نسخة Windows قبل تفعيل كاش خاص."
+    },
+    {
+      "id": "STUDIO-LAZY-01",
+      "title": "تهيئة الاستوديو عند الدخول وبناء الصفوف حسب الطلب",
+      "status": "implemented_pending_live",
+      "source_commit": "26efddce56fdc1a0a74f639835bf6bf384a4d232",
+      "record": "docs/handover/steps/STEP-20261212-30-studio-lazy-feed.md",
+      "evidence": [
+        "test/screens/customer_studio_lazy_feed_test.dart",
+        ".github/workflows/studio-lazy-feed.yml"
+      ],
+      "next_action": "تحقق من نتائج تشغيل المقارنة على رأس فرع المراجعة. دمج مشغل نسخة اللابتوب ومقارنة الإطارات والشبكة لاحقاً."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

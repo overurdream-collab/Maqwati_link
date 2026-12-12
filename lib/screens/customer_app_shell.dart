@@ -100,6 +100,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
   FinancialSyncController? _cycle;
   final _navigator = GlobalKey<NavigatorState>();
   int _selectedIndex = 0;
+  bool _studioOpened = false;
 
   bool get _canViewPrivateData =>
       widget.verifiedSession && (widget.customerId?.trim().isNotEmpty ?? false);
@@ -447,7 +448,10 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
         selectedIndex: _selectedIndex,
         onSelect: (index) {
           _navigator.currentState!.popUntil((route) => route.isFirst);
-          setState(() => _selectedIndex = index);
+          setState(() {
+            _selectedIndex = index;
+            if (index == 2) _studioOpened = true;
+          });
         },
       ),
       page: PopScope(
@@ -497,17 +501,25 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
                 onOpenLedger: _openRelationshipLedger,
                 onRefresh: _loadProjection,
               ),
-              CustomerStudioScreen(
-                posts: widget.studioPosts,
-                bookings: _bookings,
-                verifiedSession: _canViewPrivateData,
-                bookingsLoading: _bookingsLoading,
-                bookingsError: _bookingsError,
-                onRefreshBookings:
-                    widget.bookingGateway == null ? null : _loadBookings,
-                onConfirmBooking: widget.bookingGateway is BookingFulfillmentGateway &&
-                    _canViewPrivateData ? _confirmBooking : null,
-              ),
+              // IndexedStack lays out even hidden children. Defer the feed
+              // until first entry while preserving its tab on later visits.
+              if (_studioOpened)
+                CustomerStudioScreen(
+                  posts: widget.studioPosts,
+                  bookings: _bookings,
+                  verifiedSession: _canViewPrivateData,
+                  bookingsLoading: _bookingsLoading,
+                  bookingsError: _bookingsError,
+                  onRefreshBookings:
+                      widget.bookingGateway == null ? null : _loadBookings,
+                  onConfirmBooking:
+                      widget.bookingGateway is BookingFulfillmentGateway &&
+                              _canViewPrivateData
+                          ? _confirmBooking
+                          : null,
+                )
+              else
+                const SizedBox.shrink(),
               CustomerMerchantsScreen(
                 state: _state,
                 customerId: _canViewPrivateData ? widget.customerId : null,
@@ -3265,75 +3277,83 @@ class _CustomerStudioScreenState extends State<CustomerStudioScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final list = ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-        children: [
-          const MaqwatiSectionHeading(title: 'استديو', icon: Icons.video_collection_outlined, subtitle: 'استوديو التجار'),
-          const SizedBox(height: 4),
-          Text('صور وفيديوهات المتاجر العامة والتجار المرتبطين بك.',
-              style: TextStyle(color: c.muted, fontSize: 11)),
-          const SizedBox(height: 10),
-          SegmentedButton<int>(
-              key: const Key('customer_studio_tabs'),
-              segments: const [
-                ButtonSegment(
-                    value: 0,
-                    label: Text('المحتوى'),
-                    icon: Icon(Icons.photo_library_outlined)),
-                ButtonSegment(
-                    value: 1,
-                    label: Text('حجوزاتي'),
-                    icon: Icon(Icons.event_note_outlined))
-              ],
-              selected: {_tab},
-              onSelectionChanged: (values) {
-                setState(() => _tab = values.first);
-                if (_tab == 1) widget.onRefreshBookings?.call();
-              }),
-          const SizedBox(height: 11),
-          if (_tab == 0) ...[
-            if (widget.posts.isEmpty)
-              _CustomerEmptyCard(
-                  icon: Icons.perm_media_outlined,
-                  title: 'لا يوجد محتوى متاح حالياً',
-                  body:
-                      'سيظهر محتوى التجار بعد ربط الاستوديو بدليل المتاجر والصلاحيات.'),
-            for (final post in widget.posts) _StudioPostCard(post: post),
-          ] else ...[
-            if (widget.bookingsLoading)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: LinearProgressIndicator(minHeight: 2),
-              ),
-            if (widget.bookingsError != null)
-              _CustomerEmptyCard(
-                  icon: Icons.cloud_off_outlined,
-                  title: 'تعذر تحميل الحجوزات',
-                  body: widget.bookingsError!),
-            if (!widget.verifiedSession)
-              _CustomerEmptyCard(
-                  icon: Icons.lock_outline,
-                  title: 'حجوزاتك خاصة',
-                  body: 'تسجيل الدخول الموثق مطلوب لعرض حجوزاتك.'),
-            if (widget.verifiedSession &&
-                !widget.bookingsLoading &&
-                widget.bookingsError == null &&
-                widget.bookings.isEmpty)
-              _CustomerEmptyCard(
-                  icon: Icons.event_busy_outlined,
-                  title: 'لا توجد حجوزات',
-                  body:
-                      'حجوزاتك لدى المتاجر ستظهر هنا بعد إرسالها أو تأكيدها.'),
-            if (widget.verifiedSession)
-              for (final booking in widget.bookings)
-                _BookingCard(
-                  booking: booking,
-                  onConfirm: booking.offerQuantity != null && widget.onConfirmBooking != null &&
-                      _confirming == null ? () => _confirm(booking) : null,
-                ),
+    final leading = <Widget>[
+      const MaqwatiSectionHeading(title: 'استديو', icon: Icons.video_collection_outlined, subtitle: 'استوديو التجار'),
+      const SizedBox(height: 4),
+      Text('صور وفيديوهات المتاجر العامة والتجار المرتبطين بك.',
+          style: TextStyle(color: c.muted, fontSize: 11)),
+      const SizedBox(height: 10),
+      SegmentedButton<int>(
+          key: const Key('customer_studio_tabs'),
+          segments: const [
+            ButtonSegment(
+                value: 0,
+                label: Text('المحتوى'),
+                icon: Icon(Icons.photo_library_outlined)),
+            ButtonSegment(
+                value: 1,
+                label: Text('حجوزاتي'),
+                icon: Icon(Icons.event_note_outlined))
           ],
-        ]);
+          selected: {_tab},
+          onSelectionChanged: (values) {
+            setState(() => _tab = values.first);
+            if (_tab == 1) widget.onRefreshBookings?.call();
+          }),
+      const SizedBox(height: 11),
+      if (_tab == 0) ...[
+        if (widget.posts.isEmpty)
+          _CustomerEmptyCard(
+              icon: Icons.perm_media_outlined,
+              title: 'لا يوجد محتوى متاح حالياً',
+              body:
+                  'سيظهر محتوى التجار بعد ربط الاستوديو بدليل المتاجر والصلاحيات.'),
+      ] else ...[
+        if (widget.bookingsLoading)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        if (widget.bookingsError != null)
+          _CustomerEmptyCard(
+              icon: Icons.cloud_off_outlined,
+              title: 'تعذر تحميل الحجوزات',
+              body: widget.bookingsError!),
+        if (!widget.verifiedSession)
+          _CustomerEmptyCard(
+              icon: Icons.lock_outline,
+              title: 'حجوزاتك خاصة',
+              body: 'تسجيل الدخول الموثق مطلوب لعرض حجوزاتك.'),
+        if (widget.verifiedSession &&
+            !widget.bookingsLoading &&
+            widget.bookingsError == null &&
+            widget.bookings.isEmpty)
+          _CustomerEmptyCard(
+              icon: Icons.event_busy_outlined,
+              title: 'لا توجد حجوزات',
+              body:
+                  'حجوزاتك لدى المتاجر ستظهر هنا بعد إرسالها أو تأكيدها.'),
+        if (widget.verifiedSession)
+          for (final booking in widget.bookings)
+            _BookingCard(
+              booking: booking,
+              onConfirm: booking.offerQuantity != null && widget.onConfirmBooking != null &&
+                  _confirming == null ? () => _confirm(booking) : null,
+            ),
+      ],
+    ];
+    final postCount = _tab == 0 ? widget.posts.length : 0;
+    final list = ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+      // Media previews should not start outside the Studio viewport.
+      cacheExtent: _tab == 0 ? 0 : null,
+      itemCount: leading.length + postCount,
+      itemBuilder: (context, index) {
+        if (index < leading.length) return leading[index];
+        return _StudioPostCard(post: widget.posts[index - leading.length]);
+      },
+    );
     final refresh = widget.onRefreshBookings;
     if (refresh == null) return list;
     return RefreshIndicator(onRefresh: refresh, child: list);

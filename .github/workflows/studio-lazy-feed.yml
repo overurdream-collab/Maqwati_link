@@ -1,0 +1,48 @@
+name: Studio feed working set
+on:
+  push:
+    branches: ['review/studio-lazy-feed']
+    paths:
+      - 'lib/screens/customer_app_shell.dart'
+      - 'test/screens/customer_studio_lazy_feed_test.dart'
+      - '.github/workflows/studio-lazy-feed.yml'
+permissions:
+  contents: read
+jobs:
+  viewport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: python3 scripts/check_handover_docs.py
+      - name: Verify the same regression detects eager baseline work
+        shell: bash
+        run: |
+          baseline=26efddce56fdc1a0a74f639835bf6bf384a4d232
+          file=lib/screens/customer_app_shell.dart
+          git show "$baseline:$file" > "$file"
+          trap 'git restore -- "$file"' EXIT
+          report=$(mktemp)
+          if flutter test --no-pub -r expanded test/screens/customer_studio_lazy_feed_test.dart > "$report" 2>&1; then
+            cat "$report"
+            echo 'Regression unexpectedly passed on the eager baseline'
+            exit 1
+          fi
+          cat "$report"
+          grep -Eq 'STUDIO_FEED total=5000 home_reads=[1-9][0-9]* first_unique=5000' "$report"
+          grep -F 'Home must not build inactive media cards.' "$report"
+      - name: Verify selected tab and bounded viewport demand
+        run: |
+          flutter test --no-pub -r expanded \
+            test/screens/customer_studio_lazy_feed_test.dart \
+            test/screens/customer_app_shell_widget_test.dart \
+            test/screens/customer_app_shell_projection_test.dart \
+            test/screens/workspace_back_navigation_test.dart
