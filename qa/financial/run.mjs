@@ -17,6 +17,7 @@ try {
   ['home-currencies','qa/ui/home-currencies.mjs'],
   ['home-queues','qa/ui/home-queues.mjs'],
   ['booking-arrivals','qa/ui/booking-arrivals.mjs'],
+  ['storefront-media','qa/ui/storefront-media.mjs'],
   ['booking-fulfillment','qa/ui/booking-fulfillment.mjs'],
   ['movement-report','qa/ui/movement-report.mjs'],
   ['settings','qa/ui/settings.mjs'],

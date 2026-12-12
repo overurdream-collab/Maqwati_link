@@ -1,0 +1,46 @@
+name: Customer storefront media browser acceptance
+on:
+  push:
+    branches: ['test/customer-storefront-media']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: qa/admin
+      - run: npx playwright install --with-deps chromium
+        working-directory: qa/admin
+      - name: Locate the installed verification browser
+        run: |
+          node --input-type=module - <<'JS' >> "$GITHUB_ENV"
+          import {chromium} from './qa/admin/node_modules/playwright/index.mjs';
+          console.log('CHROMIUM_PATH='+chromium.executablePath());
+          JS
+      - name: Build isolated test entry point
+        run: flutter build web --release --no-pub --no-wasm-dry-run --no-web-resources-cdn --target qa/financial/main.dart --output .audit/financial-cycle/web
+      - name: Linked storefront media on a mobile viewport
+        env:
+          FINANCIAL_UI_SUITE: storefront-media
+        run: node qa/financial/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linked-mobile-storefront
+          path: .audit/ui-review/linked-mobile-storefront.png
+          include-hidden-files: true
+          retention-days: 7

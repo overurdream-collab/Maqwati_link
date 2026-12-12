@@ -541,6 +541,18 @@
         ".github/workflows/admin-panel.yml"
       ],
       "next_action": "اقرأ نتائج CI للفرع التجريبي وثبّت أي إخفاق حقيقي دون حذف الفحوص."
+    },
+    {
+      "id": "QA32",
+      "title": "إظهار صورة واجهة متجر للعميل المرتبط",
+      "status": "in_progress",
+      "source_commit": "55befc900fba7bbcbfe8dc210ce067c1972eb939",
+      "record": "docs/handover/steps/STEP-20261212-32-linked-storefront-media.md",
+      "evidence": [
+        "qa/ui/storefront-media.mjs",
+        ".github/workflows/storefront-media-qa.yml"
+      ],
+      "next_action": "اقرأ النتيجة للتطبيق على المتصفح؛ لا تنسبها إلى استوديو التطبيق أو تشغيل الفيديو."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
