@@ -1,0 +1,42 @@
+{
+  "status": "passed",
+  "source": "d33b3c813bcab25a0265075b888b2c910451feb9",
+  "merchants": 20,
+  "customers": 200,
+  "postgres": "16.16 (Debian 16.16-1.pgdg13+1)",
+  "phase": "done",
+  "scope": "Synthetic authorized loopback HTTP, real signature verification and PostgreSQL. No device, SMS, production, or full identity-provider flow.",
+  "activity": {
+    "requests": 4440,
+    "server_peak_write_requests": 112,
+    "client_peak_distinct_merchants_writing": 20
+  },
+  "counts": {
+    "merchants": 20,
+    "customers": 200,
+    "distinct_customers": 200,
+    "operations": 1000,
+    "projected_requests": 1000,
+    "posted": 600,
+    "unique_sources": 600
+  },
+  "reconciliation": {
+    "canonical_operations_checked": 1000,
+    "mismatches": 0,
+    "relationship_currency_checks_per_stage": 1200,
+    "merchant_totals_checked": 60,
+    "customer_totals_checked": 600,
+    "scoped_snapshots": 220,
+    "duplicate_request_pairs": 200,
+    "duplicate_decision_pairs": 600
+  },
+  "expected_net_by_currency": {
+    "YER": "1487.5100",
+    "SAR": "-175.6700",
+    "USD": "0.0000"
+  },
+  "elapsed_seconds": 12.448997054000001,
+  "github_run_id": 49016935932,
+  "github_job_id": 150769168700,
+  "github_artifact_id": 16635380426
+}

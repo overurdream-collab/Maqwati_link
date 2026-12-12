@@ -543,14 +543,16 @@
     {
       "id": "QA29",
       "title": "مطابقة الدفتر تحت طلبات HTTP متزامنة موثقة",
-      "status": "in_progress",
-      "source_commit": "ec0327bf92805cdee3f6e58305368fd3a7937859",
+      "status": "verified",
+      "source_commit": "d33b3c813bcab25a0265075b888b2c910451feb9",
       "record": "docs/handover/steps/STEP-20261212-29-ledger-concurrent-http.md",
       "evidence": [
         "server/scripts/financial-concurrent-http.mjs",
-        ".github/workflows/maqwati-http-ledger.yml"
+        ".github/workflows/maqwati-http-ledger.yml",
+        "docs/financial-cycle/benchmarks/concurrent-http-2026-12-12.json",
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49016935932"
       ],
-      "next_action": "تحقق من تشغيل GitHub لنفس الاختبار، ثم اطلب مراجعة مستقلة للنتيجة. لا ينوب الفحص عن اختبار الجوال."
+      "next_action": "التحقق مستقل على جهازين وعلى نسخة سامسونج/اللابتوب؛ لا ينوب هذا الفحص عنه."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
