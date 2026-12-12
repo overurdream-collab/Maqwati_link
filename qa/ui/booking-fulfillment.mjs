@@ -62,7 +62,7 @@ try {
   const selectBookings=async()=>{
     await click(customer,'استديو');
     await customer.getByText('حجوزاتي',{exact:true}).click();
-    await customer.getByText('عرض التاجر',{exact:true}).waitFor();
+    await eventually(async()=>assert.match(await customer.locator('body').ariaSnapshot(),/عرض التاجر •/));
   };
   const inspectOffer=async(status,bundles)=>{
     for(const [role,session] of [['merchant',ms],['customer',cs]]){
@@ -97,7 +97,7 @@ try {
   // Reload the user UI and replay a legitimate retry; neither duplicates the offer.
   await customer.reload();
   await selectBookings();
-  assert.equal(await customer.getByText('عرض التاجر',{exact:true}).count(),1);
+  assert.equal((await customer.locator('body').ariaSnapshot()).match(/عرض التاجر •/g)?.length,1);
   assert.equal(await button(customer,'موافقة وتحديد الكمية').count(),0);
   const replay=await api(confirmPath,cs,{bundles:3});
   assert.equal(replay.booking_id,offer.booking_id);
