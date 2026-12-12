@@ -762,3 +762,5 @@
 أضيف فحص تثبيت وفتح APK debug غير متصل بخادم، من أساس `231aa6f`، على فرع اختبار مستقل. ليس نشرًا أو إثباتًا لاختبار الدورين. [خطوة التنفيذ](handover/steps/STEP-20261212-33-android-emulator.md).
 
 **نتيجة محاكي CI:** نجح [التشغيل 49018441419](https://github.com/overurdream-collab/Maqwati_link/actions/runs/49018441419) في تثبيت APK debug وفتح الواجهة والتنقل بين الدخول والتسجيل على Android API 34. لم يختبر اتصالًا بخادم أو مصادقة فعلية؛ [الدليل](handover/steps/STEP-20261212-33-android-emulator.md).
+
+**فحص Android متصل معزول:** أضيف مسار CI تجريبي HTTPS لجهازين افتراضيين بحسابات اصطناعية. راجع [حالة الاختبار](handover/steps/STEP-20261212-34-android-https-pair.md)؛ هذه ليست نسخة إصدار أو قبولا للهوية أو التنبيهات.

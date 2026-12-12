@@ -1,0 +1,153 @@
+name: Maqwati two Android HTTPS QA
+on:
+  push:
+    branches: [test/maqwati-android-connected]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: maqwati-android-connected-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  connected-pair:
+    if: github.ref == 'refs/heads/test/maqwati-android-connected'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      APK: build/app/outputs/flutter-apk/app-debug.apk
+      EVIDENCE: connected-android-evidence
+      BASELINE: 231aa6fc43212cf1cbe1bca3f5924925fd0a4172
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify untouched product and validate QA scripts
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          git diff --exit-code "$BASELINE" HEAD -- lib android deploy server qa/financial pubspec.yaml pubspec.lock
+          python3 scripts/check_handover_docs.py
+          node --check qa/android/https-fixture.mjs
+          bash -n qa/android/https-pair-smoke.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - name: Build a QA-only APK with a disposable CA
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$EVIDENCE"
+          tls="$RUNNER_TEMP/maqwati-tls"
+          install -d -m 700 "$tls"
+          umask 077
+          openssl req -new -newkey rsa:2048 -x509 -nodes -sha256 -days 1 \
+            -subj '/CN=Maqwati isolated CI CA' -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+            -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$tls/ca.key" -out "$tls/ca.pem"
+          openssl req -new -newkey rsa:2048 -nodes -sha256 -subj '/CN=10.0.2.2' \
+            -keyout "$tls/leaf.key" -out "$tls/leaf.csr"
+          printf '[leaf]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:10.0.2.2\n' > "$tls/extensions"
+          openssl x509 -req -in "$tls/leaf.csr" -CA "$tls/ca.pem" -CAkey "$tls/ca.key" -CAcreateserial \
+            -out "$tls/leaf.pem" -days 1 -sha256 -extfile "$tls/extensions" -extensions leaf
+          rm "$tls/ca.key" "$tls/leaf.csr"
+          openssl verify -CAfile "$tls/ca.pem" -verify_ip 10.0.2.2 "$tls/leaf.pem" | tee "$EVIDENCE/tls-chain.txt"
+          flutter pub get
+          flutter create --platforms=android --project-name qat_link --org com.maqwati .
+          git restore --source="$BASELINE" --worktree -- android lib pubspec.yaml pubspec.lock
+          python3 scripts/check_maqwati_brand_assets.py --mode preview
+          flutter build apk --debug --target qa/android/https_main.dart --target-platform android-x64 \
+            --dart-define=MAQWATI_DISPOSABLE_CA_PEM="$(base64 -w0 "$tls/ca.pem")"
+          test -s "$APK"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$build_tools/apksigner" verify --verbose --print-certs "$APK" > "$EVIDENCE/apk-signature.txt"
+          sha256sum "$APK" > "$EVIDENCE/apk-sha256.txt"
+          printf 'product=%s\nworkflow=%s\nconfiguration=debug-qa-entry-private-ca\n' "$BASELINE" "$GITHUB_SHA" > "$EVIDENCE/source.txt"
+          (cd android; ./gradlew --stop)
+      - name: Install finance fixture dependencies
+        working-directory: server
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run authenticated read on two disposable Android devices
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/maqwati-android-pair"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager --install emulator platform-tools "$image"
+          upstream_pid= tls_pid=
+          cleanup() {
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            adb -s emulator-5556 emu kill >/dev/null 2>&1 || true
+            if [[ -n "$tls_pid" ]]; then kill "$tls_pid" 2>/dev/null || true; fi
+            if [[ -n "$upstream_pid" ]]; then kill "$upstream_pid" 2>/dev/null || true; wait "$upstream_pid" || true; fi
+          }
+          trap cleanup EXIT
+          FINANCIAL_UI_PORT=8788 node qa/financial/serve.mjs > "$RUNNER_TEMP/finance-fixture.log" 2>&1 &
+          upstream_pid=$!
+          for i in {1..120}; do
+            if grep -q 'UI fixture ready on loopback port 8788' "$RUNNER_TEMP/finance-fixture.log"; then break; fi
+            kill -0 "$upstream_pid"
+            sleep 1
+          done
+          grep -q 'UI fixture ready on loopback port 8788' "$RUNNER_TEMP/finance-fixture.log"
+          tls="$RUNNER_TEMP/maqwati-tls"
+          node qa/android/https-fixture.mjs "$tls/leaf.key" "$tls/leaf.pem" > "$EVIDENCE/https-fixture.txt" 2>&1 &
+          tls_pid=$!
+          uri=https://10.0.2.2:9443
+          c=(curl --noproxy '*' --connect-to 10.0.2.2:9443:127.0.0.1:9443 --silent --show-error --max-time 3)
+          for i in {1..15}; do
+            if "${c[@]}" --cacert "$tls/ca.pem" -f "$uri/__android_qa_ready" >/dev/null 2>&1; then break; fi
+            kill -0 "$tls_pid"
+            sleep 1
+          done
+          "${c[@]}" --cacert "$tls/ca.pem" -f "$uri/__android_qa_ready" > "$EVIDENCE/initial-fixture.json"
+          code=0
+          "${c[@]}" -f "$uri/__android_qa_ready" >/dev/null 2> "$EVIDENCE/untrusted-ca.txt" || code=$?
+          test "$code" = 60
+          test "$("${c[@]}" --cacert "$tls/ca.pem" -o /dev/null -w '%{http_code}' "$uri/v1/financial/snapshot")" = 401
+          boot() {
+            local name="$1" port="$2" pid
+            printf 'no\n' | avdmanager create avd --force --name "$name" --package "$image" --path "$ANDROID_AVD_HOME/$name.avd"
+            emulator -list-avds | grep -Fxq "$name"
+            emulator "@$name" -port "$port" -accel on -memory 1536 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$EVIDENCE/$name.txt" 2>&1 &
+            pid=$!
+            for i in {1..150}; do
+              if [[ "$(adb -s "emulator-$port" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then return; fi
+              if ! kill -0 "$pid" 2>/dev/null; then tail -60 "$EVIDENCE/$name.txt"; exit 1; fi
+              sleep 2
+            done
+            echo "Timed out booting $name"; exit 1
+          }
+          boot maqwati-merchant 5554
+          boot maqwati-customer 5556
+          bash qa/android/https-pair-smoke.sh emulator-5554 Merchant "$APK" "$EVIDENCE/merchant" &
+          m=$!
+          bash qa/android/https-pair-smoke.sh emulator-5556 Customer "$APK" "$EVIDENCE/customer" &
+          cpid=$!
+          failed=0
+          wait "$m" || failed=1
+          wait "$cpid" || failed=1
+          test "$failed" = 0
+          "${c[@]}" --cacert "$tls/ca.pem" -f "$uri/__android_qa_ready" > "$EVIDENCE/finance-proof.json"
+          node -e 'const p=require("./connected-android-evidence/finance-proof.json"); if(p.ready!==true || p.served.merchant<1 || p.served.customer<1) process.exit(1); console.log("HTTPS authenticated finance 200s:",p.served);'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maqwati-two-android-https-qa
+          path: connected-android-evidence/
+          if-no-files-found: warn
+          retention-days: 7
