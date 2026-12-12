@@ -35,7 +35,7 @@ snap() {
   d exec-out screencap -p > "$dir/$1.png"
   cp "$dir/${serial}-last.xml" "$dir/$1.xml" || true
 }
-trap 'for s in "$merchant" "$customer"; do serial="$s"; snap "last-${s}" || true; done' EXIT
+trap 'if [[ "$(d get-state 2>/dev/null)" == device ]]; then snap "last-${2}-${serial}" || true; fi' EXIT
 click() {
   local regex="$1" coords x y
   for i in {1..10}; do
@@ -86,30 +86,41 @@ approve() {
   click '^(موافقة|موافق)$'
   click '^تأكيد$'
 }
-expect initial
-serial="$merchant"
-click '^العملاء$'
-click '^عميل مرتبط(\s|$)'
-click '^إضافة دين$'
-typed 'EDIT:1' 100.0001
-typed 'EDIT:2' ANDROIDQADEBT
-click '^حفظ كدين معلق$'
-expect debtPending
-serial="$customer"
-resume_qa_if_restarted Customer
-approve
-expect debtPosted
-click '^رجوع$'
-click '^التجار$'
-click '^دخول المتجر$'
-click '^معاينة كشف الحساب$'
-click '^تسجيل دفعة$'
-typed 'EDIT:1' 20
-click '^إرسال الطلب$'
-expect paymentPending
-serial="$merchant"
-resume_qa_if_restarted Merchant
-if find_label '^العودة للعملاء$' >/dev/null; then click '^العودة للعملاء$'; fi
-click '^الرئيسية$'
-approve
-expect final
+case "${2:?native ledger stage}" in
+create)
+  expect initial
+  serial="$merchant"
+  click '^العملاء$'
+  click '^عميل مرتبط(\s|$)'
+  click '^إضافة دين$'
+  typed 'EDIT:1' 100.0001
+  typed 'EDIT:2' ANDROIDQADEBT
+  click '^حفظ كدين معلق$'
+  expect debtPending
+  ;;
+customer)
+  serial="$customer"
+  resume_qa_if_restarted Customer
+  approve
+  expect debtPosted
+  ;;
+payment)
+  serial="$customer"
+  resume_qa_if_restarted Customer
+  click '^التجار$'
+  click '^دخول المتجر$'
+  click '^معاينة كشف الحساب$'
+  click '^تسجيل دفعة$'
+  typed 'EDIT:1' 20
+  click '^إرسال الطلب$'
+  expect paymentPending
+  ;;
+merchant)
+  serial="$merchant"
+  resume_qa_if_restarted Merchant
+  click '^الرئيسية$'
+  approve
+  expect final
+  ;;
+*) exit 2 ;;
+esac

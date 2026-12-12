@@ -152,10 +152,13 @@ jobs:
           test "$("${c[@]}" --cacert "$tls/ca.pem" -o /dev/null -w '%{http_code}' "$uri/v1/financial/snapshot")" = 401
           boot() {
             local name="$1" port="$2" pid
-            printf 'no\n' | avdmanager create avd --force --name "$name" --package "$image" --path "$ANDROID_AVD_HOME/$name.avd"
+            if [[ ! -f "$ANDROID_AVD_HOME/$name.avd/config.ini" ]]; then
+              printf 'no\n' | avdmanager create avd --force --name "$name" --package "$image" --path "$ANDROID_AVD_HOME/$name.avd"
+            fi
             emulator -list-avds | grep -Fxq "$name"
             emulator "@$name" -port "$port" -accel on -memory 1536 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -feature -Vulkan > "$EVIDENCE/$name.txt" 2>&1 &
             pid=$!
+            active_emulator="$pid"
             for i in {1..150}; do
               if [[ "$(adb -s "emulator-$port" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then return; fi
               if ! kill -0 "$pid" 2>/dev/null; then tail -60 "$EVIDENCE/$name.txt"; exit 1; fi
@@ -163,21 +166,32 @@ jobs:
             done
             echo "Timed out booting $name"; exit 1
           }
-          boot maqwati-merchant 5554
-          boot maqwati-customer 5556
-          # Keep two independent live instances, but do not race cold Dart
-          # initialization for the shared standard runner's compute.
-          for serial in emulator-5554 emulator-5556; do
-            adb -s "$serial" shell wm size 480x900
-            adb -s "$serial" shell wm density 160
-          done
-          bash qa/android/https-pair-smoke.sh emulator-5554 Merchant "$APK" "$EVIDENCE/merchant"
-          bash qa/android/https-pair-smoke.sh emulator-5556 Customer "$APK" "$EVIDENCE/customer"
-          adb -s emulator-5554 shell pidof com.maqwati.qat_link > "$EVIDENCE/merchant/final-pid.txt"
-          adb -s emulator-5556 shell pidof com.maqwati.qat_link > "$EVIDENCE/customer/final-pid.txt"
+          stop_device() {
+            local serial="$1"
+            adb -s "$serial" emu kill
+            wait "$active_emulator"
+          }
+          prepare_device() {
+            local name="$1" port="$2" role="$3" ev="$4"
+            boot "$name" "$port"
+            adb -s "emulator-$port" shell wm size 480x900
+            adb -s "emulator-$port" shell wm density 160
+            bash qa/android/https-pair-smoke.sh "emulator-$port" "$role" "$APK" "$EVIDENCE/$ev"
+          }
+          touch "$EVIDENCE/native-actions.txt"
+          prepare_device maqwati-merchant 5554 Merchant merchant
+          bash qa/android/native-ledger-smoke.sh "$EVIDENCE/ledger" create | tee -a "$EVIDENCE/native-actions.txt"
+          stop_device emulator-5554
+          prepare_device maqwati-customer 5556 Customer customer
+          bash qa/android/native-ledger-smoke.sh "$EVIDENCE/ledger" customer | tee -a "$EVIDENCE/native-actions.txt"
+          adb -s emulator-5556 shell am force-stop com.maqwati.qat_link
+          bash qa/android/https-pair-smoke.sh emulator-5556 Customer "$APK" "$EVIDENCE/customer-reopened"
+          bash qa/android/native-ledger-smoke.sh "$EVIDENCE/ledger" payment | tee -a "$EVIDENCE/native-actions.txt"
+          stop_device emulator-5556
+          prepare_device maqwati-merchant 5554 Merchant merchant-reopened
+          bash qa/android/native-ledger-smoke.sh "$EVIDENCE/ledger" merchant | tee -a "$EVIDENCE/native-actions.txt"
           "${c[@]}" --cacert "$tls/ca.pem" -f "$uri/__android_qa_ready" > "$EVIDENCE/finance-proof.json"
           node -e 'const p=require("./connected-android-evidence/finance-proof.json"); if(p.ready!==true || p.served.merchant<1 || p.served.customer<1) process.exit(1); console.log("HTTPS authenticated finance 200s:",p.served);'
-          bash qa/android/native-ledger-smoke.sh "$EVIDENCE/ledger" | tee "$EVIDENCE/native-actions.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
