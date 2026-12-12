@@ -531,14 +531,15 @@
     {
       "id": "FC33",
       "title": "محاكي Android لنسخة الاختبار الأساسية",
-      "status": "implemented_pending_live",
-      "source_commit": "231aa6fc43212cf1cbe1bca3f5924925fd0a4172",
+      "status": "verified",
+      "source_commit": "af68627e8855861bec346f2498fd68c88de64830",
       "record": "docs/handover/steps/STEP-20261212-33-android-emulator.md",
       "evidence": [
         ".github/workflows/maqwati-android-emulator.yml",
-        "qa/android/emulator-smoke.sh"
+        "qa/android/emulator-smoke.sh",
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49018441419"
       ],
-      "next_action": "تحقق نتيجة محاك واحد أولًا ثم أضف اتصال HTTPS معزول وحسابات اصطناعية لجهازين."
+      "next_action": "اختبر اتصال HTTPS معزول وحسابات اصطناعية على جهازين، دون اعتبار فحص المحاكي قبولًا لإصدار الجهاز."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
