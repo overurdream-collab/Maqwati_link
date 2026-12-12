@@ -1,0 +1,93 @@
+name: Maqwati Android emulator preflight
+on:
+  push:
+    branches: [test/maqwati-android-emulator]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: maqwati-android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-emulator:
+    if: github.ref == 'refs/heads/test/maqwati-android-emulator'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      APK: build/app/outputs/flutter-apk/app-debug.apk
+      EVIDENCE: android-emulator-evidence
+      BASELINE: 231aa6fc43212cf1cbe1bca3f5924925fd0a4172
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reject product or release changes
+        run: |
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          git diff --exit-code "$BASELINE" HEAD -- . \
+            ':(exclude).github/workflows/maqwati-android-emulator.yml' \
+            ':(exclude)qa/android/emulator-smoke.sh' \
+            ':(exclude)docs/handover/steps/STEP-20261212-33-android-emulator.md' \
+            ':(exclude)docs/handover/PROGRESS.json' \
+            ':(exclude)docs/IMPLEMENTATION_LOG.md' \
+            ':(exclude)docs/handover/ACCEPTANCE_AR.md'
+          python3 scripts/check_handover_docs.py
+          bash -n qa/android/emulator-smoke.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - name: Build the baseline application without any service origin
+        run: |
+          flutter pub get
+          flutter create --platforms=android --project-name qat_link --org com.maqwati .
+          git restore --source="$BASELINE" --worktree -- android lib pubspec.yaml pubspec.lock
+          python3 scripts/check_maqwati_brand_assets.py --mode preview
+          flutter build apk --debug --target lib/main.dart --target-platform android-x64
+          mkdir -p "$EVIDENCE"
+          test -s "$APK"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$build_tools/apksigner" verify --verbose --print-certs "$APK" > "$EVIDENCE/apk-signature.txt"
+          "$build_tools/aapt" dump badging "$APK" > "$EVIDENCE/apk-identity.txt"
+          grep -F "package: name='com.maqwati.qat_link'" "$EVIDENCE/apk-identity.txt"
+          sha256sum "$APK" > "$EVIDENCE/apk-sha256.txt"
+          printf 'product=%s\nworkflow=%s\nconfiguration=debug-no-service-origin\n' "$BASELINE" "$GITHUB_SHA" > "$EVIDENCE/source.txt"
+      - name: Boot a disposable emulator and drive the signed app entry point
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager --install emulator platform-tools "$image"
+          printf 'no\n' | avdmanager create avd --name maqwati-ci --package "$image"
+          emulator @maqwati-ci -port 5554 -accel on -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$EVIDENCE/emulator.txt" 2>&1 &
+          emulator_pid=$!
+          trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 180 adb -s emulator-5554 wait-for-device
+          for i in {1..120}; do
+            [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          test "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell svc data disable
+          adb -s emulator-5554 shell svc wifi disable
+          bash qa/android/emulator-smoke.sh emulator-5554 "$APK" "$EVIDENCE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maqwati-baseline-android-emulator-evidence
+          path: android-emulator-evidence/
+          if-no-files-found: warn
+          retention-days: 7
