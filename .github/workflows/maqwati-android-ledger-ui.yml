@@ -65,9 +65,12 @@ jobs:
             if (repos.isEmpty()) repos.gradlePluginPortal()
             preferKotlinMirror(repos)
           }
+          gradle.settingsEvaluated { settings ->
+            def repos = settings.dependencyResolutionManagement.repositories
+            if (!repos.isEmpty()) preferKotlinMirror(repos)
+          }
           gradle.beforeProject { project ->
             preferKotlinMirror(project.buildscript.repositories)
-            preferKotlinMirror(project.repositories)
           }
           GRADLE
       - name: Build a QA-only APK with a disposable CA
