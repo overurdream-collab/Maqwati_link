@@ -12,9 +12,15 @@ find_label() {
 import re,sys,xml.etree.ElementTree as E
 root=E.parse(sys.argv[1])
 matches=[]
+pattern=sys.argv[2]
+edit_index=0
 for n in root.iter("node"):
     labels=(n.get("text",""),n.get("content-desc",""))
-    if not any(re.search(sys.argv[2],x) for x in labels): continue
+    if pattern.startswith("EDIT:"):
+        if n.get("class") != "android.widget.EditText": continue
+        edit_index+=1
+        if edit_index != int(pattern.split(":",1)[1]): continue
+    elif not any(re.search(pattern,x) for x in labels): continue
     b=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.get("bounds",""))
     if b:
         l,t,r,b=map(int,b.groups())
@@ -73,8 +79,8 @@ serial="$merchant"
 click '^العملاء$'
 click '^عميل مرتبط(\s|$)'
 click '^إضافة دين$'
-typed '^المبلغ$' 100.0001
-typed '^الوصف [(]اختياري[)]$' ANDROIDQADEBT
+typed 'EDIT:1' 100.0001
+typed 'EDIT:2' ANDROIDQADEBT
 click '^حفظ كدين معلق$'
 expect debtPending
 serial="$customer"
@@ -85,7 +91,7 @@ click '^التجار$'
 click '^دخول المتجر$'
 click '^معاينة كشف الحساب$'
 click '^تسجيل دفعة$'
-typed '^المبلغ$' 20
+typed 'EDIT:1' 20
 click '^إرسال الطلب$'
 expect paymentPending
 serial="$merchant"
