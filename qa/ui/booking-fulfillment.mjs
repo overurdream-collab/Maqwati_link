@@ -66,7 +66,8 @@ try {
   };
   const inspectOffer=async(status,bundles)=>{
     for(const [role,session] of [['merchant',ms],['customer',cs]]){
-      const rows=(await api('/v1/'+role+'/bookings',session)).items;
+      const path='/v1/'+role+'/bookings'+(role==='merchant'?'?day='+encodeURIComponent(offer.booking_day):'');
+      const rows=(await api(path,session)).items;
       const matches=rows.filter(row=>row.booking_id===offer.booking_id);
       assert.equal(matches.length,1,'one merchant offer in '+role+' account');
       assert.equal(matches[0].status,status);
