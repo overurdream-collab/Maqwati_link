@@ -1,0 +1,45 @@
+name: Maqwati concurrent HTTP ledger reconciliation
+on:
+  push:
+    branches: ['test/ledger-concurrent-http']
+    paths: ['.github/workflows/maqwati-http-ledger.yml', 'server/**']
+permissions:
+  contents: read
+jobs:
+  concurrent-http-ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: maqwati_http
+          POSTGRES_PASSWORD: maqwati_http_fixture_only
+          POSTGRES_DB: maqwati_http_ledger
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U maqwati_http -d maqwati_http_ledger"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - name: Verify handover references
+        run: python3 scripts/check_handover_docs.py
+      - name: Reconcile concurrent authenticated HTTP operations
+        env:
+          HTTP_LEDGER_MERCHANTS: '20'
+          HTTP_LEDGER_CUSTOMERS_PER_MERCHANT: '10'
+          HTTP_LEDGER_DATABASE_URL: postgres://maqwati_http:maqwati_http_fixture_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/maqwati_http_ledger
+        run: node server/scripts/financial-concurrent-http.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maqwati-concurrent-http-ledger
+          path: .audit/financial-cycle/concurrent-http-ledger.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

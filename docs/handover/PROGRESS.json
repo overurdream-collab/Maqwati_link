@@ -539,6 +539,18 @@
         ".github/workflows/maqwati-ledger-scale.yml"
       ],
       "next_action": "راجع نتيجة تنفيذ الحجم الكامل وملف many-accounts.json؛ لا تنسبه إلى نسخة محلية أخرى."
+    },
+    {
+      "id": "QA29",
+      "title": "مطابقة الدفتر تحت طلبات HTTP متزامنة موثقة",
+      "status": "in_progress",
+      "source_commit": "ec0327bf92805cdee3f6e58305368fd3a7937859",
+      "record": "docs/handover/steps/STEP-20261212-29-ledger-concurrent-http.md",
+      "evidence": [
+        "server/scripts/financial-concurrent-http.mjs",
+        ".github/workflows/maqwati-http-ledger.yml"
+      ],
+      "next_action": "تحقق من تشغيل GitHub لنفس الاختبار، ثم اطلب مراجعة مستقلة للنتيجة. لا ينوب الفحص عن اختبار الجوال."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
