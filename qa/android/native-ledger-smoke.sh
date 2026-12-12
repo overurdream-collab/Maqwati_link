@@ -71,28 +71,8 @@ approve() {
 expect initial
 serial="$merchant"
 click '^إضافة سريعة$'
-click '^تسجيل دين
+click '^تسجيل دين$'
 click '^عميل مرتبط(\s|$)'
-typed '^المبلغ$' 100.0001
-typed '^الوصف [(]اختياري[)]$' ANDROIDQADEBT
-click '^حفظ كدين معلق$'
-expect debtPending
-serial="$customer"
-approve
-expect debtPosted
-d shell input keyevent 4
-click '^التجار$'
-click '^دخول المتجر$'
-click '^معاينة كشف الحساب$'
-click '^تسجيل دفعة$'
-typed '^المبلغ$' 20
-click '^إرسال الطلب$'
-expect paymentPending
-serial="$merchant"
-approve
-expect final
-
-click '^عميل مرتبط( |$)'
 typed '^المبلغ$' 100.0001
 typed '^الوصف [(]اختياري[)]$' ANDROIDQADEBT
 click '^حفظ كدين معلق$'
