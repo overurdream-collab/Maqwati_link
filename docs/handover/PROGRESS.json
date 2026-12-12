@@ -544,16 +544,17 @@
     {
       "id": "FC34",
       "title": "اختبار Android ثنائي مع بوابة HTTPS مؤقتة",
-      "status": "implemented_pending_live",
-      "source_commit": "231aa6fc43212cf1cbe1bca3f5924925fd0a4172",
+      "status": "verified",
+      "source_commit": "9f775a73fc9196e71a1f556a5442dc0441a808e6",
       "record": "docs/handover/steps/STEP-20261212-34-android-https-pair.md",
       "evidence": [
         ".github/workflows/maqwati-android-https-pair.yml",
         "qa/android/https-pair-smoke.sh",
         "qa/android/https_main.dart",
-        "qa/android/https-fixture.mjs"
+        "qa/android/https-fixture.mjs",
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49022612128"
       ],
-      "next_action": "تحقق من تشغيل الدورين على معمل CI؛ بعد ذلك اختبر مسارات الكتابة/الموافقة منفصلة."
+      "next_action": "اختبر كتابة الحركات والموافقات على خادم معزول وعلى APK مرشح قبل اعتبار الجولة قبولًا."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

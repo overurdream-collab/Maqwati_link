@@ -764,3 +764,5 @@
 **نتيجة محاكي CI:** نجح [التشغيل 49018441419](https://github.com/overurdream-collab/Maqwati_link/actions/runs/49018441419) في تثبيت APK debug وفتح الواجهة والتنقل بين الدخول والتسجيل على Android API 34. لم يختبر اتصالًا بخادم أو مصادقة فعلية؛ [الدليل](handover/steps/STEP-20261212-33-android-emulator.md).
 
 **فحص Android متصل معزول:** أضيف مسار CI تجريبي HTTPS لجهازين افتراضيين بحسابات اصطناعية. راجع [حالة الاختبار](handover/steps/STEP-20261212-34-android-https-pair.md)؛ هذه ليست نسخة إصدار أو قبولا للهوية أو التنبيهات.
+
+**نتيجة جهازي Android متصلين:** نجح [التشغيل 49022612128](https://github.com/overurdream-collab/Maqwati_link/actions/runs/49022612128) في فتح الدورين وقراءة مالية مصادقة عبر HTTPS معزول. النتيجة تشخيصية وليست قبولًا للإصدار أو إثباتًا للكتابة أو OTP. [تفاصيل الأدلة](handover/steps/STEP-20261212-34-android-https-pair.md).
