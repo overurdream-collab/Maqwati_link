@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+dir="${1:?evidence directory}"
+mkdir -p "$dir"
+merchant=emulator-5554 customer=emulator-5556
+serial="$merchant"
+d() { adb -s "$serial" "$@"; }
+find_label() {
+  timeout 12 adb -s "$serial" shell uiautomator dump /sdcard/android-ledger.xml >/dev/null 2>&1 || return 1
+  d exec-out cat /sdcard/android-ledger.xml > "$dir/${serial}-last.xml"
+  python3 - "$dir/${serial}-last.xml" "$1" <<'PY'
+import re,sys,xml.etree.ElementTree as E
+root=E.parse(sys.argv[1])
+matches=[]
+for n in root.iter("node"):
+    labels=(n.get("text",""),n.get("content-desc",""))
+    if not any(re.search(sys.argv[2],x) for x in labels): continue
+    b=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.get("bounds",""))
+    if b:
+        l,t,r,b=map(int,b.groups())
+        if r>l and b>t:
+            matches.append((n.get("clickable") == "true", (r-l)*(b-t), (l+r)//2,(t+b)//2))
+if not matches: sys.exit(1)
+_,_,x,y=sorted(matches,key=lambda q:(not q[0],q[1]))[0]
+print(x,y)
+PY
+}
+snap() {
+  d exec-out screencap -p > "$dir/$1.png"
+  cp "$dir/${serial}-last.xml" "$dir/$1.xml" || true
+}
+trap 'for s in "$merchant" "$customer"; do serial="$s"; snap "last-${s}" || true; done' EXIT
+click() {
+  local regex="$1" coords x y
+  for i in {1..10}; do
+    if coords="$(find_label "$regex")"; then
+      read -r x y <<< "$coords"
+      d shell input tap "$x" "$y"
+      printf '%s\t%s\n' "$serial" "$regex"
+      return
+    fi
+    sleep 1
+  done
+  printf 'Missing native marker %s on %s\n' "$regex" "$serial" >&2; return 1
+}
+typed() {
+  click "$1"
+  d shell input text "$2"
+  d shell input keyevent 4
+}
+read_state() { curl -fsS --max-time 4 http://127.0.0.1:8788/qa/state | node qa/android/ledger-oracle.mjs "$1"; }
+expect() {
+  for i in {1..20}; do
+    if read_state "$1" > "$dir/$1.json" 2> "$dir/$1-error.txt"; then return; fi
+    sleep 1
+  done
+  cat "$dir/$1-error.txt" >&2; return 1
+}
+approve() {
+  click '^الاطلاع على الكل$'
+  click '^(موافقة|موافق)$'
+  click '^تأكيد$'
+}
+expect initial
+serial="$merchant"
+click '^إضافة سريعة$'
+click '^تسجيل دين جديد$'
+click '^عميل مرتبط( |$)'
+typed '^المبلغ$' 100.0001
+typed '^الوصف [(]اختياري[)]$' ANDROIDQADEBT
+click '^حفظ كدين معلق$'
+expect debtPending
+serial="$customer"
+approve
+expect debtPosted
+d shell input keyevent 4
+click '^التجار$'
+click '^دخول المتجر$'
+click '^معاينة كشف الحساب$'
+click '^تسجيل دفعة$'
+typed '^المبلغ$' 20
+click '^إرسال الطلب$'
+expect paymentPending
+serial="$merchant"
+approve
+expect final
