@@ -555,6 +555,20 @@
         "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49022612128"
       ],
       "next_action": "اختبر كتابة الحركات والموافقات على خادم معزول وعلى APK مرشح قبل اعتبار الجولة قبولًا."
+    },
+    {
+      "id": "FC35",
+      "title": "دورة الدين والتسديد بواجهات Android الأصلية",
+      "status": "in_progress",
+      "source_commit": "9965407be4fc2bb5734849691a63370866b6a3e2",
+      "record": "docs/handover/steps/STEP-20261212-35-android-native-ledger.md",
+      "evidence": [
+        ".github/workflows/maqwati-android-ledger-ui.yml",
+        "qa/android/native-ledger-smoke.sh",
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49026220070",
+        "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49027190476"
+      ],
+      "next_action": "تحقق من نتيجة تشغيل الحقول الأصلية قبل ادعاء الكتابة ثم اختبر التكرار أو الانقطاع."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
