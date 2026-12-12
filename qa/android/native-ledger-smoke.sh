@@ -22,7 +22,7 @@ for n in root.iter("node"):
         if edit_index != int(pattern.split(":",1)[1]): continue
     elif not any(re.search(pattern,x) for x in labels): continue
     b=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.get("bounds",""))
-    if b:
+    if b and n.get("enabled") != "false":
         l,t,r,b=map(int,b.groups())
         if r>l and b>t:
             matches.append((n.get("clickable") == "true", (r-l)*(b-t), (l+r)//2,(t+b)//2))
@@ -95,8 +95,11 @@ create)
   click '^إضافة دين$'
   typed 'EDIT:1' 100.0001
   typed 'EDIT:2' ANDROIDQADEBT
+  curl -fsS --max-time 4 http://127.0.0.1:8788/qa/drop-next >/dev/null
   click '^حفظ كدين معلق$'
   expect debtPending
+  click '^حفظ كدين معلق$'
+  expect debtReplayed
   ;;
 customer)
   serial="$customer"
