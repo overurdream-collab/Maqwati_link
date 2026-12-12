@@ -70,11 +70,22 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           image='system-images;android-34;google_apis;x86_64'
           sdkmanager --install emulator platform-tools "$image"
-          printf 'no\n' | avdmanager create avd --name maqwati-ci --package "$image"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/maqwati-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name maqwati-ci --package "$image" --path "$ANDROID_AVD_HOME/maqwati-ci.avd"
+          avdmanager list avd | tee "$EVIDENCE/avdmanager.txt"
+          emulator -list-avds | tee "$EVIDENCE/emulator-avds.txt"
+          grep -Fxq maqwati-ci "$EVIDENCE/emulator-avds.txt"
           emulator @maqwati-ci -port 5554 -accel on -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$EVIDENCE/emulator.txt" 2>&1 &
           emulator_pid=$!
           trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 180 adb -s emulator-5554 wait-for-device
+          for i in {1..90}; do
+            if adb -s emulator-5554 get-state 2>/dev/null | grep -Fxq device; then break; fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then cat "$EVIDENCE/emulator.txt"; exit 1; fi
+            sleep 2
+          done
+          adb -s emulator-5554 get-state | grep -Fxq device
           for i in {1..120}; do
             [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
             sleep 2
