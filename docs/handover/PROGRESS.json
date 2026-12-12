@@ -540,7 +540,7 @@
       "next_action": "اختبر نقل البايتات ثم طابق مسار المشغل الموجود في نسخة Windows قبل تفعيل كاش خاص."
     },
     {
-      "id": "STUDIO-LAZY-01",
+      "id": "STUDIO01",
       "title": "تهيئة الاستوديو عند الدخول وبناء الصفوف حسب الطلب",
       "status": "implemented_pending_live",
       "source_commit": "26efddce56fdc1a0a74f639835bf6bf384a4d232",

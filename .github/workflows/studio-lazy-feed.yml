@@ -6,6 +6,7 @@ on:
       - 'lib/screens/customer_app_shell.dart'
       - 'test/screens/customer_studio_lazy_feed_test.dart'
       - '.github/workflows/studio-lazy-feed.yml'
+      - 'docs/handover/PROGRESS.json'
 permissions:
   contents: read
 jobs:
@@ -15,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 8
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.2'
