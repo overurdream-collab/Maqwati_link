@@ -1,0 +1,42 @@
+name: Maqwati ledger reconciliation (100k customers)
+on:
+  push:
+    branches: ['test/ledger-100k-500k']
+    paths: ['.github/workflows/maqwati-ledger-scale.yml', 'server/**']
+permissions:
+  contents: read
+jobs:
+  ledger-reconciliation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: maq_scale
+          POSTGRES_PASSWORD: maq_scale_fixture_only
+          POSTGRES_DB: maqwati_scale
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U maq_scale -d maqwati_scale"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - name: Reconcile all synthetic accounts
+        env:
+          FIN_SCALE_CUSTOMERS: '100000'
+          FIN_SCALE_DATABASE_URL: postgres://maq_scale:maq_scale_fixture_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/maqwati_scale
+        run: node server/scripts/financial-many-accounts.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maqwati-ledger-reconciliation
+          path: .audit/financial-cycle/many-accounts.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
