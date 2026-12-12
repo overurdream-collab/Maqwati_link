@@ -61,7 +61,9 @@ jobs:
             repos.addFirst(mirror)
           }
           gradle.beforeSettings { settings ->
-            preferKotlinMirror(settings.pluginManagement.repositories)
+            def repos = settings.pluginManagement.repositories
+            if (repos.isEmpty()) repos.gradlePluginPortal()
+            preferKotlinMirror(repos)
           }
           gradle.beforeProject { project ->
             preferKotlinMirror(project.buildscript.repositories)
