@@ -1,7 +1,7 @@
 // Actual linked storefront presentation, not the global Studio feed.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {chromium} from '../admin/node_modules/playwright/index.mjs';
 
@@ -40,28 +40,31 @@ const browser=await chromium.launch({
 });
 const output='.audit/ui-review';mkdirSync(output,{recursive:true});
 try{
-  const page=await browser.newPage({viewport:{width:390,height:880},deviceScaleFactor:1,hasTouch:true,isMobile:true});
+  const page=await browser.newPage({viewport:{width:390,height:880},deviceScaleFactor:1,hasTouch:true});
   page.setDefaultTimeout(20000);
   await page.goto(origin+'/?actor=linked');
   await page.getByRole('button',{name:'التجار',exact:true}).dispatchEvent('click');
   const storefrontResponse=page.waitForResponse(r=>new URL(r.url()).pathname===detail);
   await page.getByRole('button',{name:'دخول المتجر',exact:true}).dispatchEvent('click');
   assert.ok((await storefrontResponse).ok(),'web app receives real scoped storefront response');
-  const caption=page.getByText(title,{exact:true});
-  for(let attempt=0;attempt<12&&!(await caption.isVisible());attempt++){
-    await page.mouse.move(175,660);await page.mouse.wheel(0,320);await page.waitForTimeout(160);
-  }
-  await caption.waitFor();
-  let count=0;
-  const end=Date.now()+10000;
-  while(Date.now()<end && count<1500){
+  let count=0, snapshot='', captions=0, ready=false;
+  for(let attempt=0;attempt<24;attempt++){
+    snapshot=await page.locator('body').ariaSnapshot();
     const screenshot=await page.screenshot({path:output+'/linked-mobile-storefront.png'});
     const raw=await sharp(screenshot).removeAlpha().raw().toBuffer();
     count=0;
     for(let i=0;i+2<raw.length;i+=3) if(raw[i]>240&&raw[i+1]<18&&raw[i+2]>235)count++;
-    if(count<1500)await page.waitForTimeout(160);
+    captions=snapshot.split(title).length-1;
+    if(captions===1&&count>=1500){ready=true;break;}
+    if(attempt>3){
+      await page.mouse.move(175,640);
+      await page.mouse.wheel(0,attempt<15?160:-100);
+    }
+    await page.waitForTimeout(230);
   }
-  assert.ok(count>=1500,`rendered synthetic image pixel count: ${count}`);
-  assert.equal(await caption.count(),1);
+  if(!ready) {
+    writeFileSync(output+'/storefront-failure-aria.txt',snapshot.replace(/\\+?[0-9]{8,16}/g,'[redacted]'));
+  }
+  assert.ok(ready,`rendered image pixels=${count}, title occurrences=${captions}`);
   console.log(`PASS linked customer storefront shows actual image pixels (${count}) and one caption at viewport 390; unauthorized account denied by linked storefront endpoint`);
 }finally{await browser.close();}

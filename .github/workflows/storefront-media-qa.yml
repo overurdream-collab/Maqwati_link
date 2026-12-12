@@ -38,9 +38,9 @@ jobs:
           FINANCIAL_UI_SUITE: storefront-media
         run: node qa/financial/run.mjs
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: always()
         with:
           name: linked-mobile-storefront
-          path: .audit/ui-review/linked-mobile-storefront.png
+          path: .audit/ui-review/
           include-hidden-files: true
           retention-days: 7
