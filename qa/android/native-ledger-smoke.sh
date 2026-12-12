@@ -39,12 +39,19 @@ click() {
       printf '%s\t%s\n' "$serial" "$regex"
       return
     fi
+    if [[ "$i" == 4 || "$i" == 7 ]]; then
+      local dims height width
+      dims="$(d shell wm size | tail -1 | grep -Eo '[0-9]+x[0-9]+')"
+      IFS=x read -r width height <<< "$dims"
+      d shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 450
+    fi
     sleep 1
   done
   printf 'Missing native marker %s on %s\n' "$regex" "$serial" >&2; return 1
 }
 typed() {
   click "$1"
+  sleep 1
   d shell input text "$2"
   d shell input keyevent 4
 }
@@ -57,14 +64,34 @@ expect() {
   cat "$dir/$1-error.txt" >&2; return 1
 }
 approve() {
-  click '^الاطلاع على الكل$'
+  click '^تحتاج إلى مراجعتك'
   click '^(موافقة|موافق)$'
   click '^تأكيد$'
 }
 expect initial
 serial="$merchant"
 click '^إضافة سريعة$'
-click '^تسجيل دين جديد$'
+click '^تسجيل دين
+click '^عميل مرتبط(\s|$)'
+typed '^المبلغ$' 100.0001
+typed '^الوصف [(]اختياري[)]$' ANDROIDQADEBT
+click '^حفظ كدين معلق$'
+expect debtPending
+serial="$customer"
+approve
+expect debtPosted
+d shell input keyevent 4
+click '^التجار$'
+click '^دخول المتجر$'
+click '^معاينة كشف الحساب$'
+click '^تسجيل دفعة$'
+typed '^المبلغ$' 20
+click '^إرسال الطلب$'
+expect paymentPending
+serial="$merchant"
+approve
+expect final
+
 click '^عميل مرتبط( |$)'
 typed '^المبلغ$' 100.0001
 typed '^الوصف [(]اختياري[)]$' ANDROIDQADEBT
