@@ -1027,7 +1027,8 @@ class _CustomerMovementsScreenState extends State<CustomerMovementsScreen> {
   @override
   void initState() {
     super.initState();
-    final today = clock.now();
+    // Report date filters use the ledger's Asia/Aden calendar.
+    final today = clock.now().toUtc().add(const Duration(hours: 3));
     _from = DateTime(today.year, today.month, 1);
     _to = DateTime(today.year, today.month, today.day);
     if (widget.state.financialGateway != null) {
