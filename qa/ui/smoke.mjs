@@ -36,10 +36,17 @@ try {
     for(const name of actor==='merchant'?['الحركة','العملاء','مساحتي','الرئيسية']:['الحركة','استديو','التجار','اكتشف','الرئيسية']){
       await tap(page,name);
       assert.equal(await button(page,'الرئيسية').count(),1);
-      const merchantTitles={'الحركة':'جميع تعاملاتك المالية','العملاء':'مقوتي لينك • العلاقات المعتمدة','مساحتي':'خدمات المتجر','الرئيسية':'أرصدة المتجر'};
+      const merchantTitles={'الحركة':'جميع تعاملاتك المالية','مساحتي':'خدمات المتجر','الرئيسية':'أرصدة المتجر'};
       const customerTitles={'الحركة':'سجل الحركة','استديو':'استوديو التجار','التجار':'التجار وحساباتك','اكتشف':'استكشف المتاجر العاملة الآن'};
       const title=actor==='merchant'?merchantTitles[name]:customerTitles[name];
-      await content(page,title??'ملخص الحسابات');
+      if (actor === 'merchant' && name === 'العملاء') {
+        await page.getByRole('heading', {name:'العملاء', exact:true}).waitFor();
+        await content(page, 'قائمة العملاء');
+        await page.getByRole('button', {name:/عميل مرتبط/}).first().waitFor();
+        assert.equal(await page.getByRole('button', {name:/حساب مستقل/}).count(), 0);
+      } else {
+        await content(page,title??'ملخص الحسابات');
+      }
       if(actor==='merchant'&&name==='مساحتي'&&width===430)
         await page.screenshot({path:output+'/merchant-space-'+dark+'-'+pink+'.png'});
 
