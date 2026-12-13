@@ -55,6 +55,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('pilot settings destination is opt-in for both roles',
+      (tester) async {
+    const configured = String.fromEnvironment('MAQWATI_SUPPORT_PILOT_URL');
+    for (final customer in [false, true]) {
+      await open(tester, customer: customer);
+      expect(find.byKey(const Key('settings_support_pilot')),
+          configured.isEmpty ? findsNothing : findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets(
       'preview offers no unsupported or private action and opens read-only details',
       (tester) async {

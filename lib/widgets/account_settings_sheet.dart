@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../services/support_pilot.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/account_appearance.dart';
@@ -66,6 +69,20 @@ class AccountSettingsSheet extends StatelessWidget {
           onLogout: onLogout,
         ),
       ));
+
+  Future<void> _openSupport(BuildContext context, Uri uri) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on Exception {
+      // Keep the settings page available if the test browser cannot open.
+    }
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح صفحة الدعم التجريبية')),
+      );
+    }
+  }
 
   // Existing destinations are owned by the role workspace navigator. Pop the
   // settings route first, preserving the tab and the workspace's back history.
@@ -151,6 +168,10 @@ class AccountSettingsSheet extends StatelessWidget {
     final c = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final appearance = AppearanceScope.maybeOf(context);
+    final support = supportPilotUri(
+      const String.fromEnvironment('MAQWATI_SUPPORT_PILOT_URL'),
+    );
+
     return _SettingsFrame(
       title: 'الضبط',
       subtitle: 'الحساب وتفضيلات التطبيق',
@@ -235,17 +256,26 @@ class AccountSettingsSheet extends StatelessWidget {
             ],
           ),
         ],
-        if (onOpenEngagement case final open?) ...[
+        if (onOpenEngagement != null || support != null) ...[
           const _Heading('المساعدة والمعلومات'),
           _SettingsGroup(
             children: [
-              _SettingsRow(
-                key: const Key('settings_engagement'),
-                icon: Icons.chat_bubble_outline_rounded,
-                title: 'شاركنا رأيك',
-                subtitle: 'الاقتراحات والشكاوى',
-                onTap: () => _launch(context, open),
-              ),
+              if (support != null)
+                _SettingsRow(
+                  key: const Key('settings_support_pilot'),
+                  icon: Icons.support_agent_rounded,
+                  title: 'خدمة العملاء (تجريبي)',
+                  subtitle: 'استخدم بيانات اختبار فقط',
+                  onTap: () => _openSupport(context, support),
+                ),
+              if (onOpenEngagement case final open?)
+                _SettingsRow(
+                  key: const Key('settings_engagement'),
+                  icon: Icons.chat_bubble_outline_rounded,
+                  title: 'شاركنا رأيك',
+                  subtitle: 'الاقتراحات والشكاوى',
+                  onTap: () => _launch(context, open),
+                ),
             ],
           ),
         ],

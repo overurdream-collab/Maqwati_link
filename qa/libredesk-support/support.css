@@ -1,0 +1,6 @@
+body{background:#eff5ff;color:#142d58;font:16px system-ui;margin:0}
+main{max-width:34rem;margin:1.25rem auto;padding:1.25rem;border-radius:1rem;background:white}
+textarea,button{display:block;font:inherit;margin:.7rem 0}
+textarea{width:100%;box-sizing:border-box;padding:.6rem;border:1px solid #7891bf;border-radius:.4rem}
+button{background:#184faa;color:white;border:0;border-radius:.5rem;padding:.65rem 1rem}
+button:disabled{opacity:.65}button[hidden]{display:none}li{white-space:pre-wrap;overflow-wrap:anywhere;margin:.65rem 0}
