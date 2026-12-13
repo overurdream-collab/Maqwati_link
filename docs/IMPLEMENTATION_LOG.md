@@ -1,5 +1,7 @@
 # سجل التنفيذ — مقوتي لينك
 
+[صياغة رسائل أعطال مقوتي](handover/steps/STEP-20261214-06-clear-incident-messages.md)
+
 [رصد انقطاع الخادم من جهاز مستقل](handover/steps/STEP-20261214-05-external-health-watch.md)
 
 [بلاغات الأعطال في لوحة الأدمن](handover/steps/STEP-20261214-02-admin-operational-incidents.md)

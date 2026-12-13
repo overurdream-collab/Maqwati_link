@@ -561,6 +561,18 @@
         "server/test/external-health.test.mjs"
       ],
       "next_action": "جهز جهازًا مستقلًا ونطاق الصحة، ثم اختبر وصول تنبيهي الانقطاع والاستعادة."
+    },
+    {
+      "id": "MON04",
+      "title": "رسائل مفهومة للأعطال وتشغيل مقوتي",
+      "status": "implemented_pending_live",
+      "source_commit": "f0c38261a12443e6735017c6e1507af95aa5d02c",
+      "record": "docs/handover/steps/STEP-20261214-06-clear-incident-messages.md",
+      "evidence": [
+        "server/test/incident-guidance.test.mjs",
+        "qa/admin/smoke.mjs"
+      ],
+      "next_action": "تحقق من النص الفعلي في المتصفح ثم بوابة تيليجرام التجريبية."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

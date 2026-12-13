@@ -1,3 +1,4 @@
+import {incidentGuidance} from './incident-guidance.mjs';
 // No user-controlled URL, HTML, request body, stack trace or financial data.
 export async function sendTelegram({token,chatId,text,fetchImpl=fetch}){
  if(!/^\d{5,16}:[A-Za-z0-9_-]{20,100}$/.test(token??'')||!/^(-?\d{1,20}|@[A-Za-z0-9_]{5,64})$/.test(chatId??''))throw new Error('Telegram monitoring configuration missing or invalid');
@@ -8,7 +9,19 @@ export async function sendTelegram({token,chatId,text,fetchImpl=fetch}){
   // Do not parse/log the response: it may contain chat identity or message data.
  }catch{throw new Error('Telegram delivery unavailable');}finally{clearTimeout(timer);}
 }
-export function incidentMessage(row){return ['مقوتي لينك — تنبيه مراقبة',`الخدمة: ${row.service}`,`النوع: ${row.kind}`,`المسار: ${row.route}`,`الإصدار: ${row.release}`,`التكرار: ${row.occurrences}`,`أطول مدة: ${row.max_duration_ms} ms`,`مرجع المشكلة: ${row.id}`].join('\n');}
+export function incidentMessage(row){
+ const guidance=incidentGuidance(row);
+ const lines=[
+  `مقوتي لينك | ${guidance.service}`,
+  `المؤكد: ${guidance.observed}.`,
+  `الأثر: ${guidance.impact}`,
+  `الآن: ${guidance.action}`,
+ ];
+ if(Number.isSafeInteger(Number(row.occurrences))&&Number(row.occurrences)>0)
+  lines.push(`التكرار: ${Number(row.occurrences)}`);
+ if(/^[a-f0-9-]{36}$/i.test(row.id??''))lines.push(`مرجع البلاغ: ${row.id}`);
+ return lines.join('\n');
+}
 export async function deliverNext(pool,send){
  const db=await pool.connect();let row;
  try{

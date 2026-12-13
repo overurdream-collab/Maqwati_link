@@ -223,6 +223,11 @@ try {
   await navigate('home_banners', 'إعلانات الرئيسية');
   await navigate('operational_incidents', 'بلاغات الأعطال');
   await page.getByRole('cell', {name:'تعذرت المزامنة', exact:true}).waitFor();
+  const syncIncident = page.getByRole('row').filter({has:page.getByRole('cell', {name:'تعذرت المزامنة',exact:true})});
+  await syncIncident.getByText('ماذا أفعل؟',{exact:true}).click();
+  await syncIncident.getByText('تحقّق من حالة العملية الأصلية في الدفتر قبل تسجيل دين أو تسديد جديد.',{exact:false}).waitFor();
+  console.log('PASS: clear offline-finance guidance is visible in the admin report');
+
   await page.getByRole('cell', {name:'/v1/merchant/contacts/:id', exact:true}).waitFor();
   const reportResponse=await context.request.get(origin+'/admin/api/operational-incidents');
   const reportBody=await reportResponse.text();

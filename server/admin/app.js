@@ -1097,6 +1097,19 @@ async function services() {
   root.append(cards);
   return root;
 }
+function incidentNextSteps(guide) {
+  if (!guide) return 'لا توجد تفاصيل إضافية';
+  const detail = el('details', 'incident-guidance');
+  detail.append(el('summary', '', 'ماذا أفعل؟'));
+  for (const [label, text] of [
+    ['المؤكد:', guide.observed], ['الأثر:', guide.impact], ['الآن:', guide.action],
+  ]) {
+    const line = el('p');
+    line.append(el('strong', '', label), document.createTextNode(' ' + text));
+    detail.append(line);
+  }
+  return detail;
+}
 async function operationalIncidents() {
   const data = await api('operational-incidents');
   const root = el('div');
@@ -1114,7 +1127,7 @@ async function operationalIncidents() {
   };
   root.append(
     el('p', '', 'عرض أحدث ' + count(data.items.length) + ' بلاغ مجمّع (الحد الأقصى ' + count(data.limit) + ').'),
-    table(['الخدمة', 'نوع العطل', 'الشدة', 'المسار المنقّح', 'الإصدار', 'التكرار', 'أطول مدة (مللي ثانية)', 'آخر ظهور'],
+    table(['الخدمة', 'نوع العطل', 'الشدة', 'المسار المنقّح', 'الإصدار', 'التكرار', 'أطول مدة (مللي ثانية)', 'آخر ظهور', 'ماذا أفعل؟'],
       data.items, row => [
         services[row.service] ?? 'غير محدد',
         kinds[row.kind] ?? 'غير محدد',
@@ -1124,6 +1137,7 @@ async function operationalIncidents() {
         count(row.occurrences),
         count(row.max_duration_ms),
         date(row.last_seen),
+        incidentNextSteps(row.guidance),
       ]),
   );
   return root;

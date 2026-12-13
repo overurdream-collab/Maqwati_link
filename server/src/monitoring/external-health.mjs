@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { sendTelegram } from './telegram.mjs';
+import { describeOutage } from './incident-guidance.mjs';
 
 const initial = { failures: 0, successes: 0, announcedDown: false };
 const reasonCopy = {
@@ -83,9 +84,10 @@ export async function updateHealth(state, sample, send) {
   const outage = next.failures === 3 && !next.announcedDown;
   const recovery = next.successes === 2 && next.announcedDown;
   if (!outage && !recovery) return { state: next };
-  const notice = outage
-    ? `مقوتي لينك — تعذّر الوصول إلى خدمة التطبيق من نقطة مراقبة خارجية بعد 3 فحوصات متتالية. السبب المرصود: ${reasonCopy[sample.reason] ?? reasonCopy.unreachable}. هذا لا يحدد إن كان السبب انطفاء الخادم أو مشكلة اتصال.`
-    : 'مقوتي لينك — عاد الوصول إلى خدمة التطبيق من نقطة المراقبة الخارجية بعد فحصين ناجحين.';
+  const notice = describeOutage({
+    recovery,
+    reason: reasonCopy[sample.reason] ?? reasonCopy.unreachable,
+  });
   try {
     await send(notice);
     next.announcedDown = outage;

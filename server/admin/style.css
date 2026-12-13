@@ -1345,3 +1345,7 @@ footer {
     grid-column: 1 / -1;
   }
 }
+
+.incident-guidance { min-width: 12rem; max-width: 20rem; }
+.incident-guidance summary { cursor: pointer; text-decoration: underline; font-weight: 700; }
+.incident-guidance p { margin: 6px 0; line-height: 1.55; }

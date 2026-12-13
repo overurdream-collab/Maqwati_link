@@ -1,3 +1,4 @@
+import { incidentGuidance } from '../monitoring/incident-guidance.mjs';
 import { readHomeBanners, normalizeHomeBannerUpdate, updateHomeBanners } from '../home_banners.mjs';
 import { EngagementService } from '../engagement.mjs';
 import { randomUUID, createHash } from 'node:crypto';
@@ -103,7 +104,7 @@ export class AdminService {
           ORDER BY last_seen DESC, id DESC
           LIMIT 100`,
       );
-      return { items: rows, limit: 100 };
+      return { items: rows.map(row => ({...row, guidance: incidentGuidance(row)})), limit: 100 };
     } catch (failure) {
       if (failure.code === '42P01' || failure.code === '42501') {
         throw new ApiError(503, 'monitoring_read_unavailable',
