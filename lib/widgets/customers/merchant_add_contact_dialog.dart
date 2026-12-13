@@ -3,15 +3,18 @@ import 'package:flutter/material.dart';
 import '../../services/customer_contact_code.dart';
 import '../../services/fin08_api_client.dart';
 import 'phone_contact_pick_button.dart';
+import 'customer_download_invite_dialog.dart';
 
 class MerchantAddContactDialog extends StatefulWidget {
   const MerchantAddContactDialog({
     super.key,
     required this.gateway,
     this.initialPhone,
+    this.downloadLink = const String.fromEnvironment('MAQWATI_DOWNLOAD_URL'),
   });
   final Fin08ClaimsGateway gateway;
   final String? initialPhone;
+  final String downloadLink;
 
   @override
   State<MerchantAddContactDialog> createState() =>
@@ -24,6 +27,8 @@ class _MerchantAddContactDialogState extends State<MerchantAddContactDialog> {
   final _form = GlobalKey<FormState>();
   bool _saving = false;
   String? _failure;
+  String? _savedPhone;
+  bool _confirmedUnregistered = false;
 
   @override
   void dispose() {
@@ -41,8 +46,20 @@ class _MerchantAddContactDialogState extends State<MerchantAddContactDialog> {
       _saving = true;
     });
     try {
-      await widget.gateway.createMerchantContact(name: name, phone: phone);
-      if (mounted) Navigator.pop(context, true);
+      final contact = await widget.gateway.createMerchantContact(
+        name: name,
+        phone: phone,
+      );
+      if (!mounted) return;
+      if (contact.hasVerifiedAppAccount == false || contact.localQueued) {
+        setState(() {
+          _saving = false;
+          _savedPhone = phone;
+          _confirmedUnregistered = contact.hasVerifiedAppAccount == false;
+        });
+        return;
+      }
+      Navigator.pop(context, true);
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
@@ -55,14 +72,28 @@ class _MerchantAddContactDialogState extends State<MerchantAddContactDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: !_saving,
-        child: AlertDialog(
-          scrollable: true,
-          title: const Text('إضافة عميل إلى سجل التاجر'),
-          content: Form(
-            key: _form,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) {
+    if (_savedPhone case final phone?) {
+      return PopScope(
+        canPop: false,
+        child: CustomerDownloadInviteDialog(
+          phone: phone,
+          downloadLink: widget.downloadLink,
+          confirmedUnregistered: _confirmedUnregistered,
+          onDone: () => Navigator.pop(context, true),
+        ),
+      );
+    }
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        scrollable: true,
+        title: const Text('إضافة عميل إلى سجل التاجر'),
+        content: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               const Text('جهة اتصال خاصة، وليست حساباً أو مديونية معتمدة.'),
               if (widget.initialPhone != null)
                 const Text('قُرئ الرقم من الكود. راجعه وأدخل الاسم قبل الحفظ.'),
@@ -97,23 +128,28 @@ class _MerchantAddContactDialogState extends State<MerchantAddContactDialog> {
               if (_failure != null)
                 Semantics(
                   liveRegion: true,
-                  child: Text(_failure!,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error)),
+                  child: Text(
+                    _failure!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
-            ]),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: _saving ? null : () => Navigator.pop(context, false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              key: const Key('fin08_save_contact'),
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'جارٍ الحفظ' : 'حفظ العميل'),
-            ),
-          ],
         ),
-      );
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            key: const Key('fin08_save_contact'),
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'جارٍ الحفظ' : 'حفظ العميل'),
+          ),
+        ],
+      ),
+    );
+  }
 }

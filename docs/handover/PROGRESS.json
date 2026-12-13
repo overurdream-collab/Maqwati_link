@@ -538,6 +538,18 @@
         "server/test/notifications_inbox.integration.test.mjs"
       ],
       "next_action": "المراجعة المستقلة تسبق أي نقل للابتوب؛ لا نشر، ولم تُفحص نسخة الهاتف أو الإشعارات الخارجية."
+    },
+    {
+      "id": "INV01",
+      "title": "دعوة تحميل مقوتي للعميل غير المسجل",
+      "status": "implemented_pending_live",
+      "source_commit": "327a4f0d3607639f70cc23c93fe7f5d675d93b59",
+      "record": "docs/handover/steps/STEP-20261214-03-customer-download-invite.md",
+      "evidence": [
+        "test/widgets/customer_download_invite_test.dart",
+        "server/test/contact_download_invite.integration.test.mjs"
+      ],
+      "next_action": "اضبط رابط التنزيل المعتمد ثم تحقق من واتساب والرسائل وQR على الهاتف."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

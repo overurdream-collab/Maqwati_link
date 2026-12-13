@@ -1,5 +1,7 @@
 # سجل التنفيذ — مقوتي لينك
 
+[دعوة تحميل مقوتي بعد إضافة عميل](handover/steps/STEP-20261214-03-customer-download-invite.md)
+
 ## 10 ديسمبر 2026 — طلب الارتباط في الرئيسية والتنبيهات
 
 [التنفيذ والتحقق](handover/steps/STEP-20261210-02-relationship-arrival-home.md).

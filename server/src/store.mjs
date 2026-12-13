@@ -131,7 +131,10 @@ export class Fin08Store {
         VALUES($1,$2,$3,$4) RETURNING id,display_name AS name,normalized_phone AS phone,created_at`,[id,actor.id,displayName,phone]);
       await this.reconcilePhone(c, phone);
       await this.audit(c, actor.id, 'merchant_contact', id, 'created');
-      return rows[0];
+      const {rows:[verification]}=await c.query(`SELECT CASE COUNT(DISTINCT customer_id)
+        WHEN 0 THEN false WHEN 1 THEN true ELSE NULL END AS has_verified_app_account
+        FROM customer_phone_evidence WHERE normalized_phone=$1 AND revoked_at IS NULL`,[phone]);
+      return {...rows[0],has_verified_app_account:verification.has_verified_app_account};
     });
   }
   async reconcilePhone(c, phone, {requestMerchant,requestCustomer}={}) {

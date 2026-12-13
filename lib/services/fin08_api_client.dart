@@ -133,11 +133,15 @@ class Fin08MerchantContact {
       {required this.id,
       required this.name,
       required this.phone,
-      required this.createdAt});
+      required this.createdAt,
+      this.hasVerifiedAppAccount,
+      this.localQueued = false});
   final String id;
   final String name;
   final String phone;
   final DateTime createdAt;
+  final bool? hasVerifiedAppAccount;
+  final bool localQueued;
 
   factory Fin08MerchantContact.fromJson(Map<String, dynamic> json) =>
       Fin08MerchantContact(
@@ -145,6 +149,8 @@ class Fin08MerchantContact {
         name: _str(json, 'name'),
         phone: _str(json, 'phone'),
         createdAt: _date(json, 'created_at'),
+        hasVerifiedAppAccount: json['has_verified_app_account'] as bool?,
+        localQueued: json['local_queued'] == true,
       );
 }
 
