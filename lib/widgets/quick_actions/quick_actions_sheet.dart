@@ -137,7 +137,7 @@ class _QuickActionCard extends StatelessWidget {
     final c = context.colors;
     final visual = context.premium;
     final accents = visual.accessibleAction.colors;
-    final radius = BorderRadius.circular(12);
+    const shape = StadiumBorder();
     void open() => Navigator.of(context).pop(action);
     return Semantics(
       button: true,
@@ -146,13 +146,12 @@ class _QuickActionCard extends StatelessWidget {
       onTap: open,
       child: Material(
         color: c.card.withValues(alpha: .64),
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
+        shape: StadiumBorder(
           side: BorderSide(color: c.cardBorder.withValues(alpha: .88)),
         ),
         child: InkWell(
           key: Key('quick_action_${action.name}'),
-          borderRadius: radius,
+          customBorder: shape,
           onTap: open,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),

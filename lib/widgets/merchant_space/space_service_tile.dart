@@ -114,7 +114,7 @@ class _RaisedGlyph extends StatelessWidget {
       width: 46,
       height: 46,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        shape: BoxShape.circle,
         gradient: gradient,
         border: Border.all(color: Colors.white.withValues(alpha: .30)),
         boxShadow: [

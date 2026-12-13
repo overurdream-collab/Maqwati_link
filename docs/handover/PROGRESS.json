@@ -538,6 +538,18 @@
         "server/test/notifications_inbox.integration.test.mjs"
       ],
       "next_action": "المراجعة المستقلة تسبق أي نقل للابتوب؛ لا نشر، ولم تُفحص نسخة الهاتف أو الإشعارات الخارجية."
+    },
+    {
+      "id": "UIROUND01",
+      "title": "حواف دائرية لأزرار الواجهة المشتركة",
+      "status": "implemented_pending_live",
+      "source_commit": "327a4f0d3607639f70cc23c93fe7f5d675d93b59",
+      "record": "docs/handover/steps/STEP-20261214-11-round-action-icons.md",
+      "evidence": [
+        "test/widgets/workspace_scaffold_test.dart",
+        "test/widgets/quick_actions/quick_action_sheets_widget_test.dart"
+      ],
+      "next_action": "تحقق من CI وقارن الواجهة مع اللابتوب قبل أي نقل."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

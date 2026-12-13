@@ -109,6 +109,7 @@ void main() {
     expect(tester.getCenter(customer).dx, greaterThan(tester.getCenter(qr).dx));
     for (final tile in [customer, qr, debt, payment]) {
       expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+      expect(tester.widget<InkWell>(tile).customBorder, isA<StadiumBorder>());
     }
     await tester.ensureVisible(qr);
     expect(tester.takeException(), isNull);

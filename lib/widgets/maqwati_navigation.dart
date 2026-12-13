@@ -95,7 +95,7 @@ class MaqwatiSectionHeading extends StatelessWidget {
               height: 37,
               decoration: BoxDecoration(
                 color: Color.lerp(c.card, c.petrol, .16),
-                borderRadius: BorderRadius.circular(12),
+                shape: BoxShape.circle,
               ),
               child: Icon(icon, size: 21, color: c.petrol),
             ),

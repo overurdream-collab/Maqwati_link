@@ -175,6 +175,17 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(tester.getSize(find.byType(AppSquareIconButton).first),
               const Size(48, 48));
+          for (final button in find.byType(AppSquareIconButton).evaluate()) {
+            final scope = find.byWidget(button.widget);
+            final material = tester.widget<Material>(find.descendant(
+                of: scope, matching: find.byType(Material)));
+            final ripple = tester.widget<InkWell>(find.descendant(
+                of: scope, matching: find.byType(InkWell)));
+            expect(material.shape, isA<CircleBorder>());
+            expect(material.clipBehavior, Clip.antiAlias);
+            expect(ripple.customBorder, isA<CircleBorder>());
+            expect(tester.getSize(scope), const Size(48, 48));
+          }
           expect(tester.getSize(find.byType(AppBottomBar)).height,
               closeTo(110.4, .01));
         });

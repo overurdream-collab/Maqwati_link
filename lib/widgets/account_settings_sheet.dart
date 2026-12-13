@@ -386,7 +386,7 @@ class _AccountCard extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: Colors.white24,
-                        borderRadius: BorderRadius.circular(13),
+                        shape: BoxShape.circle,
                         border: Border.all(color: Colors.white38),
                       ),
                       child: const Icon(Icons.person_outline_rounded,
@@ -495,7 +495,7 @@ class _SettingsRow extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: c.pale,
-                  borderRadius: BorderRadius.circular(9),
+                  shape: BoxShape.circle,
                 ),
                 child: Icon(icon, size: 18, color: c.link),
               ),

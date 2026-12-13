@@ -137,17 +137,18 @@ class AppSquareIconButton extends StatelessWidget {
               onTap: onTap,
               child: Material(
                 color: c.card,
-                borderRadius: BorderRadius.circular(20),
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: onTap,
-                  borderRadius: BorderRadius.circular(12),
+                  customBorder: const CircleBorder(),
                   child: Center(
                       child: Container(
-                    width: 35,
+                    width: 37,
                     height: 37,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
+                      shape: BoxShape.circle,
                       border: Border.all(color: c.cardBorder),
                     ),
                     child: Icon(icon, size: 19, color: c.petrol),
