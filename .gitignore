@@ -30,3 +30,5 @@ Thumbs.db
 # Local verification output (tools are installed outside the source tree)
 .audit/
 __pycache__/
+
+/deploy/monitoring/.env.external

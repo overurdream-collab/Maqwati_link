@@ -1,5 +1,7 @@
 # سجل التنفيذ — مقوتي لينك
 
+[رصد انقطاع الخادم من جهاز مستقل](handover/steps/STEP-20261214-05-external-health-watch.md)
+
 [بلاغات الأعطال في لوحة الأدمن](handover/steps/STEP-20261214-02-admin-operational-incidents.md)
 
 ## 10 ديسمبر 2026 — طلب الارتباط في الرئيسية والتنبيهات

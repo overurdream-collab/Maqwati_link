@@ -1,0 +1,13 @@
+services:
+  external-monitor:
+    build:
+      context: ../../server
+      dockerfile: Dockerfile.external-monitor
+    env_file: .env.external
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    volumes: [external-state:/state]
+volumes:
+  external-state:
