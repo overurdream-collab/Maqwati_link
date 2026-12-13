@@ -551,6 +551,18 @@
         "https://github.com/overurdream-collab/Maqwati_link/actions/runs/49032782228/job/150820478940"
       ],
       "next_action": "قارن مع فرع اللابتوب قبل النقل. اختبر بدء التشغيل والإطارات والشبكة على الجهاز؛ تخزين ما شُغّل فعلاً منفصل."
+    },
+    {
+      "id": "STUDIO02",
+      "title": "سلة المنتج ولوحة تفاصيل من الاستوديو",
+      "status": "implemented_pending_live",
+      "source_commit": "a6a982967d3d408980b684722d1f0e7efad984d4",
+      "record": "docs/handover/steps/STEP-20261213-01-studio-product-sheet.md",
+      "evidence": [
+        "test/screens/customer_studio_product_sheet_test.dart",
+        ".github/workflows/studio-product-sheet.yml"
+      ],
+      "next_action": "أثبت نتيجة بوابة الواجهة ثم اربط مصدر المنتج وتأكيد الدفع أو أهلية الآجل من الخادم."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
