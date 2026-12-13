@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Fin08Store } from '../../server/src/store.mjs';
@@ -118,12 +119,33 @@ export async function fixtures(finance, identity, videoBase64) {
         { type, amount, currency },
         randomUUID(),
       );
-      await store.ledger.decideOperation(
-        customer,
-        request.relationship_id,
-        operation.operation_id,
-        { decision: 'accept' },
+      const accept = () => store.ledger.decideOperation(
+        customer, request.relationship_id, operation.operation_id, { decision: 'accept' },
       );
+      const movementCount = async () => {
+        const result = await finance.query(
+          'SELECT count(*)::int AS n FROM financial_movements WHERE source_operation_id=$1',
+          [operation.operation_id],
+        );
+        return result.rows[0].n;
+      };
+      if (type === 'payment') {
+        assert.equal(operation.approval_method, 'merchant_receipt');
+        assert.equal(operation.ledger_posted, true);
+        assert.equal(await movementCount(), 1);
+        const balances = () => store.ledger.balances(merchant, request.relationship_id);
+        const before = (await balances()).currencies;
+        await assert.rejects(accept, { status: 409 });
+        assert.deepEqual((await balances()).currencies, before);
+        assert.equal(await movementCount(), 1);
+      } else {
+        assert.equal(operation.status, 'pending');
+        assert.equal(await movementCount(), 0);
+        const decision = await accept();
+        assert.equal(decision.status, 'approved');
+        assert.equal(decision.ledger_posted, true);
+        assert.equal(await movementCount(), 1);
+      }
     }
     for (const [subject, role, name, number] of [
       [
