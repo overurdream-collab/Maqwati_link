@@ -67,7 +67,7 @@ class CustomerInviteBanner extends StatelessWidget {
                     ),
                   ),
                   icon: const Icon(Icons.person_add_alt_outlined),
-                  label: const Text('أرسل دعوة للانضمام'),
+                  label: const Text('ادعُه لتحميل التطبيق'),
                 ),
                 TextButton.icon(
                   key: const Key('customer_details_call'),
