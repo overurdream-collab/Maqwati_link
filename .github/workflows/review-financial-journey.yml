@@ -1,0 +1,47 @@
+name: Independent release money journey
+on:
+  push:
+    branches: [review/pr2-financial-journey]
+permissions:
+  contents: read
+jobs:
+  journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: finqa
+          POSTGRES_PASSWORD: synthetic_finqa_only
+          POSTGRES_DB: finqa
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U finqa -d finqa"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      FIN08_TEST_DATABASE_URL: postgres://finqa:synthetic_finqa_only@127.0.0.1:5432/finqa
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact candidate server and app
+        run: |
+          test "$(git rev-parse HEAD^)" = 'd8000109df7f78898b8e23cc07bbb02a56b193de'
+          git diff --exit-code HEAD^ HEAD -- src sql scripts package.json package-lock.json ../lib ../android
+      - run: npm ci --no-audit --no-fund
+      - name: Prepare isolated finance database
+        run: |
+          set -Eeuo pipefail
+          node --input-type=module -e 'import {isolatedMigrations as m} from "./scripts/isolated-migrations.mjs"; console.log(m.finance.join("\n"))' | while IFS= read -r file; do
+            psql "$FIN08_TEST_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f "sql/$file"
+          done
+      - run: node --test test/release_money_journey.integration.test.mjs test/notifications_inbox.integration.test.mjs test/financial_cycle.integration.test.mjs
