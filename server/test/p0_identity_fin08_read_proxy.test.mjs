@@ -133,3 +133,24 @@ test('home queue parameters cross the Identity edge for both account roles', asy
     await assert.rejects(()=>read(merchant,url),{status:400});
   assert.deepEqual(forwarded,[...valid,...valid]);
 });
+
+test('report parameters are forwarded only for a scoped financial records report', async () => {
+  const seen = [];
+  const read = createIdentityFinanceReadProxy({
+    financeBaseUrl: 'http://finance/',
+    fetchImpl: async url => {
+      seen.push(url.pathname + url.search);
+      return Response.json({ items: [] });
+    },
+  });
+  const request = url => read({ method:'GET', url, authorization:session, account:customer });
+  const path = '/v1/financial/records?report=1&from=2026-12-01&to=2026-12-13&report_version=123';
+  await request(path);
+  for (const invalid of [
+    '/v1/financial/contacts?report=1', '/v1/financial/records?report_version=123',
+    path + '&report=1', path + '&report_version=456', '/v1/financial/records?report=1&report_version=x',
+  ]) {
+    await assert.rejects(() => request(invalid), { status:400 });
+  }
+  assert.deepEqual(seen, [path]);
+});
