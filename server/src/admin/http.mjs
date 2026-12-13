@@ -61,10 +61,20 @@ async function body(req, limit = 8192) {
 export function createAdminHandler({
   service,
   auth,
+  securityMonitor,
   origin,
   environmentLabel = 'مساحة إدارة خاصة',
 }) {
   const expected = validateAdminOrigin(origin);
+  // Never accept a request-supplied kind, route, username or peer in this stream.
+  const alert = (kind, route) => {
+    try {
+      securityMonitor?.queueObservation({ service: 'admin', kind, route, durationMs: 0 });
+    } catch {
+      console.error('[admin] security_observation_unavailable');
+    }
+  };
+
   const secureCookie = expected.startsWith('https:');
   const cookie = (id, clear = false) =>
     `maqwati_admin=${id}; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : 14400}${secureCookie ? '; Secure' : ''}`;
@@ -129,7 +139,16 @@ export function createAdminHandler({
       if (req.method === 'POST' && req.headers.origin !== expected)
         throw error(403, 'مصدر الطلب غير صالح.');
       if (path === '/admin/api/login' && req.method === 'POST') {
-        const session = auth.login(await body(req), req.socket.remoteAddress);
+        const input = await body(req);
+        let session;
+        try {
+          session = auth.login(input, req.socket.remoteAddress);
+        } catch (failure) {
+          if (failure instanceof ApiError && failure.code === 'rate_limited')
+            alert('admin_login_limited', '/admin/api/login');
+          throw failure;
+        }
+        alert('admin_login', '/admin/api/login');
         res.setHeader('set-cookie', cookie(session.id));
         json(200, {
           username: session.username,
@@ -248,6 +267,7 @@ export function createAdminHandler({
               url.searchParams,
             );
             const first = await iterator.next();
+            alert('admin_survey_export', '/admin/api/engagement/surveys/:id/export');
             res.writeHead(200, {
               'content-type': 'text/csv; charset=utf-8',
               'content-disposition': `attachment; filename="survey-${survey[1]}.csv"`,

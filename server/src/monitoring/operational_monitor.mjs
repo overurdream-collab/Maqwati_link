@@ -2,6 +2,11 @@ import {createHash,randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {ApiError,uuid} from '../validation.mjs';
 const KINDS=new Set(['server_error','slow_request','client_error','unhandled_error','slow_frame','sync_failed','api_timeout','service_unavailable','service_recovered']);
+const ADMIN_SIGNALS=new Map([
+ ['admin_login','/admin/api/login'],
+ ['admin_login_limited','/admin/api/login'],
+ ['admin_survey_export','/admin/api/engagement/surveys/:id/export'],
+]);
 const SCREENS=new Set(['unknown','login','home','ledger','approvals','sync']);
 const PLATFORMS=new Set(['android','ios','web','linux','windows','macos','unknown']);
 const validRelease=value=>typeof value==='string'&&/^[A-Za-z0-9._+-]{1,48}$/.test(value)?value:'unknown';
@@ -16,8 +21,10 @@ export function safeRoute(raw){
 export class OperationalMonitor {
  constructor(pool,{release='unknown',logger=console}={}){this.pool=pool;this.release=validRelease(release);this.logger=logger;this.budgets=new Map();this.budgetMinute=-1;this.totalReports=0;this.pendingObservations=new Map();this.observationWork=0;}
  async record({service='finance',kind,route='/other',release=this.release,durationMs=0,eventId}={}){
-  if(!KINDS.has(kind))throw new TypeError('Unsupported diagnostic category');
-  const data={service:['finance','identity','otp','flutter'].includes(service)?service:'finance',kind,route:safeRoute(route),release:validRelease(release),duration:Math.max(0,Math.min(120000,Math.round(Number(durationMs)||0)))};
+  const adminRoute=ADMIN_SIGNALS.get(kind);
+  if(adminRoute ? service!=='admin' || route!==adminRoute : !KINDS.has(kind) || service==='admin')
+   throw new TypeError('Unsupported diagnostic category');
+  const data={service:['finance','identity','otp','flutter','admin'].includes(service)?service:'finance',kind,route:adminRoute??safeRoute(route),release:validRelease(release),duration:Math.max(0,Math.min(120000,Math.round(Number(durationMs)||0)))};
   const fingerprint=createHash('sha256').update(JSON.stringify([data.service,data.kind,data.route,data.service==='flutter'?this.release:data.release])).digest('hex');
   const db=await this.pool.connect();
   try{

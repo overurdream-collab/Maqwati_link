@@ -17,6 +17,11 @@ export function incidentMessage(row){
   `الأثر: ${guidance.impact}`,
   `الآن: ${guidance.action}`,
  ];
+ const seen = row.first_seen == null ? null : new Date(row.first_seen);
+ if(seen && Number.isFinite(seen.getTime())){
+  const time = new Intl.DateTimeFormat('ar-YE',{timeZone:'Asia/Aden',dateStyle:'short',timeStyle:'medium'}).format(seen);
+  lines.push(`وقت أول رصد: ${time} (اليمن)`);
+ }
  if(Number.isSafeInteger(Number(row.occurrences))&&Number(row.occurrences)>0)
   lines.push(`التكرار: ${Number(row.occurrences)}`);
  if(/^[a-f0-9-]{36}$/i.test(row.id??''))lines.push(`مرجع البلاغ: ${row.id}`);
@@ -26,7 +31,7 @@ export async function deliverNext(pool,send){
  const db=await pool.connect();let row;
  try{
   await db.query('BEGIN');
-  row=(await db.query(`SELECT i.* FROM operational_alert_deliveries d JOIN operational_incidents i ON i.id=d.incident_id WHERE d.state<>'sent' AND d.next_attempt_at<=clock_timestamp() AND (d.lease_until IS NULL OR d.lease_until<clock_timestamp()) ORDER BY d.next_attempt_at FOR UPDATE OF d SKIP LOCKED LIMIT 1`)).rows[0];
+  row=(await db.query(`SELECT i.* FROM operational_alert_deliveries d JOIN operational_incidents i ON i.id=d.incident_id WHERE d.state<>'sent' AND d.next_attempt_at<=clock_timestamp() AND (d.lease_until IS NULL OR d.lease_until<clock_timestamp()) ORDER BY CASE WHEN i.service='admin' OR i.kind='service_unavailable' THEN 0 ELSE 1 END, d.next_attempt_at FOR UPDATE OF d SKIP LOCKED LIMIT 1`)).rows[0];
   if(!row){await db.query('COMMIT');return false;}
   await db.query("UPDATE operational_alert_deliveries SET state='sending',attempts=attempts+1,lease_until=clock_timestamp()+interval '30 seconds' WHERE incident_id=$1",[row.id]);await db.query('COMMIT');
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}

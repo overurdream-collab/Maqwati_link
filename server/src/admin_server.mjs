@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import { createAdminAuth } from './admin/auth.mjs';
 import { AdminService } from './admin/service.mjs';
 import { createAdminHandler } from './admin/http.mjs';
+import { OperationalMonitor } from './monitoring/operational_monitor.mjs';
 
 for (const key of [
   'ADMIN_FINANCE_DATABASE_URL',
@@ -28,6 +29,20 @@ const identity = new Pool({
     ? { ssl: { rejectUnauthorized: true } }
     : {}),
 });
+const securityPool = process.env.ADMIN_MONITOR_DATABASE_URL ? new Pool({
+  connectionString: process.env.ADMIN_MONITOR_DATABASE_URL,
+  max: 2,
+  connectionTimeoutMillis: 3000,
+  statement_timeout: 3000,
+  ...(process.env.ADMIN_PG_SSL === 'require'
+    ? { ssl: { rejectUnauthorized: true } }
+    : {}),
+}) : undefined;
+securityPool?.on('error', () => console.error('[admin] security_storage_connection_failed'));
+if (!securityPool) console.warn('[admin] security_monitoring_not_configured');
+const securityMonitor = securityPool
+  ? new OperationalMonitor(securityPool)
+  : undefined;
 const service = new AdminService({ finance, identity });
 const auth = createAdminAuth({
   username: process.env.ADMIN_USERNAME,
@@ -43,6 +58,7 @@ const server = createServer(
   createAdminHandler({
     service,
     auth,
+    securityMonitor,
     origin: process.env.ADMIN_ORIGIN,
     environmentLabel: process.env.ADMIN_ENV_LABEL,
   }),
@@ -56,7 +72,7 @@ server.listen(port, process.env.ADMIN_BIND_HOST ?? '127.0.0.1', () =>
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, () => {
     server.close(async () => {
-      await Promise.all([finance.end(), identity.end()]);
+      await Promise.all([finance.end(), identity.end(), securityPool?.end()]);
       process.exit(0);
     });
   });

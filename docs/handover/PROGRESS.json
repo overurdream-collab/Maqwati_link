@@ -573,6 +573,18 @@
         "qa/admin/smoke.mjs"
       ],
       "next_action": "تحقق من النص الفعلي في المتصفح ثم بوابة تيليجرام التجريبية."
+    },
+    {
+      "id": "MON05",
+      "title": "تنبيهات أمان الأدمن والأعطال الحرجة",
+      "status": "implemented_pending_live",
+      "source_commit": "84576e4bb4217a19cdd0040afff5ba71136d28c4",
+      "record": "docs/handover/steps/STEP-20261214-07-admin-security-alerts.md",
+      "evidence": [
+        "server/test/admin-security-alerts.test.mjs",
+        ".github/workflows/review-admin-security-alerts.yml"
+      ],
+      "next_action": "تحقق من CI ثم اضبط وجهة تيليجرام الخاصة وخادم التجربة واختبر وصول الإشعار."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
