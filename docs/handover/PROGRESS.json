@@ -575,6 +575,18 @@
         ".github/workflows/studio-light-previews.yml"
       ],
       "next_action": "فحص CI ثم قياس الهاتف والمشغّل الفعلي على نسخة اللابتوب؛ لا ادعاء لسرعة تشغيل الفيديو."
+    },
+    {
+      "id": "STUDIO04",
+      "title": "تأخير نقل الفيديو وإرجاع المقطع المطلوب وحده",
+      "status": "in_progress",
+      "source_commit": "1a8eeba7b496d725147b2685e5bed0fd44b6f416",
+      "record": "docs/handover/steps/STEP-20261213-03-studio-on-demand-transfer.md",
+      "evidence": [
+        "server/test/studio-video-select.integration.test.mjs",
+        ".github/workflows/studio-video-transfer.yml"
+      ],
+      "next_action": "تحقق من نتائج PostgreSQL والبوابة ثم اربط طلب المقطع بالمشغّل دون تحميل مسبق."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
