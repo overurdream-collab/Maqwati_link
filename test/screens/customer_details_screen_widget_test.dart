@@ -1,6 +1,9 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:qat_link/services/fin08_api_client.dart';
 import 'package:qat_link/models/app_models.dart';
 import 'package:qat_link/screens/customer_details_screen.dart';
 import 'package:qat_link/screens/customers_screen.dart';
@@ -36,6 +39,38 @@ void main() {
   });
 
   tearDown(() => state.dispose());
+
+  testWidgets('merchant sees a persistent invite until the server verifies registration',
+      (tester) async {
+    final api = MockClient((_) async => http.Response('{}', 503));
+    addTearDown(api.close);
+    state.financialGateway = Fin08HttpClaimsGateway(
+      baseUri: Uri.parse('https://fixture.example'),
+      client: api,
+      accessToken: () async => 'fixture',
+    );
+    state.financialSubject = 'm1';
+    state.relationships.value = [];
+    final outside = client.copyWith(profileData: const {
+      'source':'financial_server', 'registered':false, 'registration_checked':true,
+    });
+    state.customers.value = [outside];
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(body: CustomerDetailsScreen(
+        state: state, merchantId: 'm1', customer: outside, onBack: () {},
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('العميل لم يسجّل في مقوتي بهذا الرقم حتى الآن'), findsOneWidget);
+    expect(find.byKey(const Key('customer_details_invite')), findsOneWidget);
+    expect(find.byKey(const Key('customer_details_call')), findsOneWidget);
+    state.customers.value = [outside.copyWith(profileData: const {
+      'source':'financial_server', 'registered':true, 'registration_checked':true,
+    })];
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('customer_invite_status')), findsNothing);
+  });
 
   testWidgets('customer card opens full details instead of old mini sheet',
       (tester) async {

@@ -13,6 +13,7 @@ import '../services/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/premium_tokens.dart';
 import '../widgets/customers/customer_statement_columns.dart';
+import '../widgets/customers/customer_invite_banner.dart';
 import '../widgets/customers/customer_statement_calculator.dart';
 import '../widgets/customers/customer_statement_pdf.dart';
 import '../widgets/finance_display.dart';
@@ -321,6 +322,17 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                   )),
             ] else ...[
               _profile(c, customer),
+              if (widget.merchantId != null &&
+                  customer.profileData['source'] == 'financial_server' &&
+                  customer.profileData['registered'] == false &&
+                  !statement.hasApprovedRelationship) ...[
+                const SizedBox(height: 10),
+                CustomerInviteBanner(
+                  phone: customer.phone,
+                  registrationChecked:
+                      customer.profileData['registration_checked'] == true,
+                ),
+              ],
               const SizedBox(height: 12),
               _currencySection(c),
               if (widget.claimsGateway != null) ...[

@@ -15,7 +15,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test test/widgets/customer_download_invite_test.dart test/widgets/merchant_customer_intake_test.dart test/screens/fin08_merchant_book_screen_test.dart
+      - run: flutter test test/widgets/customer_download_invite_test.dart test/widgets/merchant_customer_intake_test.dart test/screens/fin08_merchant_book_screen_test.dart test/screens/customer_details_screen_widget_test.dart
   finance:
     runs-on: ubuntu-latest
     services:

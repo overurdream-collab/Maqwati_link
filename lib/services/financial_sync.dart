@@ -466,7 +466,8 @@ class FinancialSyncController extends ChangeNotifier {
           updatedAt: loadedAt!,
           profileData: Map.unmodifiable({
             'source': 'financial_server',
-            'registered': c['customer_id'] != null
+            'registered': c['customer_id'] != null,
+            'registration_checked': c['local_state'] == null,
           }))));
     state.relationships.value = List.unmodifiable(all
         .where((c) => c['relationship_id'] != null)

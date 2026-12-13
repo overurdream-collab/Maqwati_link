@@ -12,6 +12,7 @@ import '../theme/premium_tokens.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/customers/merchant_pending_statement_pdf.dart';
+import '../widgets/customers/customer_invite_banner.dart';
 
 class _PendingEntryDraft {
   const _PendingEntryDraft(this.amount, this.currency, this.description);
@@ -335,6 +336,11 @@ class _MerchantPendingContactDetailsScreenState
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 10),
+              CustomerInviteBanner(
+                phone: widget.contact.phone,
+                registrationChecked: false,
               ),
               const SizedBox(height: 10),
               Container(
