@@ -46,7 +46,8 @@ class _MerchantMovementsTabState extends State<MerchantMovementsTab> {
   void initState() {
     super.initState();
     _currency = widget.initialCurrency;
-    final today = clock.now();
+    // Report date filters use the ledger's Asia/Aden calendar.
+    final today = clock.now().toUtc().add(const Duration(hours: 3));
     _from = DateTime(today.year, today.month, 1);
     _to = DateTime(today.year, today.month, today.day);
     if(widget.state.financialGateway!=null){_pager=FinancialRecordsPager(widget.state);_pager!.addListener(_pageChanged);}
