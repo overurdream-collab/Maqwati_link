@@ -76,8 +76,14 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
     const customerStorefront = /^\/v1\/customer\/(?:stores\/[\w-]+|merchants\/[\w-]+\/storefront)$/.test(path.pathname);
     if (videos.length && (!customerStorefront || videos.length !== 1 ||
         videos[0] !== 'metadata')) throw new IdentityError(400,'Invalid query');
+    const videoIds = path.searchParams.getAll('video_id');
+    if (videoIds.length && (!/^\/v1\/customer\/merchants\/[\w-]+\/storefront$/.test(path.pathname) ||
+        videoIds.length !== 1 || videos.length ||
+        !/^[A-Za-z0-9_-]{1,80}$/.test(videoIds[0]))) {
+      throw new IdentityError(400,'Invalid video query');
+    }
     for(const key of path.searchParams.keys()) {
-      if (key === 'videos') continue;
+      if (key === 'videos' || key === 'video_id') continue;
       if(!['home_sections','kind','cursor','limit','currency','from','to','q','type','sort','day','status','version'].includes(key)&&!(key==='offset'&&path.pathname.startsWith('/v1/engagement/'))&&!(path.pathname.startsWith('/v1/financial/')&&['after','wait','contact_id','bucket','version','search','totals'].includes(key))) throw new IdentityError(400,'Invalid query');
     }
     const target=new URL(path.pathname+path.search,base);
@@ -106,7 +112,7 @@ export function createIdentityFinanceReadProxy({ fetchImpl, financeBaseUrl }) {
       const length=Number(result.headers.get('content-length'));
       const storefrontResponse=path.pathname.endsWith('/storefront') ||
         /^\/v1\/customer\/stores\/[\w-]+$/.test(path.pathname);
-      const responseLimit=path.pathname==='/v1/home/banners' ? homeBannerRequestLimit : storefrontResponse ? 28_000_000 : (path.pathname.startsWith('/v1/engagement/')||path.pathname.endsWith('/evidence'))?6_800_000:512_000;
+      const responseLimit=path.pathname==='/v1/home/banners' ? homeBannerRequestLimit : videoIds.length ? 10_667_000 : storefrontResponse ? 28_000_000 : (path.pathname.startsWith('/v1/engagement/')||path.pathname.endsWith('/evidence'))?6_800_000:512_000;
       if(Number.isFinite(length) && length>responseLimit) throw new IdentityError(502,'Response too large');
       const reader=result.body?.getReader();
       if(!reader) throw new IdentityError(502,'Invalid financial response');

@@ -179,6 +179,15 @@ function summaryJson(row) {
   };
 }
 
+// Project video metadata inside PostgreSQL. Preview reads must not transfer
+// unplayed video payloads across the database connection either.
+const studioMediaProjection = `(SELECT COALESCE(jsonb_agg(CASE WHEN part->>'kind' = 'video'
+    THEN jsonb_build_object('id', part->>'id', 'kind', 'video',
+      'mime', part->>'mime', 'caption', part->>'caption',
+      'download_deferred', true)
+    ELSE part END ORDER BY ordinal), '[]'::jsonb)
+   FROM jsonb_array_elements(s.media) WITH ORDINALITY AS media_item(part, ordinal)) AS media`;
+
 export class StorefrontService {
   constructor(store) {
     this.store = store;
@@ -275,12 +284,12 @@ export class StorefrontService {
     return { items: rows.map(summaryJson), next_cursor: null };
   }
 
-  async publicDetail(actor, merchantId) {
+  async publicDetail(actor, merchantId, { videosMetadata = false } = {}) {
     const id = assertText(merchantId, 'merchant_id', 200);
     await requireCommercialService(this.store.pool, id, 'storefront');
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
-             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             s.banner_mime, s.banner_base64, s.ads, ${videosMetadata ? studioMediaProjection : 's.media'}, s.updated_at,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_storefronts s
       JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
@@ -303,7 +312,7 @@ export class StorefrontService {
     return data;
   }
 
-  async customer(actor, merchantId) {
+  async customer(actor, merchantId, { videosMetadata = false } = {}) {
     await requireCommercialService(this.store.pool, merchantId, 'storefront');
     const relationship = await this.store.pool.query(`
       SELECT 1 FROM merchant_relationships
@@ -316,7 +325,7 @@ export class StorefrontService {
     }
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
-             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             s.banner_mime, s.banner_base64, s.ads, ${videosMetadata ? studioMediaProjection : 's.media'}, s.updated_at,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_profiles mp
       LEFT JOIN merchant_storefronts s ON s.merchant_id=mp.merchant_id
@@ -326,4 +335,33 @@ export class StorefrontService {
     if (!rows.length) throw notFound('Merchant profile not found');
     return this._visible(rows[0], rows[0].verified_display_name);
   }
+  async customerVideo(actor, merchantId, videoId) {
+    const merchant = assertText(merchantId, 'merchant_id', 200);
+    if (typeof videoId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(videoId)) {
+      throw invalid('Invalid video identifier');
+    }
+    await requireCommercialService(this.store.pool, merchant, 'storefront');
+    const { rows } = await this.store.pool.query(`
+      SELECT part->>'id' AS id, part->>'mime' AS mime,
+             part->>'data_base64' AS data_base64
+      FROM merchant_storefronts s
+      CROSS JOIN LATERAL jsonb_array_elements(s.media) AS media_item(part)
+      WHERE s.merchant_id=$1 AND part->>'id'=$3 AND part->>'kind'='video'
+        AND EXISTS(SELECT 1 FROM merchant_relationships rel
+          WHERE rel.merchant_id=s.merchant_id AND rel.customer_id=$2
+            AND rel.status='approved')
+        AND NOT EXISTS(SELECT 1 FROM admin_media_moderation mod
+          WHERE mod.merchant_id=s.merchant_id AND mod.item_key='media:' || $3
+            AND mod.hidden)
+      LIMIT 2`,
+      [merchant, actor.id, videoId],
+    );
+    if (rows.length !== 1 || !VIDEO_MIMES.has(rows[0].mime) ||
+        typeof rows[0].data_base64 !== 'string' || !rows[0].data_base64.length ||
+        rows[0].data_base64.length > Math.ceil(MAX_VIDEO_BYTES / 3) * 4) {
+      throw notFound('Video not available');
+    }
+    return { ...rows[0], kind: 'video' };
+  }
+
 }
