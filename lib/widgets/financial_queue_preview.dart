@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'maqwati_navigation.dart';
+import '../models/app_models.dart';
 import '../services/app_state.dart';
+import '../services/fin08_api_client.dart';
+import 'financial_decision_confirmation.dart';
 import '../services/financial_sync.dart';
 import '../services/fin13_ledger_gateway.dart';
 import '../services/fin15_amendment_gateway.dart';
@@ -188,24 +191,36 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
   }
 
   Future<void> _decide(Map<String, dynamic> row, bool accept) async {
-    final yes = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                title: Text(accept ? 'الموافقة على الطلب' : 'رفض الطلب'),
-                content: Text('${_amount(row)}\n${_reason(row)}'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('إلغاء')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('تأكيد'))
-                ]));
-    if (yes != true) return;
+    final reason = await showFinancialDecisionConfirmation(
+      context,
+      accept: accept,
+      title: accept ? 'الموافقة على الطلب' : 'رفض الطلب',
+      summary: '${_amount(row)}\n${_reason(row)}',
+    );
+    if (reason == null || !mounted || _busy) return;
     setState(() => _busy = true);
     try {
       final gateway = widget.state.financialGateway!;
-      if (row['source'] == 'relationship') {
+      if (!accept) {
+        final id = Uri.encodeComponent(row['id'] as String);
+        final source = row['source'];
+        final path = switch (source) {
+          'relationship' => 'relationships/$id/decision',
+          'claim' => 'v1/customer/previous-claims/$id/decision',
+          _ => 'v1/relationships/${Uri.encodeComponent(row['relationship_id'] as String)}/operations/$id/decision',
+        };
+        final body = {'decision': 'reject', 'reason': reason};
+        final result = source == 'relationship'
+            ? await gateway.sendCycleAction(path, body)
+            : await gateway.sendFinancial('POST', path, body: body);
+        final resultKey = source == 'claim' ? 'claim_id' :
+            source == 'relationship' ? 'relationship_id' : 'operation_id';
+        if (result[resultKey] != row['id'] ||
+            (source == 'claim' ? result['decision'] != 'reject' : result['status'] != 'rejected') ||
+            result['rejection_reason_recorded'] != true) {
+          throw const Fin08ApiError('لم يؤكّد الخادم حفظ سبب الرفض؛ حدّث القائمة قبل إعادة المحاولة.');
+        }
+      } else if (row['source'] == 'relationship') {
         await gateway.sendCycleAction('relationships/${row['id']}/decision',
             {'decision': accept ? 'accept' : 'reject'});
       } else if (row['source'] == 'claim') {
@@ -217,13 +232,103 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
       }
       if (mounted) setState(() => _rows.remove(_key(row)));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          e is Fin08ApiError ? e.message : 'لم نؤكّد حفظ القرار.',
+        )));
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);
         await _load();
       }
     }
+  }
+
+  CurrencyCode? _proposalCurrency(Map<String, dynamic> row) {
+    if (widget.state.financialMerchant || widget.bucket != 'needs_action' ||
+        row['type'] != 'debt' || row['pending_reason'] != 'customer_approval' ||
+        (row['source'] != 'claim' && row['source'] != 'operation') ||
+        (row['source'] == 'operation' && row['relationship_id'] is! String)) {
+      return null;
+    }
+    return switch (row['currency']) {
+      'YER' => CurrencyCode.yer, 'SAR' => CurrencyCode.sar,
+      'USD' => CurrencyCode.usd, _ => null,
+    };
+  }
+
+  Future<void> _propose(Map<String, dynamic> row, CurrencyCode currency) async {
+    final isClaim = row['source'] == 'claim';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => Fin15AmountProposalDialog(
+        gateway: Fin15HttpAmendmentGateway(widget.state.financialGateway!),
+        originalAmount: Decimal.parse(row['amount'] as String),
+        currency: currency,
+        claimId: isClaim ? row['id'] as String : null,
+        relationshipId: isClaim ? null : row['relationship_id'] as String,
+        operationId: isClaim ? null : row['id'] as String,
+      ),
+    );
+    if (mounted && saved == true) await _load();
+  }
+
+  Widget _details(Map<String, dynamic> row, List<Widget> actions) {
+    final c = context.colors;
+    final theme = Theme.of(context).textTheme;
+    final value = row[widget.state.financialMerchant ? 'contact_name' : 'merchant_name'];
+    final name = value is String && value.trim().isNotEmpty
+        ? value : 'الاسم غير متاح';
+    final rawDate = row['created_at'];
+    final date = rawDate is String ? DateTime.tryParse(rawDate) : null;
+    final description = row['description'];
+    final link = row['source'] == 'relationship';
+    return Card(
+      key: ValueKey('approval_${row['source']}_${row['id']}'),
+      margin: const EdgeInsets.only(bottom: 9),
+      color: c.card,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(15),
+        side: BorderSide(color: c.cardBorder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(name, style: theme.titleMedium?.copyWith(
+              color: c.text, fontWeight: FontWeight.w900,
+            )),
+            if (date != null)
+              Text(
+                'تاريخ الطلب: ${MaterialLocalizations.of(context).formatMediumDate(date.toUtc().add(const Duration(hours: 3)))}',
+                style: theme.bodySmall?.copyWith(color: c.muted),
+              ),
+            const SizedBox(height: 7),
+            Text(_amount(row), style: theme.bodyLarge?.copyWith(
+              color: c.text, fontWeight: FontWeight.w800,
+            )),
+            const SizedBox(height: 4),
+            Text(
+              link && row['next_actor'] != (widget.state.financialMerchant ? 'merchant' : 'customer')
+                  ? 'بانتظار موافقة الطرف الآخر'
+                  : link ? 'بانتظار قرارك' : _reason(row),
+              style: theme.bodySmall?.copyWith(color: c.muted),
+            ),
+            if (description is String && description.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(description, style: theme.bodyMedium),
+            ],
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 6, children: actions),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _evidence(Map<String, dynamic> row) async {
@@ -267,62 +372,42 @@ class _FinancialApprovalScreenState extends State<FinancialApprovalScreen> {
               if (_error != null)
                 Text(_error!, style: TextStyle(color: context.colors.danger)),
               for (final row in rows)
-                Card(
-                    key: ValueKey('approval_${row['source']}_${row['id']}'),
-                    child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                  '${widget.state.financialMerchant ? row['contact_name'] : row['merchant_name']}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold)),
-                              Text(_amount(row)),
-                              Text(_reason(row)),
-                              if (row['description'] != null)
-                                Text(row['description'] as String),
-                              if (row['payment_info'] != null)
-                                TextButton(
-                                    onPressed: () => _evidence(row),
-                                    child: const Text('بيانات وإشعار التسديد')),
-                              if (row['pending_reason'] == 'amendment')
-                                OutlinedButton(
-                                    onPressed: () => Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                            builder: (_) => Fin15AmendmentsScreen(
-                                                gateway:
-                                                    Fin15HttpAmendmentGateway(
-                                                        widget.state
-                                                            .financialGateway!),
-                                                forMerchant: widget
-                                                    .state.financialMerchant))),
-                                    child: const Text('مراجعة طلب التعديل')),
-                              if (row['source'] == 'relationship')
-                                Text(row['next_actor'] ==
-                                        (widget.state.financialMerchant
-                                            ? 'merchant' : 'customer')
-                                    ? 'بانتظار قرارك'
-                                    : 'بانتظار موافقة الطرف الآخر'),
-                              if ((widget.bucket == 'needs_action' &&
-                                      row['pending_reason'] != 'amendment') ||
-                                  (widget.bucket == 'relationships' &&
-                                      row['next_actor'] ==
-                                          (widget.state.financialMerchant
-                                              ? 'merchant' : 'customer')))
-                                Wrap(spacing: 8, children: [
-                                  FilledButton(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _decide(row, true),
-                                      child: const Text('موافقة')),
-                                  OutlinedButton(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _decide(row, false),
-                                      child: const Text('رفض'))
-                                ])
-                            ]))),
+                _details(row, [
+                  if (row['payment_info'] != null)
+                    TextButton(
+                      onPressed: () => _evidence(row),
+                      child: const Text('بيانات وإشعار التسديد'),
+                    ),
+                  if (row['pending_reason'] == 'amendment')
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => Fin15AmendmentsScreen(
+                            gateway: Fin15HttpAmendmentGateway(widget.state.financialGateway!),
+                            forMerchant: widget.state.financialMerchant,
+                          ),
+                        ),
+                      ),
+                      child: const Text('مراجعة طلب التعديل'),
+                    ),
+                  if ((widget.bucket == 'needs_action' && row['pending_reason'] != 'amendment') ||
+                      (widget.bucket == 'relationships' &&
+                        row['next_actor'] == (widget.state.financialMerchant ? 'merchant' : 'customer'))) ...[
+                    FilledButton(
+                      onPressed: _busy ? null : () => _decide(row, true),
+                      child: const Text('موافقة'),
+                    ),
+                    if (_proposalCurrency(row) case final currency?)
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => _propose(row, currency),
+                        child: const Text('طلب تعديل'),
+                      ),
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _decide(row, false),
+                      child: const Text('رفض'),
+                    ),
+                  ],
+                ]),
               if (rows.isEmpty && !_busy)
                 const Text('لا توجد طلبات في هذا القسم.'),
               if (_cursor != null)

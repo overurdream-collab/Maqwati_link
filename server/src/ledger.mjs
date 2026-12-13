@@ -1,3 +1,4 @@
+import { rejectionReason, reasonAudit, reasonReceipt, assertSameRejectionReason } from './rejection_reason.mjs';
 import { paymentEvidence,savePaymentEvidence } from './payment_evidence.mjs';
 import { operationReadScope } from './actor_context.mjs';
 import { reserveUsage } from './subscription_limits.mjs';
@@ -175,6 +176,7 @@ export class FinancialLedgerService {
     if(body.decision!=='accept'&&body.decision!=='reject') {
       throw new ApiError(422,'invalid_input','decision must be accept or reject');
     }
+    const reason=rejectionReason(body,body.decision);
     return this.store.tx(async c=>{
       const rel=await this.relationship(c,actor,relId,{lock:true,write:true});
       const q=await c.query('SELECT * FROM relationship_operations WHERE id=$1 AND relationship_id=$2 FOR UPDATE',
@@ -187,7 +189,8 @@ export class FinancialLedgerService {
       const target=body.decision==='accept'?'approved':'rejected';
       if(op.status!=='pending') {
         if(op.status!==target || op.approval_method!=='manual') throw conflict('Operation already decided');
-        return {operation_id:opId,status:target,replayed:true,ledger_posted:false};
+        await assertSameRejectionReason(c,'operation',opId,reason);
+        return {operation_id:opId,status:target,replayed:true,ledger_posted:false,...reasonReceipt(reason)};
       }
       if(rel.status!=='approved') throw conflict('Relationship is not approved');
       if(target==='approved' && op.reversal_of_movement_id &&
@@ -199,9 +202,9 @@ export class FinancialLedgerService {
       await c.query('UPDATE relationship_operations SET status=$2,decided_at=clock_timestamp(),decided_by=$3 WHERE id=$1',
         [opId,target,actor.id]);
       await this.store.audit(c,actor.id,'operation',opId,
-        target==='approved'?'other_party_approved':'other_party_rejected');
+        target==='approved'?'other_party_approved':'other_party_rejected',reasonAudit(reason));
       const posted=target==='approved'?await this.postOperation(c,opId,actor.id):false;
-      return {operation_id:opId,status:target,replayed:false,ledger_posted:posted};
+      return {operation_id:opId,status:target,replayed:false,ledger_posted:posted,...reasonReceipt(reason)};
     });
   }
 

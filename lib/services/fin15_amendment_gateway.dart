@@ -73,7 +73,7 @@ abstract class Fin15AmendmentGateway {
     required Decimal amount,required String reason,required String idempotencyKey});
   Future<Fin15Amendment> proposeOperation(String relationshipId,String operationId,{
     required Decimal amount,required String reason,required String idempotencyKey});
-  Future<Fin15Amendment> merchantDecision(String amendmentId,{required bool accept});
+  Future<Fin15Amendment> merchantDecision(String amendmentId,{required bool accept,String? reason});
   Future<Fin15Page> list({required bool forMerchant,String? cursor,int limit=50});
 }
 /// Only construct with Fin08HttpClaimsGateway using real, verified JWT login.
@@ -101,10 +101,15 @@ class Fin15HttpAmendmentGateway implements Fin15AmendmentGateway {
         Uri.encodeComponent(operationId)+'/amendments',
       idempotencyKey:idempotencyKey,body:_body(amount,reason)));
   @override
-  Future<Fin15Amendment> merchantDecision(String id,{required bool accept}) async =>
-    Fin15Amendment.fromJson(await transport.sendFinancial('POST',
+  Future<Fin15Amendment> merchantDecision(String id,{required bool accept,String? reason}) async {
+    final result=await transport.sendFinancial('POST',
       'v1/merchant/amendments/'+Uri.encodeComponent(id)+'/decision',
-      body:{'decision':accept?'accept':'reject'}));
+      body:{'decision':accept?'accept':'reject',if(reason!=null)'reason':reason});
+    if(reason!=null&&result['rejection_reason_recorded']!=true){
+      throw const Fin08ApiError('لم يؤكّد الخادم حفظ سبب الرفض.');
+    }
+    return Fin15Amendment.fromJson(result);
+  }
   @override
   Future<Fin15Page> list({required bool forMerchant,String? cursor,int limit=50}) async {
     if(limit<1||limit>100)throw ArgumentError.value(limit,'limit');

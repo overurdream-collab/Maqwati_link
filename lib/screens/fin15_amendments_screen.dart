@@ -7,6 +7,7 @@ import '../models/app_models.dart';
 import '../services/fin08_api_client.dart';
 import '../services/fin15_amendment_gateway.dart';
 import '../widgets/finance_display.dart';
+import '../widgets/financial_decision_confirmation.dart';
 
 /// Displays customer proposals and authenticated merchant answers; never edits
 /// an amount in place. The actual decision/posting belongs to PostgreSQL.
@@ -45,28 +46,24 @@ class _Fin15AmendmentsScreenState extends State<Fin15AmendmentsScreen>{
   }
   Future<void> _decide(Fin15Amendment amendment,bool accept) async{
     if(_acting||!amendment.pending||!widget.forMerchant)return;
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:Text(accept?'الموافقة على المبلغ المقترح؟':'رفض المبلغ المقترح؟'),
-      content:Text('المبلغ الأصلي: '+amendment.oldAmount.toString()+' '+
+    final reason = await showFinancialDecisionConfirmation(context,
+      accept:accept,
+      title:accept?'الموافقة على المبلغ المقترح؟':'رفض المبلغ المقترح؟',
+      summary:'المبلغ الأصلي: '+amendment.oldAmount.toString()+' '+
         amendment.currency.name.toUpperCase()+
         '\nالمبلغ المقترح من العميل: '+amendment.proposedAmount.toString()+' '+
         amendment.currency.name.toUpperCase()+
-        '\nالسبب: '+amendment.reason+
-        '\n'+(accept
-          ?'قبولك ومقترح العميل يشكلان موافقة مستقلة على البديل. '
-            'لا يرحّل الخادم أي مبلغ قبل تحقق شروط العلاقة.'
-          :'الرفض يُبقي الدين الأصلي معلقًا دون تغيير رصيده.')),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),
-        FilledButton(key:const Key('fin15_confirm_merchant_decision'),
-          onPressed:()=>Navigator.pop(ctx,true),
-          child:Text(accept?'أقبل التعديل':'أرفض التعديل')),
-      ],
-    ));
-    if(ok!=true||!mounted)return;
+        '\nسبب التعديل: '+amendment.reason+
+        (accept
+          ?'\nقبولك ومقترح العميل يشكلان موافقة مستقلة على البديل.'
+          :'\nالرفض يُبقي الدين الأصلي معلقًا دون تغيير رصيده.'),
+      confirmLabel:accept?'أقبل التعديل':'أرفض التعديل',
+      confirmKey:const Key('fin15_confirm_merchant_decision'),
+    );
+    if(reason==null||!mounted||_acting)return;
     setState(()=>_acting=true);
     try{
-      final saved=await widget.gateway.merchantDecision(amendment.id,accept:accept);
+      final saved=await widget.gateway.merchantDecision(amendment.id,accept:accept,reason:accept?null:reason);
       if(!mounted)return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
         saved.ledgerPosted

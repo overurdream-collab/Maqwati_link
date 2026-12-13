@@ -5,7 +5,7 @@ on:
       - 'server/**'
       - '.github/workflows/fin08-api.yml'
   push:
-    branches: [main]
+    branches: [main, review/request-page-details]
     paths:
       - 'server/**'
       - '.github/workflows/fin08-api.yml'

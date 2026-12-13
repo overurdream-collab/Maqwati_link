@@ -550,6 +550,18 @@
         "test/widgets/quick_actions/quick_action_sheets_widget_test.dart"
       ],
       "next_action": "تحقق من CI وقارن الواجهة مع اللابتوب قبل أي نقل."
+    },
+    {
+      "id": "QUEUE12",
+      "title": "تنسيق صفحة الطلبات وتوثيق سبب الرفض الفردي",
+      "status": "implemented_pending_live",
+      "source_commit": "f734e47a2b7653a7fc0bab0a764ce7f3fe176970",
+      "record": "docs/handover/steps/STEP-20261214-12-request-page-details.md",
+      "evidence": [
+        "server/test/rejection_reason.integration.test.mjs",
+        "test/widgets/financial_decision_confirmation_test.dart"
+      ],
+      "next_action": "طابق مع نسخة اللابتوب واختبر الخادم وAPK معًا؛ المسارات الجماعية لم تُعدّل."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

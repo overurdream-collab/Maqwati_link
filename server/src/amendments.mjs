@@ -1,3 +1,4 @@
+import { rejectionReason, reasonAudit, reasonReceipt, assertSameRejectionReason } from './rejection_reason.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { ApiError, assertText, claimDigest, decodeCursor, encodeCursor, idempotencyKey, money, page, uuid } from './validation.mjs';
 import { toTenThousandths } from './decimal.mjs';
@@ -140,6 +141,7 @@ export class Fin15AmendmentService {
     if(body.decision!=='accept'&&body.decision!=='reject'){
       throw new ApiError(422,'invalid_input','decision must be accept or reject');
     }
+    const reason=rejectionReason(body,body.decision);
     return this.store.tx(async c=>{
       // Only identifiers are read before locks. Private content must not be
       // disclosed to any other merchant or caller.
@@ -172,8 +174,9 @@ export class Fin15AmendmentService {
       const target=body.decision==='accept'?'accepted':'rejected';
       if(amendment.status!=='pending'){
         if(amendment.status!==target)throw conflict('Amendment already has another decision');
-        return receipt({...amendment,original_amount:amendment.old_money,
-          proposed_amount:amendment.new_money},{replayed:true,ledgerPosted:false});
+        await assertSameRejectionReason(c,'financial_amendment',id,reason);
+        return {...receipt({...amendment,original_amount:amendment.old_money,
+          proposed_amount:amendment.new_money},{replayed:true,ledgerPosted:false}),...reasonReceipt(reason)};
       }
       if(meta.original_claim_id){
         if(original.superseded_by_claim_id ||
@@ -191,9 +194,9 @@ export class Fin15AmendmentService {
           'decided_by=$3 WHERE id=$1 RETURNING *,original_amount::text AS old_money,',
           'proposed_amount::text AS new_money'
         ].join(' '),[id,'rejected',actor.id]);
-        await this.store.audit(c,actor.id,'financial_amendment',id,'merchant_rejected_amount_proposal');
+        await this.store.audit(c,actor.id,'financial_amendment',id,'merchant_rejected_amount_proposal',reasonAudit(reason));
         const row=rejected.rows[0];
-        return receipt({...row,original_amount:row.old_money,proposed_amount:row.new_money});
+        return {...receipt({...row,original_amount:row.old_money,proposed_amount:row.new_money}),...reasonReceipt(reason)};
       }
       let claimId=null,operationId=null,posted=false;
       if(meta.original_claim_id){

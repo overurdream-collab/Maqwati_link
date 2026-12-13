@@ -32,7 +32,7 @@ class FakeAmendmentGateway implements Fin15AmendmentGateway {
     required String reason,required String idempotencyKey}) async=>
     proposeHistorical(o,amount:amount,reason:reason,idempotencyKey:idempotencyKey);
   @override
-  Future<Fin15Amendment> merchantDecision(String id,{required bool accept}) async{
+  Future<Fin15Amendment> merchantDecision(String id,{required bool accept,String? reason}) async{
     merchantDecisions++;lastAccepted=accept;
     return Fin15Amendment(id:item.id,status:accept?'accepted':'rejected',
       oldAmount:item.oldAmount,proposedAmount:item.proposedAmount,

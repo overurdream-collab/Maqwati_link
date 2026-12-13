@@ -1,3 +1,4 @@
+import { rejectionReason, reasonAudit, reasonReceipt, assertSameRejectionReason } from './rejection_reason.mjs';
 import { FinancialCycleService } from './financial_cycle.mjs';
 import { EngagementService } from './engagement.mjs';
 import { StaffService } from './staff.mjs';
@@ -388,6 +389,7 @@ export class Fin08Store {
   async decideClaim(actor, claimId, body) {
     const id=uuid(claimId,'claim_id');
     const selected=decision(body.decision);
+    const reason=rejectionReason(body,selected);
     return this.tx(async c=>{
       // Lock the merchant/customer pair BEFORE claim rows. This prevents
       // concurrent relation-approval and claim-approval transactions from
@@ -401,9 +403,10 @@ export class Fin08Store {
       if (!r.rowCount) {
         const prior=await c.query('SELECT decision,customer_id,approval_method FROM customer_claim_decisions WHERE claim_id=$1',[id]);
         if (!prior.rowCount || prior.rows[0].customer_id!==actor.id || prior.rows[0].decision!==selected || prior.rows[0].approval_method==='merchant_receipt') throw conflict('Claim already has a different decision');
-      } else await this.audit(c,actor.id,'merchant_claim',id,`${actor.role}_${selected}`);
+        await assertSameRejectionReason(c,'merchant_claim',id,reason);
+      } else await this.audit(c,actor.id,'merchant_claim',id,`${actor.role}_${selected}`,reasonAudit(reason));
       const posted=selected==='accept' ? await this.postClaim(c,id,actor.id) : false;
-      return {claim_id:id,decision:selected,ledger_posted:posted,recorded: Boolean(r.rowCount)};
+      return {claim_id:id,decision:selected,ledger_posted:posted,recorded: Boolean(r.rowCount),...reasonReceipt(reason)};
     });
   }
   async requestRelationship(actor, body) {
@@ -436,6 +439,7 @@ export class Fin08Store {
   async decideRelationship(actor, relationshipId, body) {
     const id=uuid(relationshipId,'relationship_id');
     const selected=decision(body.decision);
+    const reason=rejectionReason(body,selected);
     return this.tx(async c=>{
       const ownerColumn=actor.role==='merchant'?'merchant_id':'customer_id';
       if(!['merchant','customer'].includes(actor.role))throw missing();
@@ -452,8 +456,8 @@ export class Fin08Store {
       if (current.status!== 'pending' && current.status!==wanted) throw conflict('Relationship has already been decided differently');
       if (current.status==='pending') {
         await c.query('UPDATE merchant_relationships SET status=$2,decided_at=now() WHERE id=$1',[id,wanted]);
-        await this.audit(c,actor.id,'relationship',id,`customer_${selected}`);
-      }
+        await this.audit(c,actor.id,'relationship',id,`customer_${selected}`,reasonAudit(reason));
+      } else await assertSameRejectionReason(c,'relationship',id,reason);
       let posted=0,postedDebts=0;
       if (wanted==='approved') {
         const claimed=await c.query(`SELECT cl.id,cl.operation_type FROM merchant_claims cl
@@ -464,7 +468,7 @@ export class Fin08Store {
           if(claim.operation_type==='debt')postedDebts++;
         }
       }
-      return {relationship_id:id,status:wanted,newly_posted_debts:postedDebts,newly_posted_movements:posted};
+      return {relationship_id:id,status:wanted,newly_posted_debts:postedDebts,newly_posted_movements:posted,...reasonReceipt(reason)};
     });
   }
   // FIN-09 restoration reads use authenticated merchant identity, never client-supplied tenant IDs.

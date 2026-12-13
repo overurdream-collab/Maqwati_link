@@ -2,7 +2,7 @@ name: Flutter UI and financial regression
 
 on:
   push:
-    branches: [main, review/round-action-icons]
+    branches: [main, review/round-action-icons, review/request-page-details]
   pull_request:
     branches: [main]
 
