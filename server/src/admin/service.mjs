@@ -94,6 +94,36 @@ export class AdminService {
     return tx(this.finance, db => updateHomeBanners(db, actor, config));
   }
 
+  async operationsCenter() {
+    const metric = async (query) => {
+      try {
+        const {rows: [row]} = await this.finance.query(query);
+        return {available: true, ...row};
+      } catch (failure) {
+        // An absent monitoring table or missing SELECT is not a zero count.
+        if (failure.code === '42P01' || failure.code === '42501')
+          return {available: false};
+        throw failure;
+      }
+    };
+    const [incidents, requests, complaints] = await Promise.all([
+      metric(`SELECT count(*)::int AS count, min(last_seen) AS oldest_at
+          FROM operational_incidents
+         WHERE severity='error' AND last_seen >= now() - interval '24 hours'`),
+      metric(`SELECT count(*)::int AS count, min(created_at) AS oldest_at
+          FROM subscription_requests WHERE status IN ('new','reviewing','verifying')`),
+      metric(`WITH open_complaints AS (
+          SELECT id, created_at, assigned_to
+            FROM feedback_tickets
+           WHERE kind='complaint' AND status IN ('new','reviewing','in_progress')
+        )
+        SELECT count(*)::int AS count, min(created_at) AS oldest_at,
+          (SELECT assigned_to FROM open_complaints ORDER BY created_at,id LIMIT 1) AS assignee
+          FROM open_complaints`),
+    ]);
+    return {incidents, requests, complaints};
+  }
+
   async operationalIncidents() {
     try {
       const { rows } = await this.finance.query(

@@ -1,5 +1,7 @@
 # لوحة إدارة مقوتي لينك
 
+[مركز المتابعة للأعطال والطلبات والشكاوى](handover/steps/STEP-20261214-04-admin-operations-center.md)
+
 [بلاغات الأعطال في لوحة الأدمن](handover/steps/STEP-20261214-02-admin-operational-incidents.md)
 
 لوحة ويب عربية متجاوبة على `/admin/`، مناسبة للهاتف واللابتوب، وخدمة Node مستقلة عن Flutter والهوية وSMS. لا تحتاج إعادة بناء APK لتحديث واجهتها. [تقرير الوظائف والحدود وحالة التنفيذ](subscriptions/IMPLEMENTATION_V1_1_AR.md) و[المواصفات المعتمدة](subscriptions/SPECIFICATION_V1_1_AR.md).

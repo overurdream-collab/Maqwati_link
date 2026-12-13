@@ -208,11 +208,27 @@ try {
   await loaded('نظرة عامة');
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator('.stat-card').count(), 4);
+  const center = page.getByRole('region', {name:'مركز المتابعة'});
+  await center.waitFor();
+  const checkCenter = async (expected) => {
+    const response = await context.request.get(origin+'/admin/api/operations-center');
+    assert.equal(response.status(), 200);
+    const body = await response.text();
+    const data = JSON.parse(body);
+    assert.ok(!body.includes('اختبار متابعة شكوى'), 'Center must not expose ticket text');
+    for (const [key,count] of Object.entries(expected)) {
+      assert.equal(data[key].available, true);
+      assert.equal(data[key].count, count);
+    }
+  };
+  await checkCenter({incidents:0,requests:0,complaints:1});
+  assert.equal(await center.locator('[data-ops-metric=complaints] [data-ops-value]').getAttribute('data-ops-value'),'1');
   await page.screenshot({
     path: fileURLToPath(new URL('dashboard-desktop.png', output)),
     fullPage: true,
   });
-  await navigate('operational_incidents', 'بلاغات الأعطال');
+  await center.getByRole('button', {name:'راجع بلاغات الأعطال',exact:true}).click();
+  await loaded('بلاغات الأعطال');
   await page.getByText('لا توجد بلاغات أعطال مسجلة', {exact:true}).waitFor();
   const monitor = new OperationalMonitor(finance, {release:'qa-ops.1'});
   await monitor.clientEvent({id:randomUUID()}, {
@@ -232,6 +248,7 @@ try {
     assert.ok(!reportBody.includes(hidden),'Redacted/private fields must not be exposed');
   }
   assert.equal((await fetch(origin+'/admin/api/operational-incidents')).status,401);
+  assert.equal((await fetch(origin+'/admin/api/operations-center')).status,401);
   const supportContext=await browser.newContext();
   try {
     const support=await supportContext.request.post(origin+'/admin/api/login', {
@@ -239,6 +256,7 @@ try {
     });
     assert.equal(support.status(),200);
     assert.equal((await supportContext.request.get(origin+'/admin/api/operational-incidents')).status(),403);
+    assert.equal((await supportContext.request.get(origin+'/admin/api/operations-center')).status(),403);
   } finally { await supportContext.close(); }
   console.log('PASS: real diagnostics sink -> admin UI, redacted fields and system-admin access only');
   await page.screenshot({path:fileURLToPath(new URL('operational-incidents.png',output)),fullPage:true});
@@ -307,6 +325,7 @@ try {
     receipt_base64:
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jr1cAAAAASUVORK5CYII=',
   });
+  await checkCenter({incidents:2,requests:1,complaints:1});
   await navigate('requests', 'طلبات الاشتراك');
   await page
     .getByRole('button', { name: 'تفاصيل ومراجعة', exact: true })
@@ -471,7 +490,10 @@ try {
     'Admin controls must not change ledger balances',
   );
   await navigate('overview', 'نظرة عامة');
+  await checkCenter({incidents:2,requests:0});
   await page.setViewportSize({ width: 390, height: 844 });
+  await center.waitFor();
+  console.log('PASS: Operations center uses real counts, guarded access and correct navigation');
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

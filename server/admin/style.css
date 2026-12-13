@@ -1345,3 +1345,14 @@ footer {
     grid-column: 1 / -1;
   }
 }
+
+.ops-center { margin-bottom: 20px; }
+.ops-center h2 { margin: 0; }
+.ops-intro { color: var(--muted); margin: 6px 0 12px; }
+.ops-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.ops-card { display: grid; align-content: start; gap: 7px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
+.ops-card h3, .ops-scope { margin: 0; }
+.ops-value { font-size: 1.45rem; color: var(--royal-depth); }
+.ops-card[data-ops-metric="incidents"] .ops-value { color: var(--danger); }
+.ops-scope, .ops-age { color: var(--muted); overflow-wrap: anywhere; }
+.ops-action { justify-self: start; }

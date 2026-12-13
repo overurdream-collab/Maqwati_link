@@ -550,6 +550,17 @@
         "server/test/admin_http.test.mjs"
       ],
       "next_action": "طابق فرع المراجعة مع نتيجة المتصفح ثم راجع صلاحية القراءة قبل النشر."
+    },
+    {
+      "id": "MON02",
+      "title": "مركز متابعة الأدمن",
+      "status": "implemented_pending_live",
+      "source_commit": "a34bdc21e0b62eb2fba8f27824659c83f1fb0fd7",
+      "record": "docs/handover/steps/STEP-20261214-04-admin-operations-center.md",
+      "evidence": [
+        "qa/admin/smoke.mjs"
+      ],
+      "next_action": "راجع نتيجة المتصفح على فرع المركز ثم فعّل اللوحة في بيئة اختبار فقط."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

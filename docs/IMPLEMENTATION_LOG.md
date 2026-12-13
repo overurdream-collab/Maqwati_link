@@ -1,5 +1,7 @@
 # سجل التنفيذ — مقوتي لينك
 
+[مركز المتابعة للأعطال والطلبات والشكاوى](handover/steps/STEP-20261214-04-admin-operations-center.md)
+
 [بلاغات الأعطال في لوحة الأدمن](handover/steps/STEP-20261214-02-admin-operational-incidents.md)
 
 ## 10 ديسمبر 2026 — طلب الارتباط في الرئيسية والتنبيهات

@@ -438,11 +438,46 @@ function query(extra = {}) {
   }).toString();
 }
 
+function operationsCenter(data) {
+  const panel = el('section', 'panel ops-center');
+  panel.setAttribute('aria-labelledby', 'ops-center-heading');
+  const title = el('h2', '', 'مركز المتابعة');
+  title.id = 'ops-center-heading';
+  panel.append(title, el('p', 'ops-intro', 'ما يحتاج إلى انتباه اليوم، من سجلات النظام الحالية.'));
+  const grid = el('div', 'ops-grid');
+  const time = new Intl.DateTimeFormat('ar', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Aden',
+  });
+  for (const [key, label, scope, destination, action] of [
+    ['incidents', 'أعطال تشغيلية', 'بلاغات خطأ مجمّعة خلال آخر 24 ساعة', 'operational_incidents', 'راجع بلاغات الأعطال'],
+    ['requests', 'طلبات اشتراك تحتاج قرارًا', 'جديدة أو قيد المراجعة أو التحقق', 'requests', 'راجع طلبات الاشتراك'],
+    ['complaints', 'شكاوى مفتوحة', 'جديدة أو قيد المراجعة أو المعالجة', 'feedback', 'راجع الشكاوى'],
+  ]) {
+    const row = data?.[key];
+    const card = el('article', 'ops-card');
+    card.dataset.opsMetric = key;
+    const value = el('strong', 'ops-value', row?.available ? count(row.count) : 'غير متاح');
+    value.dataset.opsValue = row?.available ? String(row.count) : 'unavailable';
+    card.append(el('h3', '', label), value, el('p', 'ops-scope', scope));
+    if (row?.available && row.oldest_at) {
+      card.append(el('small', 'ops-age', (key === 'incidents' ? 'أقدم ظهور في الفترة: ' : 'الأقدم منذ: ')
+        + time.format(new Date(row.oldest_at))));
+      if (key === 'complaints') card.append(el('small', 'ops-age',
+        row.assignee ? 'متابع الشكوى الأقدم: ' + row.assignee : 'الشكوى الأقدم غير مسندة'));
+    }
+    card.append(button(action, () => navigate(destination), 'quiet-button ops-action'));
+    grid.append(card);
+  }
+  panel.append(grid);
+  return panel;
+}
+
 async function overview() {
-  const [data, services, stores] = await Promise.all([
+  const [data, services, stores, operations] = await Promise.all([
     api('overview'),
     api('services'),
     api('stores?offset=0'),
+    api('operations-center').catch(() => null),
   ]);
   const root = el('div'),
     stats = el('div', 'stats-grid');
@@ -476,7 +511,7 @@ async function overview() {
     );
     stats.append(card);
   }
-  root.append(stats);
+  root.append(operationsCenter(operations), stats);
   const columns = el('div', 'dashboard-grid'),
     chartPanel = el('article', 'panel'),
     head = el('div', 'panel-head'),
