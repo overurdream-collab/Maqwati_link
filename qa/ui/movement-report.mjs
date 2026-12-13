@@ -26,21 +26,25 @@ try {
       await page.mouse.wheel(0, 1900);
       await page.waitForTimeout(150);
     }
-    const queried = page.waitForResponse(response =>
-      new URL(response.url()).searchParams.get('report') === '1');
-    const pending = page.waitForEvent('download', {timeout: 30000});
-    await button.dispatchEvent('click');
-    const response = await queried;
-    assert.ok(response.ok(), await response.text());
-    const query = new URL(response.url()).searchParams;
-    assert.match(query.get('from'), /^\d{4}-\d{2}-\d{2}$/);
-    assert.match(query.get('to'), /^\d{4}-\d{2}-\d{2}$/);
-    assert.ok(query.get('from') <= query.get('to'));
-    assert.equal(query.get('currency'), null);
-    const data = await response.json();
-    assert.match(data.report_version, /^\d+$/);
-    assert.equal(data.items.length, 60);
-    const file = await pending;
+    const [query, file] = await Promise.all([
+      page.waitForResponse(response =>
+        new URL(response.url()).searchParams.get('report') === '1'
+      ).then(async response => {
+        assert.ok(response.ok(), 'report HTTP status: ' + response.status());
+        const query = new URL(response.url()).searchParams;
+        assert.match(query.get('from'), /^\d{4}-\d{2}-\d{2}$/);
+        assert.match(query.get('to'), /^\d{4}-\d{2}-\d{2}$/);
+        assert.ok(query.get('from') <= query.get('to'));
+        assert.equal(query.get('currency'), null);
+        const data = await response.json();
+        assert.match(data.report_version, /^\d+$/);
+        assert.equal(data.items.length, 60, actor + ' scoped report rows');
+        console.log('PASS scoped report response:', actor);
+        return query;
+      }),
+      page.waitForEvent('download', {timeout: 30000}),
+      button.dispatchEvent('click'),
+    ]);
     assert.ok(file.suggestedFilename().includes(query.get('from')));
     const bytes = readFileSync(await file.path());
     assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
