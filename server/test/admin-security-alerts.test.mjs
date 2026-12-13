@@ -77,6 +77,10 @@ test('normal app diagnostics cannot supply a privileged security incident', asyn
 
 const pgUrl = process.env.MONITOR_TEST_DATABASE_URL;
 test('disposable PostgreSQL: limited writer, durable grouping, priority and retry', { skip: !pgUrl }, async t => {
+  const testUrl = new URL(pgUrl);
+  assert.equal(testUrl.hostname, '127.0.0.1', 'Use only a disposable loopback server');
+  assert.equal(testUrl.pathname, '/monitor_test', 'The test creates database objects');
+  assert.equal(testUrl.search, '', 'Do not allow connection overrides');
   const { Pool } = await import('pg');
   const pool = new Pool({ connectionString: pgUrl });
   t.after(() => pool.end());
