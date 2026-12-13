@@ -61,6 +61,16 @@ test('bookings isolate tenants and consent; delivered conversion remains manual,
         decision: 'accept',
       });
 
+      const verifyBookingMerchant = async (verified) => pool.query(
+        `INSERT INTO merchant_content_verification(merchant_id,verified,reason) VALUES($1,$2,'Synthetic test state')
+         ON CONFLICT(merchant_id) DO UPDATE SET verified=EXCLUDED.verified`,[merchant.id,verified],
+      );
+      const attempt = {item:'طلب جديد', bundles:1, booking_day:day, pickup_time:'11:00'};
+      await assert.rejects(store.bookings.createMerchant(merchant,{...attempt, customer_id:customer.id},
+        `booking-${suffix}-no-verify-m`),{code:'merchant_verification_required'});
+      await assert.rejects(store.bookings.createCustomer(customer,{...attempt, merchant_id:merchant.id},
+        `booking-${suffix}-no-verify-c`),{code:'merchant_verification_required'});
+      await verifyBookingMerchant(true);
       const initialSettings = await store.bookings.settings(merchant);
       assert.equal(initialSettings.enabled, false);
       await assert.rejects(() => store.bookings.createMerchant(
@@ -101,6 +111,7 @@ test('bookings isolate tenants and consent; delivered conversion remains manual,
       assert.equal(first.booking.note, 'تجهيز مبكر');
       assert.equal(first.booking.ledger_posted, undefined);
 
+      await verifyBookingMerchant(false);
       const replay = await store.bookings.createMerchant(
         merchant, merchantBody, `booking-${suffix}-merchant`);
       assert.equal(replay.replayed, true);
@@ -111,6 +122,9 @@ test('bookings isolate tenants and consent; delivered conversion remains manual,
         `booking-${suffix}-merchant`,
       ), { status: 409 });
 
+      await assert.rejects(store.bookings.createCustomer(customer,{...attempt,merchant_id:merchant.id},
+        `booking-${suffix}-revoked`),{code:'merchant_verification_required'});
+      await verifyBookingMerchant(true);
       const customerCreated = await store.bookings.createCustomer(
         customer,
         {

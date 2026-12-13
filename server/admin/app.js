@@ -358,7 +358,7 @@ function nameCell(title, subtitle) {
 }
 function actions(...nodes) {
   const n = el('div', 'row-actions');
-  n.append(...nodes);
+  n.append(...nodes.filter(Boolean));
   return n;
 }
 function pagination(data) {
@@ -671,7 +671,7 @@ async function stores() {
   root.append(searchToolbar());
   root.append(
     table(
-      ['المتجر', 'الموقع', 'حالة المتجر', 'الدليل العام', 'إجراءات'],
+      ['المتجر', 'الموقع', 'حالة المتجر', 'الدليل العام', 'توثيق النشاط', 'إجراءات'],
       data.items,
       (row) => [
         nameCell(
@@ -681,7 +681,16 @@ async function stores() {
         [row.governorate, row.market].filter(Boolean).join(' · ') || '—',
         tag(row.is_open ? 'مفتوح' : 'مغلق', row.is_open ? 'green' : 'gray'),
         tag(row.hidden ? 'مخفي' : 'ظاهر', row.hidden ? 'red' : 'green'),
+        tag(row.content_verified ? 'موثّق للنشر والطلبات' : 'غير موثّق', row.content_verified ? 'green' : 'gray'),
         actions(
+          button(row.content_verified ? 'إلغاء توثيق النشر' : 'توثيق للنشر',
+            () => confirmAction(
+              'توثيق التاجر للنشر والطلبات',
+              'يفتح التوثيق استقبال الطلبات الجديدة. يظل كل وسيط بحاجة إلى مراجعة مستقلة، ولا يتغير حق الدخول أو الدفتر.',
+              `stores/${encodeURIComponent(row.merchant_id)}/content-verification`,
+              { verified: !row.content_verified },
+            ), row.content_verified ? 'danger-button small-button' : 'secondary small-button',
+          ),
           button(
             row.hidden ? 'إظهار في الدليل' : 'إخفاء من الدليل',
             () =>
@@ -714,13 +723,13 @@ async function studio() {
   );
   if (!data.items.length)
     root.append(
-      empty('الاستوديو فارغ', 'ستظهر صور وفيديوهات التجار المنشورة هنا.'),
+      empty('الاستوديو فارغ', 'ستظهر صور وفيديوهات التجار بانتظار المراجعة هنا.'),
     );
   const cards = el('div', 'studio-grid');
   for (const item of data.items) {
     const card = el('article', 'media-card'),
       preview = el('div', 'media-preview');
-    const src = `/admin/api/studio/${encodeURIComponent(item.merchant_id)}/${encodeURIComponent(item.item_key)}/content`;
+    const src = `/admin/api/studio/${encodeURIComponent(item.merchant_id)}/${encodeURIComponent(item.item_key)}/content?review_version=${encodeURIComponent(item.review_version)}`;
     const media = el(item.kind === 'video' ? 'video' : 'img');
     media.src = src;
     if (item.kind === 'video') {
@@ -740,12 +749,8 @@ async function studio() {
     preview.append(
       media,
       tag(
-        item.hidden
-          ? 'مخفي عن العملاء'
-          : item.kind === 'video'
-            ? 'فيديو'
-            : 'صورة',
-        item.hidden ? 'red' : 'purple',
+        item.hidden ? 'مرفوض أو مخفي' : item.approved ? 'منشور' : 'بانتظار الاعتماد',
+        item.hidden ? 'red' : item.approved ? 'purple' : 'amber',
       ),
     );
     const info = el('div', 'media-info');
@@ -763,17 +768,22 @@ async function studio() {
     download.rel = 'noopener noreferrer';
     info.append(
       actions(
-        button(
-          item.hidden ? 'إعادة الإظهار' : 'إخفاء الوسيط',
+        item.approved || item.content_verified ? button(
+          item.approved ? 'إخفاء الوسيط' : 'اعتماد ونشر',
           () =>
             confirmAction(
               'مراجعة محتوى الاستوديو',
-              'يُحجب المحتوى عن واجهات العملاء دون حذفه من متجر التاجر أو تغيير العمليات المالية.',
+              item.approved ? 'يُحجب المحتوى عن العملاء دون حذف الأصل.' : 'يُنشر الوسيط من هذه النسخة بعد الموافقة؛ راجع محتواه أولًا.',
               `studio/${encodeURIComponent(item.merchant_id)}/${encodeURIComponent(item.item_key)}/visibility`,
-              { hidden: !item.hidden },
+              { hidden: item.approved, review_version: item.review_version },
             ),
-          item.hidden ? 'secondary small-button' : 'danger-button small-button',
-        ),
+          item.approved ? 'danger-button small-button' : 'secondary small-button',
+        ) : el('span', 'muted', 'التاجر غير موثّق للنشر'),
+        !item.approved && !item.hidden ? button('رفض الوسيط', () => confirmAction(
+          'رفض النشر', 'يبقى المحتوى غير ظاهر للعملاء.',
+          `studio/${encodeURIComponent(item.merchant_id)}/${encodeURIComponent(item.item_key)}/visibility`,
+          { hidden: true, review_version: item.review_version },
+        ), 'danger-button small-button') : null,
         download,
       ),
     );

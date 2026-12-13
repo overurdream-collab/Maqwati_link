@@ -60,6 +60,7 @@ test('authenticated inbox keeps own read notices, real booking history and finan
     await store.createClaim(merchant,{contact_id:contact.id,amount:'9876.0001',currency:'YER',type:'debt'},randomUUID());
     await store.bookings.updateSettings(merchant,{enabled:true,all_day:true,opens_at_minute:0,closes_at_minute:1439});
     const day=new Date(Date.now()+86400000*3).toISOString().slice(0,10);
+    await pool.query("INSERT INTO merchant_content_verification(merchant_id,verified,reason) VALUES($1,true,'Synthetic test verified')",[merchant.id]);
     const { booking }=await store.bookings.createCustomer(customer,{
       merchant_id:merchant.id,item:'Private booking item',bundles:1,booking_day:day,pickup_time:'11:00',
     },randomUUID());

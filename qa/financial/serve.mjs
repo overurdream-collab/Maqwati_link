@@ -27,6 +27,7 @@ try {
  const identity={id:'isolated-ui-trusted-issuer',role:'identity_service'};
  const actors=Object.fromEntries(['merchant','linked','pending','late','requester','foreign'].map(name=>[name,{id:randomUUID(),role:name==='merchant'?'merchant':'customer',name:{merchant:'متجر الاختبار',linked:'عميل مرتبط',pending:'عميل بانتظار الارتباط',late:'عميل ينضم لاحقًا',requester:'عميل يطلب الانضمام',foreign:'حساب مستقل'}[name]}]));
  await store.onboardMerchant(identity,{merchant_id:actors.merchant.id,verified_display_name:actors.merchant.name});
+ await pool.query("INSERT INTO merchant_content_verification(merchant_id,verified,reason) VALUES($1,true,'Synthetic browser fixture')",[actors.merchant.id]);
  await store.storefront.save(actors.merchant,{store_name:'متجر الاختبار',is_open:true});
  const contacts={},relationships={};
  for(const [name,phone] of [['linked','+967739881001'],['pending','+967739881002'],['late','+967739881003']]){

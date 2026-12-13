@@ -202,9 +202,10 @@ export class AdminService {
       result = await this.finance.query(
         `SELECT s.merchant_id,s.store_name,s.governorate,s.market,s.is_open,s.updated_at,
         COALESCE(m.hidden,false) AS hidden,COALESCE(m.reason,'') AS moderation_reason,
-        mp.verified_display_name,count(*) OVER()::int AS total
+        COALESCE(v.verified,false) AS content_verified,mp.verified_display_name,count(*) OVER()::int AS total
         FROM merchant_storefronts s JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
         LEFT JOIN admin_store_moderation m ON m.merchant_id=s.merchant_id
+        LEFT JOIN merchant_content_verification v ON v.merchant_id=s.merchant_id
         WHERE (s.store_name ILIKE $1 OR mp.verified_display_name ILIKE $1 OR s.market ILIKE $1)
         ORDER BY s.updated_at DESC,s.merchant_id LIMIT $2 OFFSET $3`,
         [search, limit, offset],
@@ -232,10 +233,13 @@ export class AdminService {
       if (mediaKind && !['image', 'video'].includes(mediaKind))
         throw bad('نوع وسيط غير صالح.');
       result = await this.finance.query(
-        `SELECT i.*,s.store_name,COALESCE(m.hidden,false) AS hidden,
+        `SELECT i.*,s.store_name,s.media_review_version AS review_version,COALESCE(v.verified,false) AS content_verified,
+        (m.reviewed_version IS NOT DISTINCT FROM s.media_review_version AND NOT COALESCE(m.hidden,true)) AS approved,
+        (m.reviewed_version IS NOT DISTINCT FROM s.media_review_version AND COALESCE(m.hidden,false)) AS hidden,
         count(*) OVER()::int AS total FROM admin_studio_items i
         JOIN merchant_storefronts s ON s.merchant_id=i.merchant_id
         LEFT JOIN admin_media_moderation m ON m.merchant_id=i.merchant_id AND m.item_key=i.item_key
+        LEFT JOIN merchant_content_verification v ON v.merchant_id=i.merchant_id
         WHERE (s.store_name ILIKE $1 OR COALESCE(i.caption,'') ILIKE $1) AND ($4::text IS NULL OR i.kind=$4)
         ORDER BY s.updated_at DESC,i.merchant_id,i.item_key LIMIT $2 OFFSET $3`,
         [search, limit, offset, mediaKind],
@@ -575,27 +579,53 @@ export class AdminService {
       return after;
     });
   }
-  async studioContent(merchantId, itemKey, db = this.finance) {
+  async setMerchantContentVerification(actor, merchantId, body) {
+    const verified = boolean(body.verified);
+    const reason = text(body.reason, 3, 500);
+    return tx(this.finance, async db => {
+      await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+        [`merchant-commerce:${merchantId}`]);
+      const store = await db.query('SELECT merchant_id FROM merchant_storefronts WHERE merchant_id=$1 FOR UPDATE',[merchantId]);
+      if (!store.rowCount) throw absent();
+      const before = (await db.query(
+        'SELECT verified,reason FROM merchant_content_verification WHERE merchant_id=$1',[merchantId],
+      )).rows[0] ?? null;
+      await db.query(`INSERT INTO merchant_content_verification(merchant_id,verified,reason)
+        VALUES($1,$2,$3) ON CONFLICT(merchant_id) DO UPDATE
+        SET verified=EXCLUDED.verified,reason=EXCLUDED.reason,decided_at=clock_timestamp()`,[merchantId,verified,reason]);
+      if (!verified) await db.query(
+        'UPDATE admin_media_moderation SET reviewed_version=NULL WHERE merchant_id=$1 AND reviewed_version IS NOT NULL',
+        [merchantId],
+      );
+      await audit(db, actor, 'merchant.content_verification', merchantId, before, { verified }, reason);
+      return { verified };
+    });
+  }
+  async studioContent(merchantId, itemKey, db = this.finance, reviewVersion = null) {
     const row = (
       await db.query(
-        'SELECT banner_mime,banner_base64,media,ads FROM merchant_storefronts WHERE merchant_id=$1',
+        'SELECT banner_mime,banner_base64,media,ads,media_review_version FROM merchant_storefronts WHERE merchant_id=$1',
         [merchantId],
       )
     ).rows[0];
     if (!row) throw absent();
+    if (reviewVersion !== null && row.media_review_version !== reviewVersion)
+      throw new ApiError(409, 'stale_media_review', 'تغير المحتوى. حدّث القائمة وراجعه من جديد.');
     let item;
     if (itemKey === 'banner' && row.banner_base64)
       item = { mime: row.banner_mime, data: row.banner_base64 };
     else if (itemKey.startsWith('media:')) {
-      const media = row.media.find((m) => 'media:' + m.id === itemKey);
+      const matches = row.media.filter((m) => 'media:' + m.id === itemKey);
+      const media = matches.length === 1 ? matches[0] : null;
       if (media) item = { mime: media.mime, data: media.data_base64 };
     } else if (itemKey.startsWith('ad:')) {
-      const ad = row.ads.find(
+      const matches = row.ads.filter(
         (a) =>
           a.image_base64 &&
           'ad:' + createHash('sha256').update(a.image_base64).digest('hex') ===
             itemKey,
       );
+      const ad = matches.length === 1 ? matches[0] : null;
       if (ad) item = { mime: ad.image_mime, data: ad.image_base64 };
     }
     if (
@@ -616,23 +646,31 @@ export class AdminService {
   }
   async moderateMedia(actor, merchantId, itemKey, body) {
     const hidden = boolean(body.hidden);
+    const revision = body.review_version;
+    if (typeof revision !== 'string' || !/^[a-f0-9-]{36}$/.test(revision))
+      throw bad('يلزم إصدار المحتوى الذي تمت مراجعته.');
     return tx(this.finance, async (db) => {
       await db.query(
         'SELECT merchant_id FROM merchant_storefronts WHERE merchant_id=$1 FOR UPDATE',
         [merchantId],
       );
-      await this.studioContent(merchantId, itemKey, db);
+      await this.studioContent(merchantId, itemKey, db, revision);
+      if (!hidden && !(await db.query(
+        'SELECT 1 FROM merchant_content_verification WHERE merchant_id=$1 AND verified',
+        [merchantId],
+      )).rowCount) throw new ApiError(409,'merchant_review_required','يجب توثيق التاجر للنشر أولًا.');
+
       const before = (
         await db.query(
-          'SELECT hidden,reason FROM admin_media_moderation WHERE merchant_id=$1 AND item_key=$2',
+          'SELECT hidden,reason,reviewed_version FROM admin_media_moderation WHERE merchant_id=$1 AND item_key=$2',
           [merchantId, itemKey],
         )
-      ).rows[0] ?? { hidden: false };
-      const after = { hidden, reason: text(body.reason, 3, 500) };
+      ).rows[0] ?? null;
+      const after = { hidden, reason: text(body.reason, 3, 500), reviewed_version: revision };
       await db.query(
-        `INSERT INTO admin_media_moderation(merchant_id,item_key,hidden,reason) VALUES($1,$2,$3,$4)
-        ON CONFLICT(merchant_id,item_key) DO UPDATE SET hidden=EXCLUDED.hidden,reason=EXCLUDED.reason,updated_at=now()`,
-        [merchantId, itemKey, hidden, after.reason],
+        `INSERT INTO admin_media_moderation(merchant_id,item_key,hidden,reason,reviewed_version) VALUES($1,$2,$3,$4,$5)
+        ON CONFLICT(merchant_id,item_key) DO UPDATE SET hidden=EXCLUDED.hidden,reason=EXCLUDED.reason,reviewed_version=EXCLUDED.reviewed_version,updated_at=now()`,
+        [merchantId, itemKey, hidden, after.reason, revision],
       );
       await audit(
         db,

@@ -516,6 +516,8 @@ export function createAdminHandler({
         const item = await service.studioContent(
           decodeURIComponent(media[1]),
           decodeURIComponent(media[2]),
+          undefined,
+          url.searchParams.get('review_version'),
         );
         const total = item.data.length;
         let start = 0,
@@ -580,6 +582,10 @@ export function createAdminHandler({
           json(200, await service.revokeSessions(actor, revoke[1], data));
           return;
         }
+        const verification = path.match(/^\/admin\/api\/stores\/([^/]+)\/content-verification$/);
+        if (verification) return json(200, await service.setMerchantContentVerification(
+          actor, decodeURIComponent(verification[1]), data,
+        ));
         const store = path.match(/^\/admin\/api\/stores\/([^/]+)\/visibility$/);
         if (store) {
           json(

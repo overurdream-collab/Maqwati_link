@@ -538,6 +538,18 @@
         "server/test/notifications_inbox.integration.test.mjs"
       ],
       "next_action": "المراجعة المستقلة تسبق أي نقل للابتوب؛ لا نشر، ولم تُفحص نسخة الهاتف أو الإشعارات الخارجية."
+    },
+    {
+      "id": "MOD01",
+      "title": "توثيق النشر ومراجعة الوسائط ومسودة الشروط",
+      "status": "implemented_pending_live",
+      "source_commit": "327a4f0d3607639f70cc23c93fe7f5d675d93b59",
+      "record": "docs/handover/steps/STEP-20261214-10-media-and-policy-gates.md",
+      "evidence": [
+        "server/test/storefront.integration.test.mjs",
+        "server/sql/026_storefront_media_review.sql"
+      ],
+      "next_action": "راجع النص القانوني ومتطلبات التوثيق، وأكمل إثبات واجهة الأدمن على بيئة التجربة."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

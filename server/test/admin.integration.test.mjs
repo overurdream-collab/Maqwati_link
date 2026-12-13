@@ -81,6 +81,9 @@ test(
         all_day: true,
       });
       assert.equal((await store.bookings.settings(merchant)).enabled, true);
+      const notVerified = await store.storefront.listPublic(customer,{limit:100});
+      assert.equal(notVerified.items.find(item=>item.merchant_id===merchant.id).accepts_bookings,false);
+      await admin.setMerchantContentVerification(actor, merchant.id, { verified:true, reason:'Synthetic publication and bookings verification' });
       const directory = await store.storefront.listPublic(customer, {
         limit: 100,
       });
@@ -155,7 +158,13 @@ test(
           }),
         { status: 403 },
       );
+      const review = (await admin.list('studio', new URLSearchParams())).items.find(
+        row => row.merchant_id === merchant.id && row.item_key === 'media:fixture-image',
+      );
+      assert.ok(review?.review_version);
+      assert.equal(review.approved, false);
       await admin.moderateMedia(actor, merchant.id, 'media:fixture-image', {
+        review_version: review.review_version,
         hidden: true,
         reason: 'Synthetic content review',
       });
@@ -166,6 +175,7 @@ test(
       );
       assert.equal((await store.storefront.merchant(merchant)).media.length, 1);
       await admin.moderateMedia(actor, merchant.id, 'media:fixture-image', {
+        review_version: review.review_version,
         hidden: false,
         reason: 'Synthetic appeal accepted',
       });

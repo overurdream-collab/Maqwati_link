@@ -20,6 +20,7 @@ export const isolatedMigrations = {
     '023_home_banners.sql',
     '024_merchant_receipt_approval.sql',
     '025_booking_debt_link.sql',
+    '026_storefront_media_review.sql',
   ],
   // OTP HTTP tests use the identity test URL; co-location is test-only.
   identity: [

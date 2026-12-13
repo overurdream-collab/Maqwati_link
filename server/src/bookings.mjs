@@ -324,6 +324,11 @@ export class BookingService {
         return { booking: bookingJson(existing), replayed: true };
       }
 
+      await c.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))',
+        [`merchant-commerce:${merchantId}`]);
+      if (!(await c.query('SELECT 1 FROM merchant_content_verification WHERE merchant_id=$1 AND verified',
+        [merchantId])).rowCount)
+        throw new ApiError(409,'merchant_verification_required','التاجر غير موثّق لاستقبال الطلبات الجديدة.');
       const relationship = await this._relationship(c, merchantId, customerId);
       await this._assertIntake(c, merchantId, requestedDay, now);
       const bookingDay = this._effectiveBookingDay(requestedDay, now);
@@ -371,7 +376,11 @@ export class BookingService {
 
   async customerMerchantSettings(actor, merchantId) {
     await this._relationship(this.store.pool, merchantId, actor.id);
-    return this._settings(this.store.pool, merchantId);
+    const settings = await this._settings(this.store.pool, merchantId);
+    const verification = await this.store.pool.query(
+      'SELECT 1 FROM merchant_content_verification WHERE merchant_id=$1 AND verified',[merchantId],
+    );
+    return verification.rowCount ? settings : { ...settings, enabled: false };
   }
 
   async updateSettings(actor, body) {

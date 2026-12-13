@@ -96,6 +96,7 @@ export async function fixtures(finance, identity, videoBase64) {
     const bookingDay = new Date(Date.now() + 86400000)
       .toISOString()
       .slice(0, 10);
+    await admin.setMerchantContentVerification('fixture-admin', merchant.id, {verified:true, reason:'Synthetic booking fixture'});
     await store.bookings.createCustomer(
       customer,
       {
@@ -108,6 +109,8 @@ export async function fixtures(finance, identity, videoBase64) {
       },
       randomUUID(),
     );
+    if (index === 0)
+      await admin.setMerchantContentVerification('fixture-admin', merchant.id, {verified:false, reason:'Verify admin UI action on first store'});
     for (const [type, amount, currency] of [
       ['debt', '15400.1250', 'YER'],
       ['payment', '3000.0000', 'YER'],

@@ -137,6 +137,11 @@ export function normalizeStorefront(body) {
     };
   });
 
+  if (new Set(media.map(item => item.id)).size !== media.length)
+    throw invalid('media IDs must be unique');
+  const adImages = ads.filter(ad => ad.image_base64).map(ad => ad.image_base64);
+  if (new Set(adImages).size !== adImages.length)
+    throw invalid('image ads must have unique images');
   return {
     storeName: optionalText(body.store_name, 'store_name', 160),
     governorate: optionalText(body.governorate, 'governorate', 80),
@@ -195,7 +200,7 @@ export class StorefrontService {
   async merchant(actor) {
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
-             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at, s.media_review_version,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_profiles mp
       LEFT JOIN merchant_storefronts s ON s.merchant_id=mp.merchant_id
@@ -254,6 +259,7 @@ export class StorefrontService {
       SELECT s.merchant_id, s.store_name, s.governorate, s.market, s.is_open,
              s.updated_at, mp.verified_display_name,
              (COALESCE(bs.enabled, false)
+               AND EXISTS(SELECT 1 FROM merchant_content_verification v WHERE v.merchant_id=s.merchant_id AND v.verified)
                AND EXISTS(SELECT 1 FROM commercial_service_flags WHERE id='bookings' AND enabled)
                AND (sub.merchant_id IS NULL OR COALESCE(scheduled.plan_snapshot,sub.plan_snapshot)->'services' ? 'bookings')) AS accepts_bookings
       FROM merchant_storefronts s
@@ -280,7 +286,7 @@ export class StorefrontService {
     await requireCommercialService(this.store.pool, id, 'storefront');
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
-             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at, s.media_review_version,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_storefronts s
       JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
@@ -295,11 +301,21 @@ export class StorefrontService {
 
   async _visible(row, name) {
     const data = storefrontJson(row, name);
-    const result = await this.store.pool.query('SELECT item_key FROM admin_media_moderation WHERE merchant_id=$1 AND hidden', [row.merchant_id]);
-    const hidden = new Set(result.rows.map(item => item.item_key));
-    if (hidden.has('banner')) data.banner = null;
-    data.media = data.media.filter(item => !hidden.has('media:' + item.id));
-    data.ads = data.ads.filter(ad => !ad.image_base64 || !hidden.has('ad:' + createHash('sha256').update(ad.image_base64).digest('hex')));
+    const result = row.media_review_version
+      ? await this.store.pool.query(
+        `SELECT item_key FROM admin_media_moderation
+         WHERE merchant_id=$1 AND reviewed_version=$2 AND NOT hidden
+           AND EXISTS(SELECT 1 FROM merchant_content_verification WHERE merchant_id=$1 AND verified)`,
+        [row.merchant_id, row.media_review_version],
+      ) : { rows: [] };
+    const approved = new Set(result.rows.map(item => item.item_key));
+    if (!approved.has('banner')) data.banner = null;
+    const uniqueMedia = new Set(data.media.map(item => item.id)).size === data.media.length;
+    data.media = uniqueMedia ? data.media.filter(item => approved.has('media:' + item.id)) : [];
+    const adImages = data.ads.filter(ad => ad.image_base64).map(ad => ad.image_base64);
+    const uniqueAdImages = new Set(adImages).size === adImages.length;
+    data.ads = data.ads.filter(ad => !ad.image_base64 || (uniqueAdImages &&
+      approved.has('ad:' + createHash('sha256').update(ad.image_base64).digest('hex'))));
     return data;
   }
 
@@ -316,7 +332,7 @@ export class StorefrontService {
     }
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
-             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at, s.media_review_version,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_profiles mp
       LEFT JOIN merchant_storefronts s ON s.merchant_id=mp.merchant_id

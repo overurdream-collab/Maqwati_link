@@ -334,10 +334,17 @@ try {
     (await fixture.store.bookings.settings(fixture.merchants[0])).enabled,
     true,
   );
+  await navigate('stores', 'المتاجر');
+  await page.getByRole('row').filter({ hasText: 'متجر السدر' }).getByRole('button',{name:'توثيق للنشر',exact:true}).click();
+  await confirm('توثيق اختباري للتاجر لغرض النشر');
   await navigate('studio', 'استوديو التجار');
   const photo = page
     .locator('.media-card')
     .filter({ hasText: 'صورة متجر السدر' });
+  assert.equal((await fixture.store.storefront.publicDetail(fixture.customers[0], fixture.merchants[0].id)).media.length, 0);
+  await photo.getByRole('button', { name: 'اعتماد ونشر', exact: true }).click();
+  await confirm('موافقة اختبارية على النسخة المعروضة');
+  assert.equal((await fixture.store.storefront.publicDetail(fixture.customers[0], fixture.merchants[0].id)).media.some(item => item.id === 'photo-one'), true);
   await photo
     .getByRole('button', { name: 'إخفاء الوسيط', exact: true })
     .click();
