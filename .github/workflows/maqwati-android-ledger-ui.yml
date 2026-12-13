@@ -1,32 +1,37 @@
-name: Maqwati native two-role ledger QA
+name: Maqwati isolated finance acceptance
 on:
   push:
-    branches: [test/maqwati-android-ledger-ui]
+    branches: [review/maqwati-android-finance-gate]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: maqwati-android-ledger-ui-${{ github.ref }}
+  group: maqwati-finance-acceptance-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   connected-pair:
-    if: github.ref == 'refs/heads/test/maqwati-android-ledger-ui'
+    if: github.ref == 'refs/heads/review/maqwati-android-finance-gate'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       APK: build/app/outputs/flutter-apk/app-debug.apk
       EVIDENCE: connected-android-evidence
+      NOTICE_FIX: ed582e6de9dfc5919eac5a0e674f5068eeae620b
       BASELINE: 231aa6fc43212cf1cbe1bca3f5924925fd0a4172
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify untouched product and validate QA scripts
+      - name: Verify isolated product scope and validate QA scripts
         shell: bash
         run: |
           git merge-base --is-ancestor "$BASELINE" HEAD
-          git diff --exit-code "$BASELINE" HEAD -- lib android deploy server qa/financial pubspec.yaml pubspec.lock
+          git diff --exit-code "$BASELINE" HEAD -- lib android deploy qa/financial pubspec.yaml pubspec.lock
+          git diff --exit-code "$NOTICE_FIX" HEAD -- server
+          diff -u <(printf '%s\n' server/src/financial_cycle.mjs server/src/financial_notice_visibility.mjs server/src/notifications_inbox.mjs server/test/notifications_inbox.integration.test.mjs) <(git diff --name-only "$BASELINE" HEAD -- server)
+          mkdir -p "$EVIDENCE"
+          git rev-parse HEAD:server > "$EVIDENCE/finance-server-tree.txt"
           python3 scripts/check_handover_docs.py
           node --check qa/android/https-ledger-fixture.mjs
           node --check qa/android/ledger-oracle.mjs
@@ -101,11 +106,40 @@ jobs:
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$build_tools/apksigner" verify --verbose --print-certs "$APK" > "$EVIDENCE/apk-signature.txt"
           sha256sum "$APK" > "$EVIDENCE/apk-sha256.txt"
-          printf 'product=%s\nworkflow=%s\nconfiguration=debug-qa-entry-private-ca\n' "$BASELINE" "$GITHUB_SHA" > "$EVIDENCE/source.txt"
+          printf 'product=%s\nserver_notice_source=%s\nworkflow=%s\nconfiguration=debug-qa-entry-private-ca\n' "$GITHUB_SHA" "$NOTICE_FIX" "$GITHUB_SHA" > "$EVIDENCE/source.txt"
           (cd android; ./gradlew --stop)
       - name: Install finance fixture dependencies
         working-directory: server
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify inbox visibility and posting on isolated PostgreSQL
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          name=maqwati-notice-acceptance-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
+          password=$(openssl rand -hex 24)
+          trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$name" --tmpfs /var/lib/postgresql/data:rw,nosuid,size=1073741824 -e POSTGRES_PASSWORD="$password" -p 127.0.0.1::5432 postgres:16-alpine >/dev/null
+          docker image inspect --format '{{json .RepoDigests}} {{.Id}}' postgres:16-alpine > "$EVIDENCE/postgresql-image.txt"
+          for attempt in {1..60}; do
+            if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$name" pg_isready -h 127.0.0.1 -U postgres
+          address=$(docker port "$name" 5432/tcp)
+          export FIN08_TEST_DATABASE_URL="postgres://postgres:$password@$address/postgres"
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {isolatedMigrations} from './server/scripts/isolated-migrations.mjs';
+          import pg from './server/node_modules/pg/lib/index.js';
+          const pool = new pg.Pool({connectionString: process.env.FIN08_TEST_DATABASE_URL});
+          try {
+            for (const file of isolatedMigrations.finance) await pool.query(readFileSync(`server/sql/${file}`, 'utf8'));
+          } finally { await pool.end(); }
+          NODE
+          node --test --test-reporter=tap server/test/notifications_inbox.integration.test.mjs server/test/financial_cycle.integration.test.mjs server/test/merchant_receipt.integration.test.mjs | tee "$EVIDENCE/notice-postgresql.tap"
+          awk '/^# pass [0-9]+$/ {ok=($3>=5)} END {exit !ok}' "$EVIDENCE/notice-postgresql.tap"
+          grep -Fx '# fail 0' "$EVIDENCE/notice-postgresql.tap"
+          grep -Fx '# skipped 0' "$EVIDENCE/notice-postgresql.tap"
       - name: Run authenticated native ledger journey on two disposable Android devices
         shell: bash
         run: |
