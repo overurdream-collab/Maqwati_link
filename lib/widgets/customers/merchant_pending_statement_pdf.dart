@@ -10,6 +10,7 @@ import '../../models/app_models.dart';
 import '../../models/merchant_pending_models.dart';
 import '../finance_display.dart';
 import 'pdf_brand_mascot.dart';
+import 'customer_statement_columns.dart';
 
 /// Arabic PDF for a merchant-only record. It is deliberately marked as
 /// unverified on every page and keeps all currencies separate.
@@ -149,14 +150,11 @@ abstract final class MerchantPendingStatementPdf {
     final tableY = summaryY + 11;
     text('سجل الحركة', 750, tableY, 700, size: 17, bold: true, color: teal);
     box(36, tableY + 30, 722, 39, teal, radius: 4);
-    text('التاريخ', 743, tableY + 41, 95,
-        size: 11, bold: true, color: const ui.Color(0xFFFFFFFF));
-    text('نوع العملية / الوصف', 639, tableY + 41, 260,
-        size: 11, bold: true, color: const ui.Color(0xFFFFFFFF));
-    text('المبلغ والعملة', 363, tableY + 41, 180,
-        size: 11, bold: true, color: const ui.Color(0xFFFFFFFF));
-    text('الحالة', 177, tableY + 41, 90,
-        size: 11, bold: true, color: const ui.Color(0xFFFFFFFF));
+    for (final column in CustomerStatementColumn.values) {
+      final (right, width) = column.pdfBounds;
+      text(column.title, right, tableY + 41, width,
+          size: 11, bold: true, color: const ui.Color(0xFFFFFFFF));
+    }
     if (rows.isEmpty) {
       text('لا توجد حركات في الفترة المحددة', 735, tableY + 83, 650,
           size: 15, color: muted);
@@ -166,24 +164,25 @@ abstract final class MerchantPendingStatementPdf {
       final y = tableY + 72 + index * 31.0;
       if (index.isEven)
         box(36, y, 722, 30, const ui.Color(0xFFF7F7FF), radius: 3);
-      text(date(row.date), 743, y + 7, 95, size: 10, color: ink);
-      text(
-          '${row.kind}${row.description == null ? '' : ' • ${row.description}'}',
-          639,
-          y + 7,
-          260,
-          size: 10,
-          color: ink);
-      text(
-          '${row.payment ? '−' : '+'}${FinanceDisplay.amount(row.amount)} '
-          '${FinanceDisplay.currencyCode(row.currency)}',
-          363,
-          y + 7,
-          180,
-          size: 10,
-          bold: true,
-          color: row.payment ? const ui.Color(0xFF07575B) : ink);
-      text('معلقة', 177, y + 7, 90, size: 10, color: rose);
+      final values = [
+        date(row.date),
+        row.description?.trim().isNotEmpty == true ? row.description! : '—',
+        '${row.payment ? '−' : '+'}${FinanceDisplay.amount(row.amount)} '
+            '${FinanceDisplay.currencyCode(row.currency)}',
+        'معلقة',
+        row.kind,
+      ];
+      for (final column in CustomerStatementColumn.values) {
+        final (right, width) = column.pdfBounds;
+        text(values[column.index], right, y + 7, width,
+            size: 10,
+            bold: column == CustomerStatementColumn.amount,
+            color: column == CustomerStatementColumn.status
+                ? rose
+                : column == CustomerStatementColumn.amount && row.payment
+                    ? const ui.Color(0xFF07575B)
+                    : ink);
+      }
     }
 
     box(36, 1041, 722, 1, const ui.Color(0xFFE0E3F9));

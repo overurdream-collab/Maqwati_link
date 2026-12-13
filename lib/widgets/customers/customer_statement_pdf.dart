@@ -4,12 +4,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' as material;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
+import '../../services/report_pdf_output.dart';
+import '../../services/fin13_ledger_gateway.dart';
+import 'package:decimal/decimal.dart';
 
 import '../../models/app_models.dart';
 import '../finance_display.dart';
 import 'customer_statement_calculator.dart';
 import 'pdf_brand_mascot.dart';
+import 'customer_statement_columns.dart';
 
 /// Prints a real, paginated A4 PDF by rasterizing Arabic with Flutter's
 /// own shaping engine. Unlike PDF core fonts, this supports Arabic without
@@ -24,6 +27,68 @@ abstract final class CustomerStatementPdf {
     required CustomerModel customer,
     required CustomerStatement statement,
     bool feminine = false,
+  }) =>
+      _create(
+        accountLabel: 'العميل: ${customer.name}',
+        contactLine: 'الجوال: ${customer.phone}',
+        statement: statement,
+        feminine: feminine,
+      );
+
+  static Future<Uint8List> createApprovedLedger({
+    required String relationshipId,
+    required Fin13Statement source,
+    required List<Fin13Entry> entries,
+    bool feminine = false,
+  }) {
+    final rows = entries.map((entry) {
+      final isReversal = entry.reversalOf != null;
+      return MovementModel(
+        id: entry.id,
+        relationshipId: relationshipId,
+        merchantId: '',
+        customerId: '',
+        amount: entry.amount,
+        currency: entry.currency,
+        type: entry.type,
+        createdBy: '',
+        createdByRole: ParticipantRole.merchant,
+        createdAt: (entry.recordedAt ?? entry.postedAt)
+            .toUtc().add(const Duration(hours: 3)),
+        description: '${isReversal ? 'قيد عكس • ' : ''}الاعتماد ${_date(entry.postedAt.toUtc().add(const Duration(hours: 3)))}',
+        statusOverride: MovementStatus.approved,
+        approvals: const [],
+      );
+    }).toList(growable: false);
+    return _create(
+      accountLabel: 'مرجع العلاقة: $relationshipId',
+      statement: CustomerStatement(
+        customerId: relationshipId,
+        currency: source.currency,
+        from: DateTime.parse(source.from),
+        to: DateTime.parse(source.to),
+        filter: MovementStatus.approved,
+        openingBalance: source.openingBalance,
+        approvedDebts: source.approvedDebts,
+        approvedPayments: source.approvedPayments,
+        pendingAmount: Decimal.zero,
+        closingBalance: source.closingBalance,
+        rows: rows,
+        allPeriodRows: rows,
+        hasApprovedRelationship: true,
+        serverVerified: true,
+      ),
+      feminine: feminine,
+      approvedOnly: true,
+    );
+  }
+
+  static Future<Uint8List> _create({
+    required String accountLabel,
+    String? contactLine,
+    required CustomerStatement statement,
+    required bool feminine,
+    bool approvedOnly = false,
   }) async {
     final document = pw.Document();
     final rows = statement.rows;
@@ -33,7 +98,9 @@ abstract final class CustomerStatementPdf {
       final start = page * _perPage;
       final end = (start + _perPage).clamp(0, rows.length);
       final imageBytes = await _renderPage(
-        customer: customer,
+        accountLabel: accountLabel,
+        contactLine: contactLine,
+        approvedOnly: approvedOnly,
         statement: statement,
         feminine: feminine,
         page: page,
@@ -61,10 +128,7 @@ abstract final class CustomerStatementPdf {
   }) async {
     final bytes = await create(
         customer: customer, statement: statement, feminine: feminine);
-    return Printing.layoutPdf(
-      name: _fileName(statement),
-      onLayout: (_) async => bytes,
-    );
+    return ReportPdfOutput.save(bytes, _fileName(statement));
   }
 
   static Future<bool> share({
@@ -74,7 +138,7 @@ abstract final class CustomerStatementPdf {
   }) async {
     final bytes = await create(
         customer: customer, statement: statement, feminine: feminine);
-    return Printing.sharePdf(bytes: bytes, filename: _fileName(statement));
+    return ReportPdfOutput.share(bytes, _fileName(statement));
   }
 
   static String _fileName(CustomerStatement statement) =>
@@ -85,7 +149,9 @@ abstract final class CustomerStatementPdf {
       '${date.day.toString().padLeft(2, '0')}';
 
   static Future<Uint8List> _renderPage({
-    required CustomerModel customer,
+    required String accountLabel,
+    required String? contactLine,
+    required bool approvedOnly,
     required CustomerStatement statement,
     bool feminine = false,
     required int page,
@@ -141,14 +207,23 @@ abstract final class CustomerStatementPdf {
         x: 24, y: 15, size: 70, feminine: feminine);
     label('مقوتي لينك', 750, 18, 320,
         size: 31, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('كشف حساب العميل • نسخة معاينة غير موثقة', 746, 60, 510,
-        size: 16, color: const ui.Color(0xFFFFFFFF));
+    label(
+        approvedOnly
+            ? 'كشف الدفتر المالي المعتمد • سجل الخادم'
+            : statement.serverVerified
+                ? 'كشف حساب العميل • سجل الخادم'
+                : 'كشف حساب العميل • نسخة معاينة غير موثقة',
+        746,
+        60,
+        510,
+        size: 16,
+        color: const ui.Color(0xFFFFFFFF));
     label('صفحة ${page + 1} من $pageCount', 280, 32, 140,
         size: 15, color: const ui.Color(0xFFFFFFFF));
 
     rectangle(36, 122, 722, 122, const ui.Color(0xFFF2F3FF), 12);
-    label('العميل: ${customer.name}', 735, 133, 635, size: 20, bold: true);
-    label('الجوال: ${customer.phone}', 735, 172, 600, size: 15);
+    label(accountLabel, 735, 133, 635, size: 20, bold: true);
+    if (contactLine != null) label(contactLine, 735, 172, 600, size: 15);
     label('الفترة: ${_date(statement.from)} إلى ${_date(statement.to)}', 735,
         199, 560,
         size: 15);
@@ -182,7 +257,7 @@ abstract final class CustomerStatementPdf {
             i == 4 ? const ui.Color(0xFFE4E6FF) : const ui.Color(0xFFF6F9FB),
             10);
         label(labels[i], x + 128, 271, 118, size: 12, color: gray);
-        label('${FinanceDisplay.amount(vals[i])}', x + 128, 300, 118,
+        label(approvedOnly && i == 3 ? 'غير مشمولة' : FinanceDisplay.amount(vals[i]), x + 128, 300, 118,
             size: 16, bold: true, color: i == 4 ? teal : black);
       }
     }
@@ -196,16 +271,11 @@ abstract final class CustomerStatementPdf {
         bold: true,
         color: teal);
     rectangle(35, 404, 724, 45, teal, 5);
-    label('التاريخ', 748, 414, 95,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('البيان أو الوصف', 644, 414, 238,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('النوع', 390, 414, 64,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('المبلغ', 310, 414, 119,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
-    label('الحالة', 179, 414, 104,
-        size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
+    for (final column in CustomerStatementColumn.values) {
+      final (right, width) = column.pdfBounds;
+      label(column.title, right, 414, width,
+          size: 13, color: const ui.Color(0xFFFFFFFF), bold: true);
+    }
 
     if (rows.isEmpty) {
       label('لا توجد عمليات في الفترة المحددة', 735, 475, 620,
@@ -217,34 +287,37 @@ abstract final class CustomerStatementPdf {
       if (i.isEven) {
         rectangle(35, y, 724, 32, const ui.Color(0xFFF7F7FF), 3);
       }
-      label(_date(tx.createdAt), 748, y + 7, 95, size: 12);
-      label(
-          tx.description?.trim().isNotEmpty == true
-              ? tx.description!
-              : (tx.type == MovementType.debt ? 'تسجيل دين' : 'تسديد'),
-          644,
-          y + 7,
-          238,
-          size: 12);
-      label(tx.type == MovementType.debt ? 'دين' : 'تسديد', 390, y + 7, 64,
-          size: 12);
-      label(FinanceDisplay.amount(tx.amount), 310, y + 7, 119,
-          size: 12, bold: true);
-      label(_status(tx.status), 179, y + 7, 104,
-          size: 11,
-          color: tx.status == MovementStatus.rejected
-              ? const ui.Color(0xFFC04444)
-              : tx.status == MovementStatus.cancelled
-                  ? const ui.Color(0xFF6B7280)
-                  : tx.status == MovementStatus.pending
-                      ? const ui.Color(0xFF92400E)
-                      : const ui.Color(0xFF07575B));
+      final values = [
+        _date(tx.createdAt),
+        tx.description?.trim().isNotEmpty == true
+            ? tx.description!
+            : (tx.type == MovementType.debt ? 'تسجيل دين' : 'تسديد'),
+        FinanceDisplay.amount(tx.amount),
+        _status(tx.status),
+        tx.type == MovementType.debt ? 'دين' : 'تسديد',
+      ];
+      for (final column in CustomerStatementColumn.values) {
+        final (right, width) = column.pdfBounds;
+        final statusColor = switch (tx.status) {
+          MovementStatus.rejected => const ui.Color(0xFFC04444),
+          MovementStatus.cancelled => const ui.Color(0xFF6B7280),
+          MovementStatus.pending => const ui.Color(0xFF92400E),
+          MovementStatus.approved => const ui.Color(0xFF07575B),
+        };
+        label(values[column.index], right, y + 5, width,
+            size: 11,
+            lines: column == CustomerStatementColumn.description ? 2 : 1,
+            bold: column == CustomerStatementColumn.amount,
+            color: column == CustomerStatementColumn.status ? statusColor : black);
+      }
     }
     rectangle(36, 1050, 722, 1, const ui.Color(0xFFE0E3F9));
     label('العمليات المعلقة والمرفوضة لا تغير الرصيد المعتمد.', 749, 1058, 700,
         size: 12, color: gray);
     label(
-        'هذا الكشف من بيانات محلية غير موثقة؛ يتطلب الاعتماد الخادمي للاستخدام الرسمي.',
+        statement.serverVerified
+            ? 'تاريخ الفترة هو تاريخ التسجيل الأصلي. الاعتماد المالي مستقل، والعملات منفصلة.'
+            : 'هذا الكشف من بيانات محلية غير موثقة؛ يتطلب الاعتماد الخادمي للاستخدام الرسمي.',
         749,
         1080,
         700,

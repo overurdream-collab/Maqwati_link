@@ -93,9 +93,10 @@ class PremiumAuthBrandHero extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
-                            colors: feminine
-                                ? const [Color(0xFFF8DCEB), Color(0xFF8551B2)]
-                                : const [Color(0xFFDAADFA), Color(0xFF82C9FF)],
+                            colors: [
+                              visual.selected,
+                              visual.accent.withValues(alpha: .33),
+                            ],
                           ),
                         ),
                       ),

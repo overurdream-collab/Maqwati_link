@@ -1,0 +1,23 @@
+services:
+  admin:
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile.admin
+    env_file: .env
+    environment:
+      ADMIN_PORT: "3010"
+      ADMIN_BIND_HOST: "0.0.0.0"
+    ports: ["127.0.0.1:3010:3010"]
+    networks: [finance-existing, identity-existing]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+networks:
+  finance-existing:
+    external: true
+    name: ${ADMIN_FINANCE_NETWORK:?Confirm the finance Docker network}
+  identity-existing:
+    external: true
+    name: ${ADMIN_IDENTITY_NETWORK:?Confirm the identity Docker network}

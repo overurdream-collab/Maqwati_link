@@ -1,0 +1,75 @@
+{
+  "parent_commit": "b4e863e41a889f78333ad3ddf2a90f2cfde86b8d",
+  "deployment_performed": false,
+  "native_device_tested": false,
+  "flutter_full": {
+    "command": "flutter test --no-pub --concurrency=4 --reporter expanded",
+    "passed": 373,
+    "failed": 0,
+    "skipped": 3,
+    "scope": "Final committed runtime including notification routes and opaque themed status chip; exact source hashes in source-hashes.json.",
+    "source_hashes": "source-hashes.json"
+  },
+  "final_notification_navigation": {
+    "command": "flutter test --no-pub test/widgets/notification_navigation_test.dart test/screens/shell_navigation_integration_test.dart test/widgets/workspace_scaffold_test.dart",
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "source_hashes": "source-hashes.json",
+    "scope": "Supplemental targeted run; included in the final full suite, not additional distinct tests."
+  },
+  "layout_matrix": {
+    "roles": 2,
+    "widths": [
+      320,
+      430
+    ],
+    "text_scales": [
+      1,
+      1.5,
+      2
+    ],
+    "palettes": [
+      "blue-light",
+      "blue-dark",
+      "pink-light",
+      "pink-dark"
+    ],
+    "cases": 48,
+    "all_tabs_scrolled": true
+  },
+  "analysis": {
+    "command": "flutter analyze --no-pub --no-fatal-infos",
+    "errors": 0,
+    "warnings": 0,
+    "informational_diagnostics": 4625,
+    "scope": "Final committed runtime"
+  },
+  "workflow_validation": {
+    "command": "actionlint .github/workflows/mobile-web-ui.yml",
+    "passed": true
+  },
+  "pending": [
+    "GitHub Actions execution for current source was not created as of 2026-12-07 19:39 UTC",
+    "Android keyboard/TalkBack/media/print and system bars"
+  ],
+  "security_diff": {
+    "command": "git diff 08015ecab616f67ab05bfa39ce2c01a845374e9b -- lib qa test docs .github/workflows/mobile-web-ui.yml | gitleaks stdin --redact",
+    "bytes_scanned": 149464,
+    "leaks": 0
+  },
+  "browser_destination_assertions": {
+    "variants": 16,
+    "unhandled_errors": 0,
+    "source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f",
+    "evidence": "ui-browser-f34da42.json",
+    "scope": "Both real shells, explicit destination content, four themes, two widths, settings and nested routes. Synthetic data only."
+  },
+  "web_build": {
+    "target": "qa/financial/main.dart",
+    "passed": true,
+    "seconds": 236.1,
+    "note": "Build ran alongside Flutter tests; build time is not app runtime performance."
+  },
+  "source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f"
+}

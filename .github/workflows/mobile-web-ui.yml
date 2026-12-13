@@ -1,0 +1,76 @@
+name: Merchant and customer UI acceptance
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: qa/admin
+      - run: npx playwright install --with-deps chromium
+        working-directory: qa/admin
+      - name: Locate the installed verification browser
+        run: |
+          node --input-type=module - <<'JS' >> "$GITHUB_ENV"
+          import {chromium} from './qa/admin/node_modules/playwright/index.mjs';
+          console.log('CHROMIUM_PATH='+chromium.executablePath());
+          JS
+      - name: Build isolated test entry point
+        run: flutter build web --release --no-pub --no-wasm-dry-run --no-web-resources-cdn --target qa/financial/main.dart --output .audit/financial-cycle/web
+      - name: Both roles, themes, small screens and persistent navigation
+        env:
+          FINANCIAL_UI_SUITE: ui
+        run: node qa/financial/run.mjs
+      - name: Role-specific home queues and independent relationship decisions
+        env:
+          FINANCIAL_UI_SUITE: home-queues
+        run: node qa/financial/run.mjs
+      - name: Merchant receipt in linked account and customer approval of debt
+        env:
+          FINANCIAL_UI_SUITE: merchant-account
+        run: node qa/financial/run.mjs
+      - name: Download period movement PDF in both roles
+        env:
+          FINANCIAL_UI_SUITE: movement-report
+        run: node qa/financial/run.mjs
+      - name: Booking arrival animation on the verified merchant and customer
+        env:
+          FINANCIAL_UI_SUITE: booking-arrivals
+        run: node qa/financial/run.mjs
+      - name: Booking approval, delivery and manual debt conversion
+        env:
+          FINANCIAL_UI_SUITE: booking-fulfillment
+        run: node qa/financial/run.mjs
+      - name: Financial journeys through the changed UI navigation
+        run: node qa/financial/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: merchant-customer-web-ui-evidence
+          path: |
+            .audit/ui-review/
+            .audit/financial-cycle/browser-results.json
+            .audit/financial-cycle/*-cycle.png
+            .audit/financial-cycle/failure-*
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

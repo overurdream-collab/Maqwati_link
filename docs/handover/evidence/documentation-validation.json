@@ -1,0 +1,70 @@
+{
+  "recorded_on": "2026-12-07",
+  "source_baseline_commit": "ec2067006c94b50b0b4aefb579f8d6b7ad5b9368",
+  "scope": "Documentation and its CI gate; application runtime unchanged. The documentation commit is discoverable in Git history after commit.",
+  "checks": [
+    {
+      "command": "python3 scripts/check_handover_docs.py",
+      "result": "passed"
+    },
+    {
+      "command": "evaluate_paths against 5 code/config categories with and without required handover files",
+      "result": "passed",
+      "cases": [
+        {
+          "scenario": "server/src/http.mjs",
+          "without_handover": "rejected",
+          "with_handover": "accepted"
+        },
+        {
+          "scenario": "server/admin/app.js",
+          "without_handover": "rejected",
+          "with_handover": "accepted"
+        },
+        {
+          "scenario": "android/app/src/main/AndroidManifest.xml",
+          "without_handover": "rejected",
+          "with_handover": "accepted"
+        },
+        {
+          "scenario": "test/services/new_rule_test.dart",
+          "without_handover": "rejected",
+          "with_handover": "accepted"
+        },
+        {
+          "scenario": "deploy/fin25/Caddyfile",
+          "without_handover": "rejected",
+          "with_handover": "accepted"
+        },
+        {
+          "scenario": "missing local link",
+          "result": "rejected"
+        },
+        {
+          "scenario": "duplicate progress ID",
+          "result": "rejected"
+        },
+        {
+          "scenario": "verified status without evidence",
+          "result": "rejected"
+        }
+      ]
+    },
+    {
+      "command": "python3 -m py_compile scripts/check_handover_docs.py .github/scripts/check_feature_docs.py",
+      "result": "passed"
+    },
+    {
+      "command": "actionlint",
+      "result": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "result": "passed"
+    }
+  ],
+  "limitations": [
+    "Structural validation cannot establish factual accuracy or execute the recorded domain tests.",
+    "Application, device, SMS and Telegram results are not newly claimed by this documentation change."
+  ]
+}

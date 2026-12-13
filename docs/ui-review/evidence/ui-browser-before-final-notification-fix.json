@@ -1,0 +1,112 @@
+{
+  "started_at": "2026-12-07T19:06:46.256Z",
+  "scope": "Real Flutter web UI, isolated PostgreSQL and signed synthetic merchant/customer sessions. No Android/device or production claim.",
+  "checks": [
+    "merchant: settings routes retain navigation and return to the account",
+    "merchant: 8 theme/width variants, all main destinations, theme toggle, notifications, scroll navigation and nested financial routes",
+    "linked: settings routes retain navigation and return to the account",
+    "linked: 8 theme/width variants, all main destinations, theme toggle, notifications, scroll navigation and nested financial routes",
+    "No unhandled browser exceptions"
+  ],
+  "variants": [
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 1,
+      "pink": 1
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 1,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 1,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 1,
+      "pink": 1
+    }
+  ],
+  "errors": [],
+  "completed_at": "2026-12-07T19:11:58.815Z",
+  "source_scope": "Main UI changes before the final notification-host route correction. Runtime difference is navigator key wiring in the two shells and subscription_notifications_host.dart; the financial server is unchanged."
+}

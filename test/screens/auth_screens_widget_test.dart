@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qat_link/main.dart';
+import 'package:qat_link/screens/login_screen.dart';
+import 'package:qat_link/services/identity_session_client.dart';
+import 'package:qat_link/theme/account_appearance.dart';
 
 void main() {
-  testWidgets('app opens login without exposing private finance tabs', (tester) async {
+  testWidgets('app opens login without exposing private finance tabs',
+      (tester) async {
     await tester.pumpWidget(const QatLinkApp());
     expect(find.text('تسجيل الدخول'), findsOneWidget);
     expect(find.text('رقم الجوال'), findsOneWidget);
@@ -13,23 +17,27 @@ void main() {
     expect(find.text('إجمالي الديون المعتمدة'), findsNothing);
   });
 
-  testWidgets('reference-inspired login preserves phone OTP as primary and two-party approval',
+  testWidgets(
+      'reference-inspired login preserves phone OTP as primary and two-party approval',
       (tester) async {
     await tester.pumpWidget(const QatLinkApp());
     expect(find.byKey(const Key('approved_login_tagline')), findsOneWidget);
-    expect(find.byKey(const Key('approved_blue_3d_maqwati_wordmark')), findsOneWidget);
+    expect(find.byKey(const Key('approved_blue_3d_maqwati_wordmark')),
+        findsOneWidget);
     expect(find.byKey(const Key('login_feature_highlights')), findsOneWidget);
     expect(find.byKey(const Key('bilateral_approval_message')), findsOneWidget);
     expect(find.text('التاجر يسجّل، والعميل يعتمد'), findsOneWidget);
     expect(find.byKey(const Key('login_with_otp')), findsOneWidget);
-    expect(find.text('الدخول بالرمز الخاص (قيد التطوير)'), findsOneWidget);
+    expect(find.text('الدخول واستعادة الوصول متاحان حاليًا برمز SMS فقط.'),
+        findsOneWidget);
     // The visual redesign must never sneak in an unconnected email login.
     expect(find.text('البريد الإلكتروني أو اسم المستخدم'), findsNothing);
     expect(find.text('كلمة المرور'), findsNothing);
     expect(find.text('إجمالي الديون المعتمدة'), findsNothing);
   });
 
-  testWidgets('registered role options stay on a separate page', (tester) async {
+  testWidgets('registered role options stay on a separate page',
+      (tester) async {
     await tester.pumpWidget(const QatLinkApp());
     await tester.ensureVisible(find.byKey(const Key('open_registration')));
     await tester.tap(find.byKey(const Key('open_registration')));
@@ -53,13 +61,12 @@ void main() {
     await tester.tap(find.byKey(const Key('open_registration')));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('register_name')),
-        'محمد علي');
-    await tester.enterText(find.byKey(const Key('register_phone')),
-        '771234567');
+    await tester.enterText(find.byKey(const Key('register_name')), 'محمد علي');
+    await tester.enterText(
+        find.byKey(const Key('register_phone')), '771234567');
     await tester.enterText(find.byKey(const Key('register_pin')), '1234');
-    await tester.enterText(find.byKey(const Key('register_confirm_pin')),
-        '1234');
+    await tester.enterText(
+        find.byKey(const Key('register_confirm_pin')), '1234');
     await tester.ensureVisible(find.byKey(const Key('register_submit')));
     await tester.tap(find.byKey(const Key('register_submit')));
     await tester.pumpAndSettle();
@@ -78,27 +85,94 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('login_with_otp')));
     await tester.tap(find.byKey(const Key('login_with_otp')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('لم يُجهَّز عنوان خدمة تسجيل الدخول'), findsOneWidget);
+    expect(find.textContaining('لم يُجهَّز عنوان خدمة تسجيل الدخول'),
+        findsOneWidget);
     expect(find.byKey(const Key('pilot_phone')), findsNothing);
     expect(find.byKey(const Key('otp_request')), findsNothing);
     expect(find.text('الحركة'), findsNothing);
   });
 
-  testWidgets('login form does not grant a session on valid local inputs', (tester) async {
+  testWidgets(
+      'login lays out the phone, disabled PIN, recovery, login and signup in order',
+      (tester) async {
     await tester.pumpWidget(const QatLinkApp());
-    await tester.enterText(
-      find.byKey(const Key('login_phone')), '771234567');
-    await tester.enterText(
-      find.byKey(const Key('login_pin')), '1234');
-    await tester.ensureVisible(find.byKey(const Key('login_submit')));
-    await tester.tap(find.byKey(const Key('login_submit')));
-    await tester.pump();
-    expect(find.text('تسجيل الدخول'), findsOneWidget);
-    expect(find.textContaining('لا تُفتح الحسابات'), findsWidgets);
+    final keys = [
+      'login_phone',
+      'login_pin',
+      'login_forgot_pin',
+      'login_with_otp',
+      'open_registration'
+    ];
+    final positions =
+        keys.map((key) => tester.getTopLeft(find.byKey(Key(key))).dy).toList();
+    for (var i = 1; i < positions.length; i++) {
+      expect(positions[i], greaterThan(positions[i - 1]));
+    }
+    final pin = find.descendant(
+        of: find.byKey(const Key('login_pin')),
+        matching: find.byType(TextField));
+    expect(tester.widget<TextField>(pin).enabled, isFalse);
+    expect(find.text('نسيت رمز الدخول؟'), findsOneWidget);
+  });
+
+  testWidgets('recovery with no phone stays in the login form', (tester) async {
+    await tester.pumpWidget(const QatLinkApp());
+    final recover = find.byKey(const Key('login_forgot_pin'));
+    await tester.ensureVisible(recover);
+    await tester.tap(recover);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('login_phone')), findsOneWidget);
+    expect(find.byKey(const Key('otp_request')), findsNothing);
     expect(find.text('الحركة'), findsNothing);
   });
 
-  testWidgets('primary login has no alternative manual OTP server chooser', (tester) async {
+  testWidgets('public login switches between blue and pink on demand',
+      (tester) async {
+    await tester.pumpWidget(const QatLinkApp());
+    expect(find.byKey(const Key('approved_masculine_login_mascot')),
+        findsOneWidget);
+    await tester.tap(find.byTooltip('اختيار المظهر الوردي'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('approved_feminine_login_mascot')),
+        findsOneWidget);
+    await tester.tap(find.byTooltip('الوضع الليلي'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('approved_feminine_login_mascot')),
+        findsOneWidget);
+    await tester.tap(find.byTooltip('اختيار المظهر الأزرق'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('approved_masculine_login_mascot')),
+        findsOneWidget);
+  });
+
+  testWidgets('public preview never becomes the verified account palette',
+      (tester) async {
+    final store = MemoryAppearanceStore();
+    final appearance = AccountAppearance(store);
+    addTearDown(appearance.dispose);
+    await tester.pumpWidget(AppearanceScope(
+      appearance: appearance,
+      child:
+          MaterialApp(home: LoginScreen(isDark: false, onToggleTheme: () {})),
+    ));
+    await tester.tap(find.byTooltip('اختيار المظهر الوردي'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('approved_feminine_login_mascot')),
+        findsOneWidget);
+    const verified =
+        IdentitySession(id: 'synthetic', role: 'merchant', accessToken: 'test');
+    await appearance.activate(verified, mayApply: () => true);
+    await tester.pumpAndSettle();
+    expect(appearance.pink, isFalse);
+    expect(await store.read('["merchant","synthetic"]'), isNull);
+    appearance.clear();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('approved_masculine_login_mascot')),
+        findsOneWidget);
+  });
+
+  testWidgets('primary login has no alternative manual OTP server chooser',
+      (tester) async {
     await tester.pumpWidget(const QatLinkApp());
     expect(find.byKey(const Key('fin25_otp_test')), findsNothing);
     expect(find.byKey(const Key('fin25_otp_server_url')), findsNothing);

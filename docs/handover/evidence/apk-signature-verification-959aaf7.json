@@ -1,0 +1,27 @@
+{
+  "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
+  "tool": "Official Android Build Tools 36.0.0 apksigner 0.9",
+  "vendor_package_sha1": "b0b6376977657e8ad9b969bacf4093601da2c6fb",
+  "vendor_metadata_source": "https://dl.google.com/android/repository/repository2-3.xml",
+  "apks": [
+    {
+      "source_commit": "d3d1fa221609c83b5e6d1a77c6893e89f47d8672",
+      "artifact_id": 16051974005,
+      "cryptographic_verification": "passed",
+      "v2_verified": true
+    },
+    {
+      "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
+      "artifact_id": 16054892027,
+      "cryptographic_verification": "passed",
+      "v2_verified": true
+    }
+  ],
+  "tampered_asset_payload_rejected": true,
+  "tampered_copy_deleted": true,
+  "original_apk_unchanged": true,
+  "limitations": [
+    "Verifies APK integrity/signature, not application correctness or trust in a production signing owner.",
+    "Both inspected artifacts are debug builds, with no device execution or configured test API."
+  ]
+}

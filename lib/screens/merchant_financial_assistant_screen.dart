@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:clock/clock.dart';
 
 import '../models/app_models.dart';
@@ -140,14 +141,12 @@ class _MerchantFinancialAssistantScreenState
     final c = context.colors;
     return Scaffold(
       backgroundColor: c.background,
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
         title: const Text('المساعد المالي الذكي',
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-        leading: IconButton(
-          key: const Key('assistant_back'),
+        leading: const MaqwatiBackButton(
+          key: Key('assistant_back'),
           tooltip: 'العودة',
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
       body: AnimatedBuilder(

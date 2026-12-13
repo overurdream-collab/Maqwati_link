@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 
 import '../theme/app_colors.dart';
 import '../widgets/auth/auth_brand_hero.dart';
@@ -42,7 +43,7 @@ class _NotificationDesignPreviewScreenState
     return MaqwatiIncomingNotificationHost(
       event: _preview,
       child: Scaffold(
-        appBar: AppBar(title: const Text('معاينة إشعارات مقوتي')),
+        appBar: MaqwatiAppBar(title: const Text('معاينة إشعارات مقوتي')),
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),

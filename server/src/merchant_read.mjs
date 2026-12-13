@@ -1,3 +1,4 @@
+import { operationReadScope } from './actor_context.mjs';
 import { createHash } from 'node:crypto';
 import { ApiError, page, uuid, currency as currencyCode, encodeCursor, decodeCursor } from './validation.mjs';
 
@@ -117,7 +118,8 @@ export async function listMerchantContactClaims(pool, secret, actor, contactId, 
     throw new ApiError(422, 'invalid_input', 'to must not precede from');
   }
   const ordering = claimSort(sort);
-  const scope = scopeFor(`merchant_contact_claims:${id}`, {
+  const view=operationReadScope(),executor=view.actor;
+  const scope = scopeFor(`merchant_contact_claims:${id}`+(executor?':executor:'+executor+':own:'+view.own+':pending:'+view.pending:''), {
     term, type: operationType, currency: unit,
   }) + ':s:' + ordering + (fromBound ? ':f:' + fromBound : '') + (toBound ? ':t:' + toBound : '');
   const parsed = cursorFor(cursor, secret, actor, scope);
@@ -136,7 +138,7 @@ export async function listMerchantContactClaims(pool, secret, actor, contactId, 
     ? `cl.amount ${ordering === 'amount_asc' ? 'ASC' : 'DESC'},cl.id ${ordering === 'amount_asc' ? 'ASC' : 'DESC'}`
     : `cl.created_at ${ordering === 'oldest' ? 'ASC' : 'DESC'},cl.id ${ordering === 'oldest' ? 'ASC' : 'DESC'}`;
   const { rows } = await pool.query(`
-    SELECT cl.id,cl.contact_id,cl.amount::text,cl.currency,cl.operation_type AS type,cl.description,cl.created_at,
+    SELECT cl.id,cl.executed_by,(SELECT m.name FROM staff_memberships m WHERE m.employee_id=cl.executed_by AND m.merchant_id=cl.merchant_id AND m.accepted_at<=cl.created_at ORDER BY m.accepted_at DESC,m.id DESC LIMIT 1) AS executor_name,cl.contact_id,cl.amount::text,cl.currency,cl.operation_type AS type,cl.description,cl.created_at,
       cl.created_at::text AS cursor_created_at,
       d.decision, r.id AS relationship_id, r.status AS relationship_status, fm.id AS movement_id,
       cl.superseded_by_claim_id,
@@ -155,6 +157,7 @@ export async function listMerchantContactClaims(pool, secret, actor, contactId, 
       AND r.customer_id=vl.customer_id
     LEFT JOIN financial_movements fm ON fm.source_claim_id=cl.id
     WHERE cl.merchant_id=$1 AND cl.contact_id=$2 AND cl.created_at <= $3::timestamptz
+      AND ($12::text IS NULL OR ($13::boolean AND cl.executed_by=$12) OR ($14::boolean AND fm.id IS NULL AND cl.superseded_by_claim_id IS NULL AND COALESCE(d.decision,'')<>'reject'))
       AND ($4::${cursorType} IS NULL OR (${amountOrder ? 'cl.amount,cl.id' : 'cl.created_at,cl.id'})
         ${cursorDirection} ($4::${cursorType},$5::uuid))
       AND ($7::text IS NULL OR position(lower($7) in lower(coalesce(cl.description,'')))>0
@@ -164,9 +167,9 @@ export async function listMerchantContactClaims(pool, secret, actor, contactId, 
       AND ($10::timestamptz IS NULL OR cl.created_at >= $10::timestamptz)
       AND ($11::timestamptz IS NULL OR cl.created_at < $11::timestamptz)
     ORDER BY ${orderBy} LIMIT $6`,
-    [actor.id,id,snapshot,cursorA,parsed?.id ?? null,count + 1,term,operationType,unit,fromBound,toBound]);
+    [actor.id,id,snapshot,cursorA,parsed?.id ?? null,count + 1,term,operationType,unit,fromBound,toBound,executor,view.own,view.pending]);
   return packClaimPage(rows,count,snapshot,secret,actor,scope,ordering,row=>({
-    claim_id:row.id,contact_id:row.contact_id,amount:row.amount,currency:row.currency,type:row.type,
+    claim_id:row.id,executed_by:row.executed_by,executor_name:row.executor_name,contact_id:row.contact_id,amount:row.amount,currency:row.currency,type:row.type,
     description:row.description,created_at:row.created_at,
     relationship_id:row.relationship_id,relationship_status:row.relationship_status,
     stage: row.superseded_by_claim_id ? 'superseded' :

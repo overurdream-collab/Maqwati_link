@@ -1,0 +1,26 @@
+{
+  "started_at": "2026-12-07T04:03:13.677Z",
+  "authentication": "Synthetic RSA-signed issuer fixtures verified by the actual finance JWT verifier. Separate browser storage for every actor. No real SMS or production data.",
+  "scope": "complete",
+  "checks": [
+    "A merchant debt appears automatically in the independent customer UI and remains outside approved balances",
+    "Customer approval posts one canonical debt and updates the merchant currency card without manual refresh",
+    "A registered pending customer has independent financial and relationship decisions; one decision alone never posts money",
+    "An unregistered contact keeps its debt, receives it after verified joining, and approves the relationship and debt without loss or duplicate posting",
+    "Rejection removes the approval item, preserves its rejected history and has no balance effect",
+    "The customer sends a cash payment without optional evidence, merchant approval updates both balances, and currencies stay independent",
+    "Offline debt survives browser reload, reconnects automatically, and a lost committed response retries without duplicate posting",
+    "The customer cash payment is durable offline across reload, uploads automatically and changes both balances only after merchant approval",
+    "The merchant creates an unregistered contact and its debt offline; ordered sync remaps them to exactly one server contact and pending debt",
+    "Home limits previews to five while the dedicated approvals screen loads fifty then the remaining page",
+    "Browsing creates no financial relationship; the customer explicit request appears pending and only merchant acceptance links the accounts"
+  ],
+  "ui_delivery_ms": [
+    {
+      "action": "merchant debt to customer approval screen",
+      "ms": 568.8204779999978
+    }
+  ],
+  "status": "passed",
+  "errors": []
+}

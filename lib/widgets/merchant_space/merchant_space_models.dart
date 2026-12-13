@@ -44,6 +44,8 @@ class ReservationDraft {
     this.unitPrice,
     this.currency = CurrencyCode.yer,
     this.settlement = BookingSettlement.unknown,
+    this.createdByRole,
+    this.debtStatus,
   }) {
     if (bundles <= 0) throw ArgumentError('Bundles must be positive');
     if (unitPrice != null && unitPrice! <= Decimal.zero) {
@@ -69,6 +71,8 @@ class ReservationDraft {
   final Decimal? unitPrice;
   final CurrencyCode currency;
   final BookingSettlement settlement;
+  final ParticipantRole? createdByRole;
+  final String? debtStatus;
 
   Decimal? get proposedDebtAmount => unitPrice == null
       ? null : unitPrice! * Decimal.fromInt(bundles);
@@ -79,6 +83,7 @@ class ReservationDraft {
     pickupTime: pickupTime, createdAt: createdAt,
     note: note, status: value, customerId: customerId,
     merchantId: merchantId, unitPrice: unitPrice, currency: currency, settlement: settlement,
+    createdByRole: createdByRole, debtStatus: debtStatus,
   );
 }
 

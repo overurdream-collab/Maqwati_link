@@ -4,13 +4,18 @@ import 'package:qat_link/main.dart';
 import 'package:qat_link/screens/notification_design_preview_screen.dart';
 
 void main() {
-  testWidgets('debug login opens local preview without granting a session',
+  testWidgets('notification design preview is not offered on login',
       (tester) async {
     await tester.pumpWidget(const QatLinkApp());
-    await tester.ensureVisible(
-      find.byKey(const Key('open_notification_design_preview')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('open_notification_design_preview')));
+    expect(find.byKey(const Key('open_notification_design_preview')),
+        findsNothing);
+    expect(find.byType(NotificationDesignPreviewScreen), findsNothing);
+  });
+
+  testWidgets('isolated notification design fixture shows local alerts',
+      (tester) async {
+    await tester
+        .pumpWidget(const MaterialApp(home: NotificationDesignPreviewScreen()));
     await tester.pumpAndSettle();
 
     expect(find.byType(NotificationDesignPreviewScreen), findsOneWidget);

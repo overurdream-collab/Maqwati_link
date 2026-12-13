@@ -1,0 +1,28 @@
+{
+  "recorded_on": "2026-12-07",
+  "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
+  "android_sdk_available": false,
+  "sdk_detection": "flutter doctor reports Unable to locate Android SDK",
+  "kvm_available": false,
+  "adb_version": "37.0.3-16887417",
+  "adb_inventory_completed": true,
+  "connected_android_devices": 0,
+  "configured_test_origin": false,
+  "telegram_bot_configured": false,
+  "telegram_destination_configured": false,
+  "configured_auth_widget_tests": {
+    "source_commit": "d3d1fa221609c83b5e6d1a77c6893e89f47d8672",
+    "command": "flutter test test/screens/unified_auth_configured_widget_test.dart --dart-define=MAQWATI_API_BASE_URL=https://api.example.test",
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "real_sms": false
+  },
+  "server_runtime_source_sha256": "8c1208933f4ab3c65a87de982c034765ddc48ff2c4bad38e4bee4780de7e77e0",
+  "matches_previous_two_million_benchmark_source": true,
+  "limitations": [
+    "ADB lists no attached Android devices; the Linux desktop listed by Flutter doctor is not an Android device.",
+    "Managed Cloud runtime has no bound test-service secrets.",
+    "No physical device, real SMS, Telegram send or production deployment performed."
+  ]
+}

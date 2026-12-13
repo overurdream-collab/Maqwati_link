@@ -16,6 +16,7 @@ abstract final class AppTheme {
     final c = pink
         ? (isDark ? AppThemeColors.pinkDark : AppThemeColors.pink)
         : (isDark ? AppThemeColors.dark : AppThemeColors.light);
+    final visual = PremiumVisualPalette.select(pink: pink, dark: isDark);
     final scheme = ColorScheme(
       brightness: isDark ? Brightness.dark : Brightness.light,
       primary: c.petrol,
@@ -54,7 +55,7 @@ abstract final class AppTheme {
       brightness: scheme.brightness,
       scaffoldBackgroundColor: c.background,
       visualDensity: VisualDensity.standard,
-      extensions: [c, PremiumVisualPalette.select(pink: pink, dark: isDark)],
+      extensions: [c, visual],
     );
     return base.copyWith(
       // Unified Cairo typography; finance statuses retain semantic colors.
@@ -108,15 +109,26 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          // Premium blue-violet / orchid buttons with legible light foreground.
-          foregroundColor: scheme.onPrimary,
+          foregroundColor: Colors.white,
           textStyle: const TextStyle(fontFamily: 'Cairo'),
           backgroundColor: c.petrol,
           minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28),
           ),
+        ).copyWith(
+          backgroundBuilder: (context, states, child) => states
+                  .contains(WidgetState.disabled)
+              ? child ?? const SizedBox.shrink()
+              : Ink(
+                  decoration: BoxDecoration(gradient: visual.accessibleAction),
+                  child: child,
+                ),
         ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: visual.accessibleAction.colors.first,
+        foregroundColor: Colors.white,
       ),
       // Shared component styling prevents per-page brand drift.
       textButtonTheme: TextButtonThemeData(

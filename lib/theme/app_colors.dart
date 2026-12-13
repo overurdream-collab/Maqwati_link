@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
 
-/// Owner-approved blue/lavender and female pink visual identity.
+/// Owner-approved royal blue and female pink visual identity.
 /// Semantic money/status colors remain separate from the branding palette.
 abstract final class AppColors {
   // The legacy green concept remains in Git history; this isolated branch now previews
-  // the latest approved Premium Soft UI blue/purple identity.
+  // the approved royal-blue identity.
   static const Color petrol = Color(0xFF328BF5);
-  static const Color mint = Color(0xFF7939EA);
+  static const Color mint = Color(0xFF2563DB);
   static const Color cyan = Color(0xFF73DCF6);
-  static const Color sea = Color(0xFF4358F5);
-  static const Color ink = Color(0xFF111A4B);
-  static const Color muted = Color(0xFF59638C);
-  static const Color background = Color(0xFFF2F3FF);
+  static const Color sea = Color(0xFF1A4199);
+  static const Color ink = Color(0xFF14244D);
+  static const Color muted = Color(0xFF4F607D);
+  static const Color background = Color(0xFFF4F8FF);
   static const Color card = Color(0xFFFFFFFF);
-  static const Color cardBorder = Color(0xFFE0E3F9);
-  static const Color pale = Color(0xFFC2A4FF);
+  static const Color cardBorder = Color(0xFFD7E6F8);
+  static const Color pale = Color(0xFFEAF4FF);
   static const Color success = Color(0xFF16845B);
   static const Color red = Color(0xFFC04444);
   static const Color amber = Color(0xFF92400E);
@@ -44,26 +44,26 @@ abstract final class AppColors {
   static const Color inkSoft = muted;
   static const Color green = success;
 
-  // Approved night mode palette (exact CSS custom properties).
+  // Night counterpart of the royal-blue identity.
   static const Color darkPetrol = Color(0xFF8FB8FF);
-  static const Color darkMint = Color(0xFFA18BFF);
+  static const Color darkMint = Color(0xFF9BC3FF);
   static const Color darkCyan = Color(0xFF73DCF6);
-  static const Color darkInk = Color(0xFFF3F3FF);
-  static const Color darkMuted = Color(0xFFBEC4E8);
-  static const Color darkBackground = Color(0xFF171A3C);
-  static const Color darkCard = Color(0xFF25294C);
-  static const Color darkBorder = Color(0xFF474D7C);
-  static const Color darkPale = Color(0xFF34396B);
+  static const Color darkInk = Color(0xFFF3F8FF);
+  static const Color darkMuted = Color(0xFFC0CDE4);
+  static const Color darkBackground = Color(0xFF111D36);
+  static const Color darkCard = Color(0xFF1A2C4B);
+  static const Color darkBorder = Color(0xFF3A5277);
+  static const Color darkPale = Color(0xFF243B60);
   static const Color darkSuccess = Color(0xFF4EE1A0);
   static const Color darkCanvas = darkBackground;
   static const Color darkSurface = darkCard;
-  static const Color darkSurfaceElevated = Color(0xFF30365E);
+  static const Color darkSurfaceElevated = Color(0xFF223757);
   static const Color darkOutline = darkBorder;
   static const Color darkText = darkInk;
 
   static const List<BoxShadow> cardShadow = [
     BoxShadow(
-      color: Color(0x267939EA),
+      color: Color(0x262563DB),
       blurRadius: 17,
       offset: Offset(0, 7),
     ),
@@ -247,23 +247,20 @@ extension AppContextColors on BuildContext {
 
 /// Owner-approved theme and independent per-currency card gradients.
 abstract final class AppGradients {
-  /// Official owner-specified identity gradient; these are design tokens,
-  /// not colors sampled from screenshots.
-  static const LinearGradient hero = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      Color(0xFF7939EA),
-      Color(0xFF328BF5),
-      Color(0xFF73DCF6),
-    ],
-    stops: [0.0, 0.5, 1.0],
+  /// Shared brand gradient for white foregrounds; the mid stop adds sheen.
+  static const LinearGradient action = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [AppColors.sea, AppColors.mint, AppColors.sea],
+    stops: [0, .58, 1],
   );
+
+  static const LinearGradient hero = action;
 
   static const LinearGradient yer = LinearGradient(
     begin: Alignment.centerRight,
     end: Alignment.centerLeft,
-    colors: [Color(0xFF6F6CE8), Color(0xFF4B88F4), Color(0xFF83D5F8)],
+    colors: [Color(0xFF1D479D), Color(0xFF2866D3), Color(0xFF417FE7)],
     stops: [0.0, 0.55, 1.0],
   );
 
@@ -276,7 +273,7 @@ abstract final class AppGradients {
   static const LinearGradient usd = LinearGradient(
     begin: Alignment.centerRight,
     end: Alignment.centerLeft,
-    colors: [Color(0xFF7458D1), Color(0xFF997DF6), Color(0xFFB9A9F7)],
+    colors: [Color(0xFF274777), Color(0xFF396399), Color(0xFF5080B8)],
   );
 
   static const LinearGradient pinkYer = LinearGradient(
@@ -301,10 +298,4 @@ abstract final class AppGradients {
         throw ArgumentError.value(code, 'code', 'Unsupported currency');
     }
   }
-
-  static const LinearGradient assistant = LinearGradient(
-    begin: Alignment.centerRight,
-    end: Alignment.centerLeft,
-    colors: [AppColors.petrol, AppColors.cyan],
-  );
 }

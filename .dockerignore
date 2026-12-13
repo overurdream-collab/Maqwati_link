@@ -1,0 +1,10 @@
+.git
+**/node_modules
+.dart_tool
+build
+.audit
+**/.env
+**/.env.*
+!**/.env.example
+**/*.local
+**/__pycache__

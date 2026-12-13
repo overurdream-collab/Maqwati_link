@@ -1,0 +1,137 @@
+{
+  "source_commit": "959aaf7fcb0c863b053a1639d941e717aa623293",
+  "artifact_id": 16054892027,
+  "inspection": "Static APK archive/manifest inspection with Androguard 4.1.3, no device execution",
+  "sha256": "06071880f537554efd387e9bcc296c328f3826381ec87b16403b6cb93dd06ff6",
+  "bytes": 177292362,
+  "valid_apk": true,
+  "package": "com.maqwati.qat_link",
+  "app_name": "مقوتي لنك",
+  "min_sdk": "24",
+  "target_sdk": "36",
+  "main_activity": "com.maqwati.qat_link.MainActivity",
+  "permissions": [
+    "android.permission.INTERNET",
+    "com.maqwati.qat_link.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "application": {
+    "debuggable": "true",
+    "allowBackup": "false",
+    "fullBackupContent": "false",
+    "dataExtractionRules": "@7F0E0000",
+    "usesCleartextTraffic": "false",
+    "networkSecurityConfig": null
+  },
+  "signed": {
+    "v1": false,
+    "v2": true,
+    "v3": false
+  },
+  "signing_certificate_sha256": [
+    "18752f409317be40dc8de8002aa0465106d3a93d92433c095dc77734a6728a98"
+  ],
+  "components": [
+    {
+      "kind": "activity",
+      "name": "com.maqwati.qat_link.MainActivity",
+      "exported": "true",
+      "permission": null,
+      "has_intent_filter": true
+    },
+    {
+      "kind": "activity",
+      "name": "io.flutter.plugins.urllauncher.WebViewActivity",
+      "exported": "false",
+      "permission": null,
+      "has_intent_filter": false
+    },
+    {
+      "kind": "service",
+      "name": "com.google.android.gms.metadata.ModuleDependencies",
+      "exported": "false",
+      "permission": null,
+      "has_intent_filter": true
+    },
+    {
+      "kind": "receiver",
+      "name": "androidx.profileinstaller.ProfileInstallReceiver",
+      "exported": "true",
+      "permission": "android.permission.DUMP",
+      "has_intent_filter": true
+    },
+    {
+      "kind": "provider",
+      "name": "io.flutter.plugins.imagepicker.ImagePickerFileProvider",
+      "exported": "false",
+      "permission": null,
+      "has_intent_filter": false
+    },
+    {
+      "kind": "provider",
+      "name": "net.nfet.flutter.printing.PrintFileProvider",
+      "exported": "false",
+      "permission": null,
+      "has_intent_filter": false
+    },
+    {
+      "kind": "provider",
+      "name": "androidx.startup.InitializationProvider",
+      "exported": "false",
+      "permission": null,
+      "has_intent_filter": false
+    }
+  ],
+  "backup_exclusions": {
+    "cloud-backup": [
+      {
+        "domain": "root",
+        "path": "."
+      },
+      {
+        "domain": "file",
+        "path": "."
+      },
+      {
+        "domain": "database",
+        "path": "."
+      },
+      {
+        "domain": "sharedpref",
+        "path": "."
+      },
+      {
+        "domain": "external",
+        "path": "."
+      }
+    ],
+    "device-transfer": [
+      {
+        "domain": "root",
+        "path": "."
+      },
+      {
+        "domain": "file",
+        "path": "."
+      },
+      {
+        "domain": "database",
+        "path": "."
+      },
+      {
+        "domain": "sharedpref",
+        "path": "."
+      },
+      {
+        "domain": "external",
+        "path": "."
+      }
+    ]
+  },
+  "limitations": [
+    "Debug build, not a production release.",
+    "No emulator or physical Android execution.",
+    "No configured API origin in the default CI build.",
+    "No actual SMS, Telegram delivery, native crash/restart or mobile network test.",
+    "Manifest metadata inspection does not establish absence of DEX/runtime vulnerabilities."
+  ]
+}

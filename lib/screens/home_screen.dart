@@ -1,3 +1,4 @@
+import '../widgets/financial_queue_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
 
@@ -11,7 +12,8 @@ import '../theme/premium_tokens.dart';
 import '../widgets/app_chrome.dart';
 import '../widgets/finance_display.dart';
 import '../widgets/home/hero_carousel.dart';
-import '../widgets/home/new_currency_card.dart';
+import '../widgets/home/home_currency_summary.dart';
+import '../widgets/home/home_queue_card.dart';
 import 'merchant_approval_center_screen.dart';
 
 /// Merchant home screen body only.
@@ -40,55 +42,31 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final PageController _currencyController =
-      PageController(viewportFraction: .73, initialPage: 150);
-  int _currencyPage = 0;
-
-  @override
-  void dispose() {
-    _currencyController.dispose();
-    super.dispose();
-  }
-
-  List<CurrencyCardData> _currencyData(List<MovementModel> movements) {
-    final cards = <CurrencyCardData>[];
-    for (final currency in CurrencyCode.values) {
-      final debts = MovementCalculator.approvedDebts(
-        movements,
-        currency: currency,
-      );
-      final payments = MovementCalculator.approvedPayments(
-        movements,
-        currency: currency,
-      );
-      final pending = MovementCalculator.pendingTotal(
-        movements,
-        currency: currency,
-      );
-      final debtDouble = double.tryParse(debts.toString()) ?? 0;
-      final paidDouble = double.tryParse(payments.toString()) ?? 0;
-      final ratio = debtDouble <= 0
-          ? double.nan
-          : (paidDouble / debtDouble).clamp(0.0, 1.0).toDouble();
-      cards.add(
-        CurrencyCardData(
-          currency: currency,
-          debts: FinanceDisplay.amount(debts),
-          balance: FinanceDisplay.amount(debts - payments),
-          isCredit: (debts - payments) < Decimal.zero,
-          payments: FinanceDisplay.amount(payments),
-          pending: FinanceDisplay.amount(pending),
-          collectionRate: ratio,
-        ),
-      );
+  Map<CurrencyCode, HomeCurrencyFigures> _currencyData(
+      List<MovementModel> movements) {
+    if (widget.state.financialGateway != null &&
+        widget.state.financialPreview.value['_unknown_balances'] == true) {
+      return const {};
     }
-    return cards;
+    return {
+      for (final currency in CurrencyCode.values)
+        currency: HomeCurrencyFigures(
+          debt: widget.state.serverTotals(currency)?.approvedDebts ??
+              MovementCalculator.approvedDebts(movements, currency: currency),
+          payment: widget.state.serverTotals(currency)?.approvedPayments ??
+              MovementCalculator.approvedPayments(movements, currency: currency),
+          pending: widget.state.serverTotals(currency)?.pendingDebts ??
+              MovementCalculator.pendingTotal(movements, currency: currency),
+        ),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: Listenable.merge([
+        widget.state.financialTotals,
+        widget.state.financialPreview,
         widget.state.movements,
         widget.state.customers,
         widget.state.relationships,
@@ -137,8 +115,6 @@ class _HomeScreenState extends State<HomeScreen> {
         final actionItems = <_HomeActionItem>[
           for (final movement in needsReview)
             _HomeActionItem.forMovement(movement),
-          for (final relationship in incomingRelationships)
-            _HomeActionItem.forRelationship(relationship),
           for (final amendment in widget.pendingAmendments)
             if (amendment.pending) _HomeActionItem.forAmendment(amendment),
         ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -147,87 +123,95 @@ class _HomeScreenState extends State<HomeScreen> {
             _HomeWaitingItem.forPrivateClaim(claim),
           for (final movement in waitingForClient)
             _HomeWaitingItem.forMovement(movement),
-          for (final relationship in outgoingRelationships)
-            _HomeWaitingItem.forRelationship(relationship),
         ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        final visibleActionItems = actionItems.take(3).toList(growable: false);
+        final visibleActionItems = actionItems.take(5).toList(growable: false);
         final visibleWaitingItems =
-            waitingItems.take(3).toList(growable: false);
+            waitingItems.take(5).toList(growable: false);
         final c = context.colors;
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
           children: [
-            const HeroCarousel(),
-            const SizedBox(height: 21),
-            const AppSectionTitle(title: 'أرصدة المتجر'),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 230 * MediaQuery.textScalerOf(context).scale(1),
-              child: PageView.builder(
-                controller: _currencyController,
-                itemCount: currencies.length * 101,
-                onPageChanged: (index) =>
-                    setState(() => _currencyPage = index % currencies.length),
-                itemBuilder: (context, index) => AnimatedScale(
-                  scale: _currencyPage == index % currencies.length ? 1 : .89,
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  child: NewCurrencyCard(
-                      data: currencies[index % currencies.length]),
-                ),
+            HeroCarousel(load: widget.state.financialGateway?.homeBanners),
+            const SizedBox(height: 16),
+            HomeCurrencySummary(
+              title: 'أرصدة المتجر',
+              figures: currencies,
+              showCollectionRate: true,
+            ),
+            const SizedBox(height: 16),
+            if (widget.state.financialGateway != null)
+              FinancialQueuePreview(state: widget.state)
+            else ...[
+              HomeQueueCard(
+                title: 'تحتاج إلى مراجعتك',
+                icon: Icons.fact_check_outlined,
+                subtitle: actionItems.isEmpty
+                    ? 'لا توجد عمليات بانتظار مراجعتك.'
+                    : 'عمليات بانتظار قرارك.',
+                count: actionItems.length,
+                keyValue: 'home_show_all_actions',
+                onTap: () => _openApprovalCenter(0),
               ),
-            ),
-            const SizedBox(height: 11),
-            _buildDots(c, currencies.length),
-            const SizedBox(height: 24),
-            AppSectionTitle(
-              title: 'تحتاج إلى إجراء',
-              trailing: actionItems.isEmpty
-                  ? null
-                  : TextButton(
-                      key: const Key('home_show_all_actions'),
-                      onPressed: () => _openApprovalCenter(0),
-                      child: const Text('إظهار الكل'),
-                    ),
-            ),
-            const SizedBox(height: 10),
-            if (widget.amendmentsLoadFailed) ...[
-              _amendmentsWarning(c),
-              const SizedBox(height: 8),
-            ],
-            if (actionItems.isEmpty)
-              _emptyState('لا توجد إجراءات معلقة حالياً', c)
-            else
-              for (final item in visibleActionItems) ...[
-                _actionCard(item, c),
+              if (widget.amendmentsLoadFailed) ...[
                 const SizedBox(height: 8),
+                _amendmentsWarning(c),
               ],
-            const SizedBox(height: 24),
-            AppSectionTitle(
-              title: 'في انتظار الموافقات',
-              trailing: waitingItems.isEmpty
-                  ? null
-                  : TextButton(
-                      key: const Key('home_show_all_waiting'),
-                      onPressed: () => _openApprovalCenter(1),
-                      child: const Text('إظهار الكل'),
-                    ),
-            ),
-            const SizedBox(height: 10),
-            if (waitingItems.isEmpty)
-              _emptyState('لا توجد طلبات معلقة', c)
-            else
-              AppSurface(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < visibleWaitingItems.length; i++) ...[
-                      if (i > 0) Divider(color: c.cardBorder, height: 1),
-                      _waitingItemRow(visibleWaitingItems[i], c),
-                    ],
-                  ],
-                ),
+              for (final item in visibleActionItems) ...[
+                const SizedBox(height: 8),
+                _actionCard(item, c),
+              ],
+              const SizedBox(height: 9),
+              HomeQueueCard(
+                title: 'في انتظار موافقة العملاء',
+                icon: Icons.hourglass_top_rounded,
+                subtitle: waitingItems.isEmpty
+                    ? 'لا توجد عمليات بانتظار الطرف الآخر.'
+                    : 'عمليات بانتظار قرار العميل.',
+                count: waitingItems.length,
+                keyValue: 'home_show_all_waiting',
+                onTap: () => _openApprovalCenter(1),
               ),
+              if (waitingItems.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                AppSurface(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < visibleWaitingItems.length; i++) ...[
+                        if (i > 0) Divider(color: c.cardBorder, height: 1),
+                        _waitingItemRow(visibleWaitingItems[i], c),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 9),
+              HomeQueueCard(
+                title: 'طلبات ارتباط العملاء',
+                icon: Icons.handshake_outlined,
+                subtitle: 'عرض طلبات الارتباط الواردة والمرسلة.',
+                count: pendingRelationships.length,
+                keyValue: 'home_show_all_relationships',
+                onTap: () => _openApprovalCenter(
+                    incomingRelationships.isEmpty ? 1 : 0),
+              ),
+              for (final relation in incomingRelationships.take(5)) ...[
+                const SizedBox(height: 8),
+                _relationshipActionCard(relation, c),
+              ],
+              if (outgoingRelationships.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                AppSurface(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Column(children: [
+                    for (final relation
+                        in outgoingRelationships.take(
+                            5 - incomingRelationships.take(5).length))
+                      _waitingItemRow(_HomeWaitingItem.forRelationship(relation), c),
+                  ]),
+                ),
+              ],
+            ],
             const SizedBox(height: 28),
             const AppSectionTitle(title: 'الخدمات الذكية'),
             const SizedBox(height: 10),
@@ -238,30 +222,6 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
-
-  Widget _buildDots(AppThemeColors c, int count) => Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (var i = 0; i < count; i++)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: _currencyPage == i ? 20 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: _currencyPage == i ? c.petrol : c.cardBorder,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-        ],
-      );
-
-  Widget _emptyState(String text, AppThemeColors c) => AppSurface(
-        padding: const EdgeInsets.all(20),
-        child: Center(
-          child: Text(text, style: TextStyle(fontSize: 12, color: c.muted)),
-        ),
-      );
 
   String _customerName(String id) {
     for (final customer in widget.state.customers.value) {
@@ -287,8 +247,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _actionCard(_HomeActionItem item, AppThemeColors c) =>
       switch (item.kind) {
         _HomeActionKind.movement => _movementActionCard(item.movement!, c),
-        _HomeActionKind.relationship =>
-          _relationshipActionCard(item.relationship!, c),
         _HomeActionKind.amendment => _amendmentActionCard(item.amendment!, c),
       };
 
@@ -748,14 +706,13 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 }
 
-enum _HomeActionKind { movement, relationship, amendment }
+enum _HomeActionKind { movement, amendment }
 
 class _HomeActionItem {
   const _HomeActionItem._({
     required this.kind,
     required this.createdAt,
     this.movement,
-    this.relationship,
     this.amendment,
   });
 
@@ -764,13 +721,6 @@ class _HomeActionItem {
         kind: _HomeActionKind.movement,
         createdAt: movement.createdAt,
         movement: movement,
-      );
-
-  factory _HomeActionItem.forRelationship(RelationshipModel relationship) =>
-      _HomeActionItem._(
-        kind: _HomeActionKind.relationship,
-        createdAt: relationship.createdAt,
-        relationship: relationship,
       );
 
   factory _HomeActionItem.forAmendment(Fin15Amendment amendment) =>
@@ -783,7 +733,6 @@ class _HomeActionItem {
   final _HomeActionKind kind;
   final DateTime createdAt;
   final MovementModel? movement;
-  final RelationshipModel? relationship;
   final Fin15Amendment? amendment;
 }
 

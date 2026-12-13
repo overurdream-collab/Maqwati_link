@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' as material;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
+import '../../services/report_pdf_output.dart';
 
 import 'merchant_space_models.dart';
 
@@ -57,23 +57,8 @@ abstract final class ReservationDailyPdf {
     return doc.save();
   }
 
-  static Future<bool> printFile(
-    Uint8List pdf, {
-    required DateTime day,
-  }) =>
-      Printing.layoutPdf(
-        name: 'maqwati_preparation_${_date(day)}.pdf',
-        onLayout: (_) async => pdf,
-      );
-
-  static Future<bool> shareFile(
-    Uint8List pdf, {
-    required DateTime day,
-  }) =>
-      Printing.sharePdf(
-        bytes: pdf,
-        filename: 'maqwati_preparation_${_date(day)}.pdf',
-      );
+  static Future<bool> saveFile(Uint8List pdf, {required DateTime day}) =>
+      ReportPdfOutput.save(pdf, 'maqwati_preparation_${_date(day)}.pdf');
 
   static Future<Uint8List> _renderPage({
     required DateTime day,

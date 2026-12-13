@@ -5,11 +5,13 @@ import '../services/device_identity.dart';
 import '../services/identity_session_client.dart';
 import '../services/maqwati_api_config.dart';
 import '../services/session_store.dart';
+import '../theme/account_appearance.dart';
 import 'login_screen.dart';
 import 'role_home_screen.dart';
 
 /// Shows login immediately, then restores a previously stored session only
-/// after the issuer confirms the token via `/v1/identity/me`.
+/// after issuer confirmation, or a transport outage for this saved identity.
+/// An explicit authentication denial never enables offline restoration.
 class SessionGate extends StatefulWidget {
   const SessionGate({
     super.key,
@@ -63,38 +65,55 @@ class _SessionGateState extends State<SessionGate> {
     }
     _client = client;
     try {
-      final session = await client.confirm(accessToken: stored.accessToken);
-      _activate(session);
-    } on IdentitySessionException {
+      final confirmed = await client.confirm(accessToken: stored.accessToken);
+      final session = IdentitySession(
+        accessToken: confirmed.accessToken,
+        id: confirmed.id,
+        role: confirmed.role,
+        displayName: confirmed.displayName,
+        refreshToken: stored.refreshToken,
+      );
+      await _activate(session);
+    } on IdentitySessionException catch (failure) {
+      if (failure.networkUnavailable) {
+        await _activate(stored);
+        return;
+      }
+      if (failure.statusCode != 401 && failure.statusCode != 403) return;
       final refreshToken = stored.refreshToken;
       if (refreshToken == null) {
         await _store.clear();
         return;
       }
       try {
-        final deviceId = await (widget.deviceStore ?? DeviceIdentityStore.instance)
-            .readOrCreate();
+        final deviceId =
+            await (widget.deviceStore ?? DeviceIdentityStore.instance)
+                .readOrCreate();
         final session = await client.refresh(
           refreshToken: refreshToken,
           deviceId: deviceId,
         );
         await _store.write(session);
-        _activate(session);
-      } on IdentitySessionException {
-        await _store.clear();
+        await _activate(session);
+      } on IdentitySessionException catch (failure) {
+        // A known authentication rejection cannot become offline authorization.
+        // Retain storage on an outage, but require successful refresh to reopen.
+        if (failure.statusCode == 401 || failure.statusCode == 403)
+          await _store.clear();
       }
     }
   }
 
-  void _activate(IdentitySession session) {
-    if (!mounted) return;
-    // Do not replace the workspace under an active login/OTP route.
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    setState(() => _session = session);
+  Future<void> _activate(IdentitySession session) async {
+    bool stillAtGate() => mounted && ModalRoute.of(context)?.isCurrent == true;
+    // Do not replace the workspace or palette under an active login/OTP route.
+    if (!stillAtGate()) return;
+    await AppearanceScope.read(context)?.activate(session, mayApply: stillAtGate);
+    if (stillAtGate()) setState(() => _session = session);
   }
 
   Future<void> _logout() async {
-    final session = _session;
+    final session = await _store.read() ?? _session;
     final client = _client;
     if (session != null && client != null) {
       try {
@@ -112,6 +131,7 @@ class _SessionGateState extends State<SessionGate> {
       // Continue to login even if secure storage is unavailable.
     }
     if (!mounted) return;
+    AppearanceScope.read(context)?.clear();
     setState(() => _session = null);
   }
 

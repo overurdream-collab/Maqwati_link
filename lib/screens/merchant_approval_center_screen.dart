@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 
 import '../models/app_models.dart';
 import '../services/app_state.dart';
@@ -45,7 +46,7 @@ class _MerchantApprovalCenterScreenState
   Widget build(BuildContext context) {
     final c = context.colors;
     return Scaffold(
-      appBar: AppBar(
+      appBar: MaqwatiAppBar(
         title: const Text('مركز الموافقات',
             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
       ),

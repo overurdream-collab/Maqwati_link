@@ -1,0 +1,211 @@
+{
+  "started_at": "2026-12-07T19:34:15.012Z",
+  "scope": "Real Flutter web UI, isolated PostgreSQL and signed synthetic merchant/customer sessions. No Android/device or production claim.",
+  "checks": [
+    "merchant: settings routes retain navigation and return to the account",
+    "merchant: 8 theme/width variants, all main destinations, theme toggle, notifications, scroll navigation and nested financial routes",
+    "linked: settings routes retain navigation and return to the account",
+    "linked: 8 theme/width variants, all main destinations, theme toggle, notifications, scroll navigation and nested financial routes",
+    "No unhandled browser exceptions"
+  ],
+  "variants": [
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "merchant",
+      "width": 320,
+      "dark": 1,
+      "pink": 1
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "merchant",
+      "width": 430,
+      "dark": 1,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 320,
+      "dark": 1,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 0,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 1,
+      "pink": 0
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 0,
+      "pink": 1
+    },
+    {
+      "actor": "linked",
+      "width": 430,
+      "dark": 1,
+      "pink": 1
+    }
+  ],
+  "errors": [],
+  "completed_at": "2026-12-07T19:37:50.862Z",
+  "source_commit": "f34da42f63fb96897200028b36fff45d8a9ec49f",
+  "source_tree": "bb05af0179fcb9ec78176658a51976ee5b696f14",
+  "screenshots": {
+    "customer-store-0-0.png": {
+      "sha256": "1d754a13fd02016087f951eb90e34b0eecd1ec1278b85d72185d4757aa9a5df5",
+      "bytes": 77578
+    },
+    "customer-store-0-1.png": {
+      "sha256": "5e3611c7999195a73ef05f5277fd3a690d58df806b6412b2b31a90feb9411af0",
+      "bytes": 73459
+    },
+    "customer-store-1-0.png": {
+      "sha256": "0824ad51d7622e58e863de51d696709bff3725556f9c8d6d6f6ec2b2d706f694",
+      "bytes": 77031
+    },
+    "customer-store-1-1.png": {
+      "sha256": "c8406c4460c06b29a1ea617c97bc68260c1341f33e03918e215bdd111289e33d",
+      "bytes": 75157
+    },
+    "linked-320-0-0.png": {
+      "sha256": "d8688f906ffaca9d37c1fe2a98310f9f243ce0fa5c3542243104dd9603c041eb",
+      "bytes": 151705
+    },
+    "linked-320-0-1.png": {
+      "sha256": "c920fb7ba672817852c29338cb3312a1b29c07f5901812a1f8d4882989ec7e71",
+      "bytes": 153737
+    },
+    "linked-320-1-0.png": {
+      "sha256": "dc10eba2967a120cf2b1776f90b33b03dab0e451c69d9ae2ab479eb4652b8987",
+      "bytes": 144037
+    },
+    "linked-320-1-1.png": {
+      "sha256": "f7fb58b673283b863489087e109f2de18a63da90e9ee18907af4563f7e38d0b9",
+      "bytes": 156025
+    },
+    "linked-430-0-0.png": {
+      "sha256": "b892526392b4ba3c7ce513fae6fb153f9f9eb936e67b84da4c1506a571ea1215",
+      "bytes": 204954
+    },
+    "linked-430-0-1.png": {
+      "sha256": "4d501f4bcd9d143a9a4645d5eded5a7520984420921c190b9c176c9c3bdfb69e",
+      "bytes": 195178
+    },
+    "linked-430-1-0.png": {
+      "sha256": "674350a3fc3ac3054f4d6bc46c2db094bddf17693ab9a359c517fa02bab01d7e",
+      "bytes": 182352
+    },
+    "linked-430-1-1.png": {
+      "sha256": "e4175ba3e05c32f524f12a301c27e5bc2fabf4a0c6202fa292ec03f4e9bae2ed",
+      "bytes": 204512
+    },
+    "merchant-320-0-0.png": {
+      "sha256": "0940e4c11bcb2910581902ba938d6bdc6b470d7c713dfe58929164ceeba61e9b",
+      "bytes": 159277
+    },
+    "merchant-320-0-1.png": {
+      "sha256": "33b91ece3655f4a88a8ffa5d5227a41265fbd92a0b1c589c689d49d633cc80ff",
+      "bytes": 164719
+    },
+    "merchant-320-1-0.png": {
+      "sha256": "72a595726a0a6a8923b61580434978c29bd28022308f1be3eb763acab092fbe6",
+      "bytes": 158411
+    },
+    "merchant-320-1-1.png": {
+      "sha256": "64c17969f7f6a2a47af2812432dcddee17a5a5b70efa8bfe020d1bdd67028d90",
+      "bytes": 167263
+    },
+    "merchant-430-0-0.png": {
+      "sha256": "e53d17398fab51f550e25ffceb13b1d13bfdc15ac67c7686330047379e0dfcbc",
+      "bytes": 216741
+    },
+    "merchant-430-0-1.png": {
+      "sha256": "67766070aa732c1979fa5fad42a5775e0fc1056046a09d9dd28610de07c073a6",
+      "bytes": 209174
+    },
+    "merchant-430-1-0.png": {
+      "sha256": "5418025be5a1554ab2385d3c79d01e2f52f135e000028800713333466ab72dfe",
+      "bytes": 204123
+    },
+    "merchant-430-1-1.png": {
+      "sha256": "b3e203351e0646bfea8a1e58bd95adb5e23a39028a7cc4c91b1a98cf2bb3c546",
+      "bytes": 211709
+    },
+    "merchant-space-0-0.png": {
+      "sha256": "9fd710c2ecb21647755b12fb9ebdf4bb7dd2e8421b1e635c9169e30c8b8e79e0",
+      "bytes": 85378
+    },
+    "merchant-space-0-1.png": {
+      "sha256": "4ab64db985c95704f4b8d5b43542e2acf3137f198af5be6c16a3441e5dc3576e",
+      "bytes": 82814
+    },
+    "merchant-space-1-0.png": {
+      "sha256": "75c646601d55510cce961d18640e85e4171c95740c82236d99dc5d9c44ad2d96",
+      "bytes": 86497
+    },
+    "merchant-space-1-1.png": {
+      "sha256": "83d448da80dcfa2895219ba4827c910db0b636c6939daba3d46b9ecac21b40fa",
+      "bytes": 85095
+    }
+  }
+}

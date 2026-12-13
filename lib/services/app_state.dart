@@ -1,10 +1,24 @@
 import 'package:flutter/foundation.dart';
+import '../models/financial_totals.dart';
+import 'fin08_api_client.dart';
 import '../models/app_models.dart';
 import '../models/merchant_pending_models.dart';
 
-/// In-memory prototype only. Production authorization must derive identity
-/// and role from a verified server-side session.
+/// UI projection of authenticated server facts and explicitly pending local
+/// records. All authorization and financial posting remain on the server.
 class AppState {
+  Fin08HttpClaimsGateway? financialGateway;
+  bool financialMerchant = true;
+  String? financialSubject;
+  final ValueNotifier<Map<String, List<FinancialCurrencyTotals>>>
+      financialTotals = ValueNotifier(const {});
+  final ValueNotifier<Map<String, dynamic>> financialPreview =
+      ValueNotifier(const {});
+  FinancialCurrencyTotals? serverTotals(CurrencyCode unit, {String? peer}) =>
+      financialTotals.value[peer ?? '*']
+          ?.where((r) => r.currency == unit)
+          .firstOrNull;
+
   final ValueNotifier<List<CustomerModel>> customers = ValueNotifier(const []);
   final ValueNotifier<List<RelationshipModel>> relationships =
       ValueNotifier(const []);
@@ -301,6 +315,8 @@ class AppState {
       value.replaceAll(RegExp(r'[^0-9+]'), '');
 
   void dispose() {
+    financialTotals.dispose();
+    financialPreview.dispose();
     customers.dispose();
     relationships.dispose();
     movements.dispose();

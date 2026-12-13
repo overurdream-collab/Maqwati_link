@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -63,8 +64,7 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
   @override
   void initState() {
     super.initState();
-    final sanaa = BookingIntakePolicy.sanaaTime(DateTime.now());
-    _day = DateTime(sanaa.year, sanaa.month, sanaa.day + 1);
+    _day = BookingIntakePolicy.firstBookingDay(clock.now());
   }
 
   @override
@@ -73,21 +73,25 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
     super.dispose();
   }
 
+  DateTime get _effectiveDay =>
+      BookingIntakePolicy.selectableBookingDay(_day, clock.now());
+
   BookingEligibility get _eligibility => BookingIntakePolicy.check(
     settings: widget.intakeSettings,
     merchantId: widget.merchantId,
     customerId: widget.customerId,
     customers: widget.customers,
     relationships: widget.relationships,
-    now: DateTime.now(),
-    bookingDay: _day,
+    now: clock.now(),
+    bookingDay: _effectiveDay,
   );
 
   Future<void> _pickDay() async {
+    final instant = clock.now();
     final date = await showDatePicker(
       context: context,
-      initialDate: _day,
-      firstDate: DateTime(2025),
+      initialDate: BookingIntakePolicy.selectableBookingDay(_day, instant),
+      firstDate: BookingIntakePolicy.firstBookingDay(instant),
       lastDate: DateTime(2100),
       helpText: 'اختيار يوم الاستلام',
     );
@@ -118,7 +122,7 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
         ClientBookingRequest(
           merchantId: widget.merchantId!,
           customerId: widget.customerId!,
-          day: _day,
+          day: _effectiveDay,
           item: _item.text.trim(),
           bundles: int.parse(_quantity.text),
           pickupTime: _pickup.text,
@@ -144,6 +148,7 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final eligibility = _eligibility;
+    final day = _effectiveDay;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -154,18 +159,18 @@ class _ClientStoreBookingSheetState extends State<ClientStoreBookingSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('احجز طلبك للغد', style: TextStyle(
+              Text('احجز طلبك', style: TextStyle(
                 color: c.petrol, fontSize: 19,
                 fontWeight: FontWeight.w900)),
               const SizedBox(height: 5),
-              Text('الحجز متاح فقط لعملاء هذا التاجر المعتمدين.',
+              Text('من الساعة ٣ عصرًا بتوقيت صنعاء تُسجّل الحجوزات لليوم التالي. الحجز للعملاء المرتبطين فقط.',
                   style: TextStyle(color: c.muted, fontSize: 11)),
               const SizedBox(height: 13),
               OutlinedButton.icon(
                 key: const Key('client_booking_day'),
                 onPressed: _pickDay,
                 icon: const Icon(Icons.calendar_month_outlined),
-                label: Text('${_day.year}/${_day.month}/${_day.day}'),
+                label: Text('${day.year}/${day.month}/${day.day}'),
               ),
               const SizedBox(height: 10),
               TextFormField(

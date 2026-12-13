@@ -197,12 +197,29 @@ class MovementModel {
     this.referenceMovementId,
     this.updatedAt,
     this.statusOverride,
+    this.pendingReason,
+    this.nextActor,
+    this.localState,
   }) : approvals = List.unmodifiable(approvals) {
     if (amount <= Decimal.zero) {
       throw ArgumentError.value(amount, 'amount', 'Amount must be positive.');
     }
   }
 
+  final String? pendingReason, nextActor, localState;
+  String? get pendingExplanation {
+    if(status!=MovementStatus.pending)return null;
+    if(localState=='needs_review')return 'محفوظ على الجهاز — يحتاج مراجعة سبب رفض الإرسال';
+    return switch(pendingReason){
+      'upload'=>'محفوظ على الجهاز — بانتظار الإرسال للخادم',
+      'registration'=>'العميل غير مسجل — بانتظار توثيق حسابه',
+      'relationship'=>nextActor=='merchant'?'بانتظار موافقة التاجر على الارتباط':'بانتظار موافقة العميل على الارتباط',
+      'amendment'=>'طلب تعديل بانتظار رد التاجر',
+      'merchant_approval'=>'بانتظار موافقة التاجر على التسديد',
+      'customer_approval'=>'بانتظار موافقة العميل على العملية',
+      _=>null
+    };
+  }
   final String id;
   final String relationshipId;
   final String customerId;
@@ -257,6 +274,7 @@ class MovementModel {
         createdAt: createdAt,
         approvals: approvals ?? this.approvals,
         description: description,
+        pendingReason:pendingReason,nextActor:nextActor,localState:localState,
         rejectedReason: rejectedReason ?? this.rejectedReason,
         referenceMovementId: referenceMovementId ?? this.referenceMovementId,
         updatedAt: updatedAt ?? this.updatedAt,

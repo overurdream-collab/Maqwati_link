@@ -26,3 +26,7 @@ android/.kotlin/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local verification output (tools are installed outside the source tree)
+.audit/
+__pycache__/

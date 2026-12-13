@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:http/http.dart' as http;
 
 import '../services/identity_session_client.dart';
@@ -61,7 +62,7 @@ class _VerifiedFin08OverviewScreenState extends State<VerifiedFin08OverviewScree
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('بيانات الحساب من الخادم')),
+    appBar: MaqwatiAppBar(title: const Text('بيانات الحساب من الخادم')),
     body: FutureBuilder<_ReadSnapshot>(
       future: _snapshot,
       builder: (context, snapshot) {

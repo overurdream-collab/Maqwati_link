@@ -1,7 +1,10 @@
 import 'dart:typed_data';
+import 'dart:async';
+import '../services/financial_statement.dart';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import '../widgets/maqwati_navigation.dart';
 import 'package:clock/clock.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -9,9 +12,14 @@ import '../models/app_models.dart';
 import '../services/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/premium_tokens.dart';
+import '../widgets/customers/customer_statement_columns.dart';
 import '../widgets/customers/customer_statement_calculator.dart';
 import '../widgets/customers/customer_statement_pdf.dart';
 import '../widgets/finance_display.dart';
+import '../widgets/customers/merchant_claim_dialog.dart';
+import '../widgets/customers/merchant_currency_balance_strip.dart';
+import '../services/fin08_api_client.dart';
+import '../services/movement_calculator.dart';
 
 /// Customer details body. Lives inside MerchantAppShell so the previously
 /// approved top toolbar, night theme, and five-item bottom bar stay visible.
@@ -22,6 +30,8 @@ class CustomerDetailsScreen extends StatefulWidget {
     required this.state,
     required this.onBack,
     this.merchantId,
+    this.claimsGateway,
+    this.onClaimSaved,
     this.initialCurrency = CurrencyCode.yer,
   });
 
@@ -29,6 +39,8 @@ class CustomerDetailsScreen extends StatefulWidget {
   final AppState state;
   final VoidCallback onBack;
   final String? merchantId;
+  final Fin08ClaimsGateway? claimsGateway;
+  final Future<void> Function()? onClaimSaved;
   final CurrencyCode initialCurrency;
 
   @override
@@ -41,7 +53,61 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   late DateTime _from;
   late DateTime _to;
   Uint8List? _temporaryAvatar;
-  bool _busy = false;
+  bool _busy = false, _serverLoading = false, _serverAgain = false;
+  String? _serverError;
+  bool _enteringClaim = false;
+  FinancialStatementReader? _reader;
+  StreamSubscription<Map<String, dynamic>>? _events;
+  @override
+  void dispose() {
+    unawaited(_events?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _loadServer({bool more = false}) async {
+    final gateway = widget.state.financialGateway;
+    if (gateway == null) return;
+    if (_serverLoading) {
+      _serverAgain = true;
+      return;
+    }
+    setState(() => _serverLoading = true);
+    try {
+      final reader = more
+          ? _reader!
+          : FinancialStatementReader(
+              gateway,
+              contactId: widget.customer.id,
+              subject: widget.state.financialSubject!,
+              merchant: true,
+              currency: _currency,
+              from: _date(_from),
+              to: _date(_to),
+              filter: _status,
+            );
+      await reader.load(more: more);
+      if (mounted &&
+          reader.currency == _currency &&
+          reader.from == _date(_from) &&
+          reader.to == _date(_to) &&
+          reader.filter == _status) {
+        setState(() {
+          _reader = reader;
+          _serverError = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _serverError = e.toString());
+    } finally {
+      if (mounted) {
+        setState(() => _serverLoading = false);
+        if (_serverAgain) {
+          _serverAgain = false;
+          unawaited(_loadServer());
+        }
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -50,6 +116,49 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     final today = clock.now();
     _from = DateTime(today.year, 1, 1);
     _to = DateTime(today.year, 12, 31);
+    _events = widget.state.financialGateway?.financialEvents.listen((data) {
+      if ((data['contacts'] as List? ?? [])
+              .any((c) => c['contact_id'] == widget.customer.id) ||
+          (data['removed_contacts'] as List? ?? [])
+              .contains(widget.customer.id) ||
+          data['reset'] == true) unawaited(_loadServer());
+    });
+    if (widget.state.financialGateway != null) unawaited(_loadServer());
+  }
+
+  Future<void> _addClaim(CustomerModel customer, MovementType type) async {
+    final gateway = widget.claimsGateway;
+    if (gateway == null || _enteringClaim) return;
+    setState(() => _enteringClaim = true);
+    try {
+      final receipt = await showMerchantClaimDialog(context,
+          gateway: gateway,
+          contact: Fin08MerchantContact(
+              id: customer.id,
+              name: customer.name,
+              phone: customer.phone,
+              createdAt: customer.createdAt),
+          type: type,
+          initialCurrency: _currency);
+      if (receipt == null || !mounted) return;
+      final warning = receipt.creditWarning;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+        receipt.localQueued
+            ? 'حُفظت العملية على الجهاز، بانتظار المزامنة. لم يتغير الرصيد المعتمد.'
+            : warning != null
+                ? 'أُرسلت العملية؛ تنبيه: المبلغ المتوقع ${warning.projected} ${warning.currency.name.toUpperCase()} يتجاوز الحد ${warning.limit}.'
+                : receipt.ledgerPosted
+                    ? 'أكد الخادم اعتماد العملية في الرصيد.'
+                    : 'أُرسلت العملية وتحفظ خارج الرصيد المعتمد حتى استيفاء شروطها.',
+      )));
+      if (!receipt.localQueued) {
+        await widget.onClaimSaved?.call();
+        if (mounted) await _loadServer();
+      }
+    } finally {
+      if (mounted) setState(() => _enteringClaim = false);
+    }
   }
 
   Future<void> _chooseDate(bool start) async {
@@ -62,6 +171,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     );
     if (!mounted || selected == null) return;
     setState(() {
+      _reader = null;
+      _serverError = null;
       if (start) {
         _from = selected;
         if (_to.isBefore(_from)) _to = _from;
@@ -70,6 +181,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         if (_from.isAfter(_to)) _from = _to;
       }
     });
+    unawaited(_loadServer());
   }
 
   Future<void> _changePhoto() async {
@@ -107,22 +219,40 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      if (share) {
-        await CustomerStatementPdf.share(
-            customer: customer,
-            statement: statement,
-            feminine: context.premium.feminineIdentity);
-      } else {
-        await CustomerStatementPdf.export(
-            customer: customer,
-            statement: statement,
-            feminine: context.premium.feminineIdentity);
+      if (widget.state.financialGateway != null) {
+        final reader = FinancialStatementReader(widget.state.financialGateway!,
+            contactId: customer.id,
+            subject: widget.state.financialSubject!,
+            merchant: true,
+            currency: _currency,
+            from: _date(_from),
+            to: _date(_to),
+            filter: _status);
+        await reader.loadAll();
+        if (!reader.statement.serverVerified)
+          throw StateError(
+              'الاتصال مطلوب لاستخراج كشف كامل من الخادم. القيود المحلية غير المرسلة تبقى منفصلة.');
+        statement = reader.statement;
       }
-    } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر إعداد ملف PDF. $error')),
-      );
+      final feminine = context.premium.feminineIdentity;
+      final completed = share
+          ? await CustomerStatementPdf.share(
+              customer: customer, statement: statement, feminine: feminine)
+          : await CustomerStatementPdf.export(
+              customer: customer, statement: statement, feminine: feminine);
+      if (!completed && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(share
+              ? 'لم تُفتح مشاركة كشف الحساب.'
+              : 'لم يُحفظ ملف PDF.')),
+        );
+      }
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('تعذر إصدار كشف PDF. تأكد من الاتصال لاستخراج كشف الخادم، أو جرّب الحفظ بدلاً من المشاركة.'),
+      ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -147,21 +277,24 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         widget.state.customers,
         widget.state.relationships,
         widget.state.movements,
+        widget.state.financialTotals,
       ]),
       builder: (context, _) {
         final customers = widget.state.customers.value;
         final candidates = customers.where((e) => e.id == widget.customer.id);
         final customer = candidates.isEmpty ? null : candidates.first;
-        final statement = CustomerStatementCalculator.calculate(
-          customerId: widget.customer.id,
-          merchantId: widget.merchantId,
-          currency: _currency,
-          from: _from,
-          to: _to,
-          relationships: widget.state.relationships.value,
-          movements: widget.state.movements.value,
-          filter: _status,
-        );
+        final statement = _reader?.statement ??
+            CustomerStatementCalculator.calculate(
+              customerId: widget.customer.id,
+              merchantId: widget.merchantId,
+              currency: _currency,
+              from: _from,
+              to: _to,
+              relationships: widget.state.relationships.value,
+              movements: widget.state.movements.value,
+              filter: _status,
+              includeUnlinked: widget.state.financialGateway != null,
+            );
         return ListView(
           key: const Key('customer_detail_scroll'),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 27),
@@ -170,7 +303,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             const SizedBox(height: 13),
             if (customer == null ||
                 customer.accountStatus != AccountStatus.active ||
-                !statement.hasApprovedRelationship) ...[
+                (widget.state.financialGateway == null &&
+                    !statement.hasApprovedRelationship)) ...[
               _surface(
                   c,
                   Column(
@@ -188,15 +322,61 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             ] else ...[
               _profile(c, customer),
               const SizedBox(height: 12),
-              _period(c),
-              const SizedBox(height: 12),
               _currencySection(c),
+              if (widget.claimsGateway != null) ...[
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  FilledButton.icon(
+                    key: const Key('customer_details_add_debt'),
+                    onPressed: _enteringClaim
+                        ? null
+                        : () => _addClaim(customer, MovementType.debt),
+                    icon: const Icon(Icons.add),
+                    label: const Text('إضافة دين'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('customer_details_add_payment'),
+                    onPressed: _enteringClaim
+                        ? null
+                        : () => _addClaim(customer, MovementType.payment),
+                    icon: const Icon(Icons.payments_outlined),
+                    label: const Text('تسجيل تسديد'),
+                  ),
+                ]),
+                for (final movement in widget.state.movements.value.where((m) =>
+                    m.customerId == customer.id &&
+                    m.merchantId == widget.merchantId &&
+                    m.currency == _currency &&
+                    m.localState != null))
+                  Text(
+                    '${movement.type == MovementType.debt ? 'دين' : 'تسديد'} '
+                    '${FinanceDisplay.amount(movement.amount)} ${FinanceDisplay.currencyCode(movement.currency)}: '
+                    '${movement.localState == 'needs_review' ? 'يحتاج مراجعة المزامنة' : 'على الجهاز، بانتظار تأكيد المزامنة'}',
+                    key: ValueKey('customer_local_claim_${movement.id}'),
+                    style: TextStyle(color: c.pendingText),
+                  ),
+              ],
+              const SizedBox(height: 12),
+              _period(c),
               const SizedBox(height: 12),
               _statusSection(c),
               const SizedBox(height: 12),
-              _transactionsSection(c, statement),
+              if (_serverLoading) const LinearProgressIndicator(),
+              if (_serverError != null)
+                Text(_serverError!, style: TextStyle(color: c.danger)),
+              if (widget.state.financialGateway == null || _reader != null)
+                _transactionsSection(c, statement),
+              if (_reader != null && !_reader!.complete)
+                TextButton(
+                    onPressed:
+                        _serverLoading ? null : () => _loadServer(more: true),
+                    child: const Text('تحميل المزيد من الحركات')),
+              if (_reader != null && !_reader!.complete)
+                const Text(
+                    'الأرصدة تشمل الفترة كاملة؛ القائمة تعرض الصفحات المحمّلة. التصدير يجلب كشف الفترة كاملًا.'),
               const SizedBox(height: 12),
-              _summarySection(c, statement),
+              if (widget.state.financialGateway == null || _reader != null)
+                _summarySection(c, statement),
               const SizedBox(height: 13),
               _reportButtons(c, customer, statement),
             ],
@@ -208,21 +388,11 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
 
   Widget _pageHeading(AppThemeColors c) => Row(
         children: [
-          Container(
-            width: 35,
-            height: 35,
-            decoration: BoxDecoration(
-              color: c.pale,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: IconButton(
-              key: const Key('customer_details_back'),
-              tooltip: 'العودة للعملاء',
-              padding: EdgeInsets.zero,
-              icon:
-                  Icon(Icons.arrow_forward_rounded, color: c.petrol, size: 19),
-              onPressed: widget.onBack,
-            ),
+          MaqwatiBackButton(
+            key: const Key('customer_details_back'),
+            tooltip: 'العودة للعملاء',
+            color: c.petrol,
+            onPressed: widget.onBack,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -256,9 +426,12 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         ],
       );
 
-  Widget _surface(AppThemeColors c, Widget child) => Container(
+  Widget _surface(AppThemeColors c, Widget child,
+          {Key? key, bool tinted = false}) =>
+      Container(
+        key: key,
         decoration: BoxDecoration(
-          color: c.card,
+          color: tinted ? c.pale : c.card,
           borderRadius: BorderRadius.circular(17),
           border: Border.all(color: c.cardBorder),
           boxShadow: AppColors.cardShadow,
@@ -271,12 +444,12 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         children: [
           Icon(icon, color: c.petrol, size: 16),
           const SizedBox(width: 6),
-          Text(title,
+          Expanded(child: Text(title,
               style: TextStyle(
                 fontSize: 12,
                 color: c.petrol,
                 fontWeight: FontWeight.w900,
-              )),
+              ))),
         ],
       );
 
@@ -354,7 +527,9 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               ],
             ),
           ],
-        ));
+        ),
+        key: const Key('customer_profile_card'),
+        tinted: true);
   }
 
   Widget _info(AppThemeColors c, String label, String value) => Column(
@@ -432,89 +607,62 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         ),
       );
 
+  Map<CurrencyCode, Decimal> _approvedBalances() {
+    final id = widget.customer.id;
+    if (widget.state.financialGateway != null) {
+      return {
+        for (final total in widget.state.financialTotals.value[id] ?? const [])
+          total.currency: total.balance,
+      };
+    }
+    final merchant = widget.merchantId;
+    final approvedRelations = widget.state.relationships.value
+        .where(
+          (r) =>
+              r.customerId == id &&
+              r.merchantId == merchant &&
+              r.status == RelationshipStatus.approved,
+        )
+        .map((r) => r.id)
+        .toSet();
+    return MovementCalculator.balancesByCurrency(
+      widget.state.movements.value.where(
+        (m) =>
+            m.merchantId == merchant &&
+            approvedRelations.contains(m.relationshipId),
+      ),
+      customerId: id,
+    );
+  }
+
   Widget _currencySection(AppThemeColors c) => _surface(
-      c,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeader(c, Icons.currency_exchange_rounded, 'العملة'),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 96 * MediaQuery.textScalerOf(context).scale(1),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: CurrencyCode.values.length,
-              separatorBuilder: (context, index) => const SizedBox(width: 9),
-              itemBuilder: (context, i) {
-                final currency = CurrencyCode.values[i];
-                final selected = _currency == currency;
-                return InkWell(
-                  key: Key('statement_currency_${currency.name}'),
-                  onTap: () => setState(() => _currency = currency),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 139 * MediaQuery.textScalerOf(context).scale(1),
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: selected ? c.pale : c.card,
-                      border: Border.all(
-                        color: selected ? c.petrol : c.cardBorder,
-                        width: selected ? 2 : 1,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                            currency == CurrencyCode.yer
-                                ? 'العملة الافتراضية'
-                                : currency == CurrencyCode.sar
-                                    ? 'عملة خليجية'
-                                    : 'عملة دولية',
-                            style: TextStyle(color: c.muted, fontSize: 9)),
-                        const SizedBox(height: 5),
-                        Text(FinanceDisplay.currencyName(currency),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.text,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12,
-                            )),
-                        const Spacer(),
-                        Text(FinanceDisplay.currencyCode(currency),
-                            style: TextStyle(
-                              color: c.petrol,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 12,
-                            )),
-                      ],
-                    ),
-                  ),
-                );
+        c,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sectionHeader(
+              c,
+              Icons.currency_exchange_rounded,
+              'رصيد العميل المعتمد',
+            ),
+            const SizedBox(height: 8),
+            MerchantCurrencyBalanceStrip(
+              key: const Key('customer_balance_header'),
+              balances: _approvedBalances(),
+              keyPrefix: 'statement_currency',
+              selected: _currency,
+              onSelect: (currency) {
+                if (_currency == currency) return;
+                setState(() {
+                  _currency = currency;
+                  _reader = null;
+                });
+                unawaited(_loadServer());
               },
             ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final currency in CurrencyCode.values) ...[
-                Container(
-                  height: 7,
-                  width: currency == _currency ? 16 : 7,
-                  decoration: BoxDecoration(
-                    color: currency == _currency ? c.petrol : c.cardBorder,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
-            ],
-          ),
-        ],
-      ));
+          ],
+        ),
+      );
 
   Widget _statusSection(AppThemeColors c) {
     const filters = <(MovementStatus?, String)>[
@@ -544,7 +692,13 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     borderRadius: BorderRadius.circular(9),
                     child: InkWell(
                       key: Key('statement_filter_${filter.$1?.name ?? 'all'}'),
-                      onTap: () => setState(() => _status = filter.$1),
+                      onTap: () {
+                        setState(() {
+                          _status = filter.$1;
+                          _reader = null;
+                        });
+                        unawaited(_loadServer());
+                      },
                       borderRadius: BorderRadius.circular(9),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 11),
@@ -606,41 +760,35 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               ),
             ]),
             const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: 700,
-                child: Column(
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: c.pale,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: _transactionCells(
-                        c,
-                        [
-                          'التاريخ',
-                          'البيان أو الوصف',
-                          'النوع',
-                          'المبلغ',
-                          'الحالة'
-                        ],
-                        header: true,
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                key: const Key('customer_statement_table'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.pale,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: _transactionCells(
+                      c,
+                      [for (final column in CustomerStatementColumn.values)
+                        column.title],
+                      header: true,
+                    ),
+                  ),
+                  if (statement.rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'لا توجد عمليات تطابق خيارات الكشف المحددة.',
+                        style: TextStyle(color: c.muted, fontSize: 11),
                       ),
                     ),
-                    if (statement.rows.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(19),
-                        child: Text(
-                          'لا توجد عمليات تطابق خيارات الكشف المحددة.',
-                          style: TextStyle(color: c.muted, fontSize: 11),
-                        ),
-                      ),
-                    for (final movement in statement.rows)
-                      _transactionRow(c, movement),
-                  ],
-                ),
+                  for (final movement in statement.rows)
+                    _transactionRow(c, movement),
+                ],
               ),
             ),
           ],
@@ -653,26 +801,30 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     bool header = false,
     List<Color>? colors,
   }) {
-    final widths = [105.0, 228.0, 78.0, 150.0, 130.0];
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (var i = 0; i < values.length; i++)
-          SizedBox(
-            width: widths[i],
+        for (final column in CustomerStatementColumn.values)
+          Expanded(
+            flex: column.weight,
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 7,
-                vertical: 11,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
               child: Text(
-                values[i],
-                maxLines: header ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
+                values[column.index],
+                key: header ? ValueKey('statement_column_${column.name}') : null,
+                textDirection: !header &&
+                    (column == CustomerStatementColumn.date ||
+                        column == CustomerStatementColumn.amount)
+                    ? TextDirection.ltr
+                    : TextDirection.rtl,
+                textAlign: column == CustomerStatementColumn.description
+                    ? TextAlign.start
+                    : TextAlign.center,
                 style: TextStyle(
-                  color:
-                      header ? c.petrol : (colors == null ? c.text : colors[i]),
+                  color: header ? c.petrol : (colors?[column.index] ?? c.text),
                   fontWeight: header ? FontWeight.w900 : FontWeight.w600,
-                  fontSize: header ? 11 : 10,
+                  fontSize: 10,
+                  height: 1.3,
                 ),
               ),
             ),
@@ -697,16 +849,16 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             m.description?.trim().isNotEmpty == true
                 ? m.description!
                 : (type ? 'تسجيل دين' : 'تسديد'),
-            type ? 'دين' : 'تسديد',
             '${FinanceDisplay.amount(m.amount)} ${FinanceDisplay.currencyCode(m.currency)}',
             _statusLabel(m.status),
+            type ? 'دين' : 'تسديد',
           ],
           colors: [
             c.muted,
             c.text,
-            c.text,
             type ? c.danger : c.success,
             stateColor,
+            c.text,
           ],
         ),
         Divider(height: 1, color: c.cardBorder),
@@ -791,12 +943,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           CustomerStatement statement) =>
       Row(children: [
         Expanded(
-            child: Container(
-          decoration: BoxDecoration(
-            gradient: context.premium.accessibleAction,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: FilledButton.icon(
+            child: FilledButton.icon(
             key: const Key('statement_export_pdf'),
             onPressed: _busy
                 ? null
@@ -804,13 +951,13 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
             label: Text(_busy ? 'جارٍ الإعداد' : 'تصدير PDF'),
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              foregroundColor: Colors.white,
-              shadowColor: Colors.transparent,
               minimumSize: const Size.fromHeight(47),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
-        )),
+        ),
         const SizedBox(width: 8),
         Expanded(
             child: OutlinedButton.icon(

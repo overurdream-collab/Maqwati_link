@@ -43,6 +43,10 @@ void main() {
 
   testWidgets('customer balances include approved operations per currency only',
       (tester) async {
+    tester.view.physicalSize = const Size(390, 950);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final state = AppState();
     addTearDown(state.dispose);
     final date = DateTime(2026, 11, 17);
@@ -150,31 +154,30 @@ void main() {
       ),
     ));
 
-    // The new home puts a full-width 16:9 banner above a *lazy* PageView.
-    // Bring the currency pager into view before testing its content.
-    await tester.drag(find.byType(ListView).first, const Offset(0, -260));
+    // Swiping and direct selectors reveal the same scoped balances.
+    final carousel = find.byKey(const Key('home_currency_carousel'));
+    await tester.scrollUntilVisible(carousel, 120, scrollable: find.byType(Scrollable).first);
+    Finder amount(String code, String value) => find.descendant(
+      of: find.byKey(ValueKey('home_currency_$code')).hitTestable(),
+      matching: find.text(value),
+    );
+    expect(amount('yer', '700'), findsOneWidget,
+        reason: '1000 approved debt minus 300 approved payment; rejected debt is excluded.');
+    expect(find.textContaining('المعلّق خارج الرصيد 130', findRichText: true),
+        findsOneWidget,
+        reason: '90 + 40 pending YER remains visible without entering the approved balance.');
+    final rtl = Directionality.of(tester.element(carousel)) == TextDirection.rtl;
+    await tester.drag(carousel, Offset(tester.getSize(carousel).width *
+        (rtl ? .7 : -.7), 0));
     await tester.pumpAndSettle();
-    final pager = find.byKey(const Key('customer_currency_pager'));
-    expect(pager, findsOneWidget);
-
-    expect(find.byKey(const Key('customer_balance_yer')), findsOneWidget);
-    expect(find.textContaining('700 ﷼'), findsOneWidget,
-        reason: 'Only 1000 approved debt minus 300 approved payment = 700 YER. Rejected debt is excluded.');
-    expect(find.textContaining('130'), findsOneWidget,
-        reason: '90 + 40 pending YER remain visible without entering the approved balance.');
-
-    // SAR and USD are separate pages, not simultaneously rendered cards.
-    await tester.drag(pager, const Offset(-420, 0));
+    expect(amount('sar', '150'), findsOneWidget);
+    expect(find.textContaining('المسدد المعتمد 50', findRichText: true), findsOneWidget);
+    final usdSelector = find.byKey(const Key('home_currency_select_usd'));
+    await tester.ensureVisible(usdSelector);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('customer_balance_sar')), findsOneWidget);
-    expect(find.textContaining('150 ر.س'), findsOneWidget,
-        reason: '200 approved debt minus 50 approved payment = 150 SAR.');
-
-    await tester.drag(pager, const Offset(-420, 0));
+    await tester.tap(usdSelector);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('customer_balance_usd')), findsOneWidget);
-    expect(find.textContaining('5 '), findsOneWidget,
-        reason: 'Five approved USD must remain independent of YER and SAR.');
+    expect(amount('usd', '5'), findsOneWidget);
   });
 
   testWidgets('discover keeps store opening and booking availability independent',
