@@ -538,6 +538,19 @@
         "server/test/notifications_inbox.integration.test.mjs"
       ],
       "next_action": "المراجعة المستقلة تسبق أي نقل للابتوب؛ لا نشر، ولم تُفحص نسخة الهاتف أو الإشعارات الخارجية."
+    },
+    {
+      "id": "LD01",
+      "title": "تجربة دعم عربية منفصلة باستخدام LibreDesk",
+      "status": "verified",
+      "source_commit": "51f01d6554f9885c41d27125757a544ef3829605",
+      "record": "docs/handover/steps/STEP-20261214-01-libredesk-support.md",
+      "evidence": [
+        "qa/libredesk-support/smoke.py",
+        "test/services/support_pilot_test.dart",
+        "test/widgets/account_settings_page_test.dart"
+      ],
+      "next_action": "تحقق على جهاز وصلاحيات موظف محدود قبل أي استخدام حقيقي."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

@@ -1,5 +1,7 @@
 # سجل التنفيذ — مقوتي لينك
 
+[LibreDesk: تجربة دعم مقوتي، بلا نشر](handover/steps/STEP-20261214-01-libredesk-support.md)
+
 ## 10 ديسمبر 2026 — طلب الارتباط في الرئيسية والتنبيهات
 
 [التنفيذ والتحقق](handover/steps/STEP-20261210-02-relationship-arrival-home.md).

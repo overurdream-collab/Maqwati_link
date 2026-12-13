@@ -1,5 +1,7 @@
 # حالة التنفيذ الحالية — 7 ديسمبر 2026
 
+[LibreDesk: تجربة دعم مقوتي، بلا نشر](handover/steps/STEP-20261214-01-libredesk-support.md)
+
 **متابعة 10 ديسمبر (طلبات الارتباط):**
 
 [التنفيذ والتحقق](handover/steps/STEP-20261210-02-relationship-arrival-home.md).
