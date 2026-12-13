@@ -1,0 +1,65 @@
+name: Three-currency release ledger load
+on:
+  push:
+    branches: [review/pr2-three-currency-load]
+permissions:
+  contents: read
+jobs:
+  load:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [http, sql]
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: finqa
+          POSTGRES_PASSWORD: synthetic_ledger_only
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U finqa -d postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      PGPASSWORD: synthetic_ledger_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify only test tooling differs from exact PR candidate
+        run: |
+          test "$(git rev-parse HEAD^)" = 'd8000109df7f78898b8e23cc07bbb02a56b193de'
+          git diff --exit-code HEAD^ HEAD -- server/src server/sql server/package.json server/package-lock.json lib android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: server
+      - name: Run authenticated concurrent HTTP with three approved currencies
+        if: matrix.mode == 'http'
+        env:
+          HTTP_LEDGER_DATABASE_URL: postgres://finqa:synthetic_ledger_only@127.0.0.1:5432/maqwati_http_ledger
+        run: |
+          createdb -h 127.0.0.1 -U finqa maqwati_http_ledger
+          node server/scripts/release-three-currency-http.mjs
+      - name: Reconcile 800000 synthetic SQL operations with all three approved currencies
+        if: matrix.mode == 'sql'
+        env:
+          FIN_SCALE_DATABASE_URL: postgres://finqa:synthetic_ledger_only@127.0.0.1:5432/maqwati_scale
+          FIN_SCALE_CUSTOMERS: '100000'
+        run: |
+          createdb -h 127.0.0.1 -U finqa maqwati_scale
+          node server/scripts/release-three-currency-sql.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: three-currency-${{ matrix.mode }}
+          path: .audit/financial-cycle/*.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
