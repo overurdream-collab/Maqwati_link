@@ -91,7 +91,7 @@ void main() {
       tester
           .widget<Text>(find.byKey(const Key('customer_studio_product_price')))
           .data,
-      allOf(contains('5'), contains('7'), contains('السعر')),
+      'السعر: من 5,000 إلى 7,000 YER',
     );
     expect(find.text('الوزن: 250 جم'), findsOneWidget);
     expect(find.byKey(const Key('customer_studio_gallery_0')), findsOneWidget);
