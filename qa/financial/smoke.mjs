@@ -57,6 +57,32 @@ async function decideFirst(page,accept=true){
  await page.getByRole('alertdialog').getByRole('button',{name:'تأكيد',exact:true}).dispatchEvent('click');
  await page.getByRole('alertdialog').waitFor({state:'hidden'});
 }
+async function approveLinkedDebt(page, actor, marker, currency, amount) {
+ const row=page.getByRole('group',{name:new RegExp(marker)}).last();
+ const data=await state();
+ const claim=data.snapshots.merchant.records.items.find(item=>item.description===marker);
+ assert.ok(claim, 'Merchant has saved '+marker);
+ const assertUnposted=async()=>{
+   const current=await state();
+   assert.equal(balance(current.snapshots[actor],currency),'0.0000');
+   assert.equal(balance(current.snapshots.merchant,currency),'0.0000');
+   assert.equal(current.movements.filter(m=>m.source_claim_id===claim.id).length,0);
+ };
+ await assertUnposted();
+ assert.equal(await row.count(),0,'Debt hidden before relationship acceptance');
+ await approvals(page,true);
+ await decideFirst(page);
+ await approvals(page);
+ await row.waitFor();
+ await assertUnposted();
+ await decideFirst(page);
+ await eventually(async()=>{
+   const current=await state();
+   assert.equal(balance(current.snapshots[actor],currency),amount);
+   assert.equal(balance(current.snapshots.merchant,currency),amount);
+   assert.equal(current.movements.filter(m=>m.source_claim_id===claim.id).length,1);
+ });
+}
 function balance(snapshot,currency){const value=snapshot.currencies.find(r=>r.currency===currency).balance;return value==='0'?'0.0000':value;}
 try {
  const merchant=await open('merchant'),customer=await open('linked');
@@ -76,20 +102,13 @@ try {
  check('Customer approval posts one canonical debt and updates the merchant currency card without manual refresh');
  const pending=await open('pending');await approvals(pending);
  await debt(merchant,'عميل بانتظار الارتباط','50.0002','SAR','UI-PENDING-LINK');
- await pending.getByRole('group',{name:/UI-PENDING-LINK/}).last().waitFor();
- await decideFirst(pending);
- data=await state();assert.equal(balance(data.snapshots.pending,'SAR'),'0.0000');
- await approvals(pending,true);await decideFirst(pending);
- await eventually(async()=>{const data=await state();assert.equal(balance(data.snapshots.pending,'SAR'),'50.0002');assert.equal(balance(data.snapshots.merchant,'SAR'),'50.0002');});
- check('A registered pending customer has independent financial and relationship decisions; one decision alone never posts money');
+ await approveLinkedDebt(pending,'pending','UI-PENDING-LINK','SAR','50.0002');
+ check('Pending customer sees the debt after accepting the link and posts it only by a separate debt approval');
  await debt(merchant,'عميل ينضم لاحقًا','77.0003','USD','UI-BEFORE-SIGNUP');
  data=await state();assert.ok(data.snapshots.merchant.records.items.some(r=>r.description==='UI-BEFORE-SIGNUP'&&r.pending_reason==='registration'));
  await fetch(base+'/qa/verify-late');
  const late=await open('late');await approvals(late);
- await late.getByRole('group',{name:/UI-BEFORE-SIGNUP/}).last().waitFor();
- await decideFirst(late);data=await state();assert.equal(balance(data.snapshots.late,'USD'),'0.0000');
- await approvals(late,true);await decideFirst(late);
- await eventually(async()=>{const data=await state();assert.equal(balance(data.snapshots.late,'USD'),'77.0003');assert.equal(data.movements.filter(r=>r.customer_id===data.actors.late.id).length,1);});
+ await approveLinkedDebt(late,'late','UI-BEFORE-SIGNUP','USD','77.0003');
  check('An unregistered contact keeps its debt, receives it after verified joining, and approves the relationship and debt without loss or duplicate posting');
  await debt(merchant,'عميل مرتبط','12.0004','USD','UI-REJECTED');
  await customer.getByRole('group',{name:/UI-REJECTED/}).last().waitFor();
