@@ -26,11 +26,16 @@ try {
       await page.mouse.wheel(0, 1900);
       await page.waitForTimeout(150);
     }
+    console.log('REPORT_DIAG start actor:',actor);
     const queried = page.waitForResponse(response =>
       new URL(response.url()).searchParams.get('report') === '1');
     const pending = page.waitForEvent('download', {timeout: 30000});
+    // Observe failures immediately so teardown cannot mask the original error.
+    void queried.catch(() => {});
+    void pending.catch(() => {});
     await button.dispatchEvent('click');
     const response = await queried;
+    console.log('REPORT_DIAG response status:',response.status());
     assert.ok(response.ok(), await response.text());
     const query = new URL(response.url()).searchParams;
     assert.match(query.get('from'), /^\d{4}-\d{2}-\d{2}$/);
@@ -38,6 +43,7 @@ try {
     assert.ok(query.get('from') <= query.get('to'));
     assert.equal(query.get('currency'), null);
     const data = await response.json();
+    console.log('REPORT_DIAG rows:',data.items?.length,'has next page:',Boolean(data.next_cursor),'has report version:',Boolean(data.report_version));
     assert.match(data.report_version, /^\d+$/);
     assert.equal(data.items.length, 60);
     const file = await pending;
