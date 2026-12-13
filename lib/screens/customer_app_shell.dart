@@ -506,6 +506,7 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
               if (_studioOpened)
                 CustomerStudioScreen(
                   posts: widget.studioPosts,
+                  onOpenMerchant: _openStudioMerchant,
                   bookings: _bookings,
                   verifiedSession: _canViewPrivateData,
                   bookingsLoading: _bookingsLoading,
@@ -584,6 +585,34 @@ class _CustomerAppShellState extends State<CustomerAppShell> {
         .then((_) {
       if (mounted) _loadProjection();
     });
+  }
+
+  void _openStudioMerchant(CustomerStudioPost post) {
+    final customerId = widget.customerId;
+    if (_canViewPrivateData &&
+        _state.relationships.value.any((r) =>
+            r.customerId == customerId &&
+            r.merchantId == post.merchantId &&
+            r.status == RelationshipStatus.approved)) {
+      _openMerchantAccount(post.merchantId);
+      return;
+    }
+    for (final store in _publicStores) {
+      if (store.merchantId != post.merchantId) continue;
+      _navigator.currentState!.push<void>(MaterialPageRoute<void>(
+        builder: (_) => CustomerPublicStoreDetailsScreen(
+          store: store,
+          state: _state,
+          customerId: _canViewPrivateData ? customerId : null,
+          bookingGateway: widget.bookingGateway,
+          onBookingCreated: _loadBookings,
+        ),
+      ));
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('صفحة هذا التاجر غير متاحة الآن.')),
+    );
   }
 
   void _openMerchantAccount(String merchantId) {
@@ -3142,6 +3171,26 @@ class _CustomerPublicStoreDetailsScreenState
   }
 }
 
+/// Product information supplied with an explicitly classified Studio post.
+class CustomerStudioProduct {
+  const CustomerStudioProduct({
+    required this.minPrice,
+    required this.maxPrice,
+    required this.currency,
+    required this.weightGrams,
+    this.additionalImages = const [],
+  });
+
+  final Decimal minPrice;
+  final Decimal maxPrice;
+  final CurrencyCode currency;
+  final int weightGrams;
+  final List<ImageProvider> additionalImages;
+
+  bool get isValid =>
+      minPrice > Decimal.zero && maxPrice >= minPrice && weightGrams > 0;
+}
+
 class CustomerStudioPost {
   const CustomerStudioPost(
       {required this.id,
@@ -3152,7 +3201,8 @@ class CustomerStudioPost {
       this.mediaUrl,
       this.isVideo = false,
       this.isFavorite = false,
-      this.isLiked = false});
+      this.isLiked = false,
+      this.product});
   final String id;
   final String merchantId;
   final String merchantName;
@@ -3162,6 +3212,7 @@ class CustomerStudioPost {
   final bool isVideo;
   final bool isFavorite;
   final bool isLiked;
+  final CustomerStudioProduct? product;
 }
 
 class CustomerBooking {
@@ -3197,7 +3248,8 @@ class CustomerStudioScreen extends StatefulWidget {
       this.bookingsLoading = false,
       this.bookingsError,
       this.onRefreshBookings,
-      this.onConfirmBooking});
+      this.onConfirmBooking,
+      this.onOpenMerchant});
   final List<CustomerStudioPost> posts;
   final List<CustomerBooking> bookings;
   final bool verifiedSession;
@@ -3205,6 +3257,7 @@ class CustomerStudioScreen extends StatefulWidget {
   final String? bookingsError;
   final Future<void> Function()? onRefreshBookings;
   final Future<void> Function(String, int)? onConfirmBooking;
+  final ValueChanged<CustomerStudioPost>? onOpenMerchant;
   @override
   State<CustomerStudioScreen> createState() => _CustomerStudioScreenState();
 }
@@ -3351,7 +3404,13 @@ class _CustomerStudioScreenState extends State<CustomerStudioScreen> {
       itemCount: leading.length + postCount,
       itemBuilder: (context, index) {
         if (index < leading.length) return leading[index];
-        return _StudioPostCard(post: widget.posts[index - leading.length]);
+        final post = widget.posts[index - leading.length];
+        return _StudioPostCard(
+          post: post,
+          onOpenMerchant: widget.onOpenMerchant == null
+              ? null
+              : () => widget.onOpenMerchant!(post),
+        );
       },
     );
     final refresh = widget.onRefreshBookings;
@@ -3361,98 +3420,240 @@ class _CustomerStudioScreenState extends State<CustomerStudioScreen> {
 }
 
 class _StudioPostCard extends StatelessWidget {
-  const _StudioPostCard({required this.post});
+  const _StudioPostCard({required this.post, required this.onOpenMerchant});
   final CustomerStudioPost post;
+  final VoidCallback? onOpenMerchant;
+
+  void _showProduct(BuildContext context, CustomerStudioProduct product) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .5,
+      ),
+      builder: (sheet) => _StudioProductSheet(
+        product: product,
+        onOpenMerchant: onOpenMerchant == null ? null : () {
+          Navigator.of(sheet).pop();
+          onOpenMerchant!();
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final product = post.product;
+    final validProduct = product != null && product.isValid ? product : null;
+    final fallback = Icon(
+      post.isVideo ? Icons.play_circle_outline_rounded : Icons.image_outlined,
+      size: 42,
+      color: c.petrol,
+    );
     return Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: AppSurface(
-            key: Key('customer_studio_post_${post.id}'),
-            padding: EdgeInsets.zero,
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                      height: 150,
-                      decoration: BoxDecoration(
-                          color: c.pale,
-                          borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(14))),
-                      clipBehavior: Clip.antiAlias,
-                      child: post.mediaUrl == null
-                          ? Icon(
-                              post.isVideo
-                                  ? Icons.play_circle_outline_rounded
-                                  : Icons.image_outlined,
-                              size: 42,
-                              color: c.petrol)
-                          : Stack(fit: StackFit.expand, children: [
-                              Image.network(post.mediaUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Icon(
-                                      post.isVideo
-                                          ? Icons.play_circle_outline_rounded
-                                          : Icons.broken_image_outlined,
-                                      size: 42,
-                                      color: c.petrol)),
-                              if (post.isVideo)
-                                Center(
-                                    child: Icon(Icons.play_circle_fill_rounded,
-                                        size: 46,
-                                        color: Colors.white
-                                            .withValues(alpha: 0.9)))
-                            ])),
-                  Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(post.merchantName,
-                                style: TextStyle(
-                                    color: c.petrol,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 12)),
-                            const SizedBox(height: 4),
-                            Text(post.caption,
-                                style: TextStyle(color: c.text, fontSize: 11)),
-                            const SizedBox(height: 8),
-                            Row(children: [
-                              IconButton(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AppSurface(
+        key: Key('customer_studio_post_${post.id}'),
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(14)),
+              child: ColoredBox(
+                color: c.pale,
+                child: SizedBox(
+                  height: 150,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      KeyedSubtree(
+                        key: Key('customer_studio_media_${post.id}'),
+                        child: post.mediaUrl == null
+                            ? fallback
+                            : Image.network(
+                                post.mediaUrl!,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => fallback,
+                              ),
+                      ),
+                      if (post.mediaUrl != null && post.isVideo)
+                        const Center(
+                          child: Icon(Icons.play_circle_fill_rounded,
+                              size: 46, color: Colors.white),
+                        ),
+                      if (validProduct != null)
+                        Positioned(
+                          right: 5,
+                          bottom: 3,
+                          child: Material(
+                            color: c.pale,
+                            borderRadius: BorderRadius.circular(20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
                                   tooltip: 'إعجاب',
                                   onPressed: null,
-                                  icon: Icon(
-                                      post.isLiked
-                                          ? Icons.favorite
-                                          : Icons.favorite_border,
-                                      color: c.danger)),
-                              IconButton(
-                                  tooltip: 'مفضلة',
-                                  onPressed: null,
-                                  icon: Icon(
-                                      post.isFavorite
-                                          ? Icons.bookmark
-                                          : Icons.bookmark_border,
-                                      color: c.petrol)),
-                              IconButton(
+                                  icon: Icon(post.isLiked
+                                      ? Icons.favorite
+                                      : Icons.favorite_border),
+                                ),
+                                const IconButton(
                                   tooltip: 'مشاركة',
                                   onPressed: null,
-                                  icon: Icon(Icons.share_outlined,
-                                      color: c.muted)),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'التفاعل يتطلب ربط الحساب بالخادم',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(color: c.muted, fontSize: 9),
+                                  icon: Icon(Icons.share_outlined),
                                 ),
-                              ),
-                            ]),
-                          ])),
-                ])));
+                                IconButton(
+                                  key: Key('customer_studio_cart_${post.id}'),
+                                  tooltip: 'تفاصيل المنتج',
+                                  color: c.petrol,
+                                  onPressed: () => _showProduct(context, validProduct),
+                                  icon: const Icon(Icons.shopping_cart_outlined),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextButton(
+                    key: Key('customer_studio_merchant_${post.id}'),
+                    onPressed: onOpenMerchant,
+                    child: Text(post.merchantName),
+                  ),
+                  Text(post.caption,
+                      style: TextStyle(color: c.text, fontSize: 11)),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    if (validProduct == null)
+                      IconButton(
+                        tooltip: 'إعجاب',
+                        onPressed: null,
+                        icon: Icon(post.isLiked
+                            ? Icons.favorite
+                            : Icons.favorite_border),
+                      ),
+                    IconButton(
+                      tooltip: 'مفضلة',
+                      onPressed: null,
+                      icon: Icon(post.isFavorite
+                          ? Icons.bookmark
+                          : Icons.bookmark_border),
+                    ),
+                    if (validProduct == null)
+                      const IconButton(
+                        tooltip: 'مشاركة',
+                        onPressed: null,
+                        icon: Icon(Icons.share_outlined),
+                      ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'التفاعل يتطلب ربط الحساب بالخادم',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: c.muted, fontSize: 9),
+                      ),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StudioProductSheet extends StatelessWidget {
+  const _StudioProductSheet({required this.product, this.onOpenMerchant});
+  final CustomerStudioProduct product;
+  final VoidCallback? onOpenMerchant;
+
+  @override
+  Widget build(BuildContext context) {
+    final min = FinanceDisplay.amount(product.minPrice);
+    final max = FinanceDisplay.amount(product.maxPrice);
+    final currency = FinanceDisplay.currencyCode(product.currency);
+    final price = product.minPrice == product.maxPrice ? min : 'من $min إلى $max';
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        key: const Key('customer_studio_product_sheet'),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('تفاصيل المنتج', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text('السعر: $price $currency',
+                key: const Key('customer_studio_product_price')),
+            Text('الوزن: ${product.weightGrams} جم',
+                key: const Key('customer_studio_product_weight')),
+            if (product.additionalImages.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 80,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: product.additionalImages.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) => ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image(
+                      key: Key('customer_studio_gallery_$index'),
+                      image: product.additionalImages[index],
+                      width: 80,
+                      height: 80,
+                      fit: BoxFit.cover,
+                      semanticLabel: 'صورة إضافية للمنتج',
+                      errorBuilder: (_, __, ___) => const SizedBox(
+                        width: 80,
+                        child: Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                OutlinedButton(
+                  key: const Key('customer_studio_product_merchant'),
+                  onPressed: onOpenMerchant,
+                  child: const Text('صفحة التاجر'),
+                ),
+                // The legacy booking endpoint can confirm without settled
+                // payment. Never route Studio purchases through that endpoint.
+                const FilledButton(
+                  key: Key('customer_studio_book_pay'),
+                  onPressed: null,
+                  child: Text('حجز ودفع'),
+                ),
+              ],
+            ),
+            const Text('الحجز والدفع من الاستوديو غير متاحين حاليًا.'),
+          ],
+        ),
+      ),
+    );
   }
 }
 
