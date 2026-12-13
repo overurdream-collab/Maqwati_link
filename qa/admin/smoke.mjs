@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { hashAdminPassword } from '../../server/src/admin/auth.mjs';
 import { isolatedMigrations } from '../../server/scripts/isolated-migrations.mjs';
 import { fixtures } from './fixtures.mjs';
+import { OperationalMonitor } from '../../server/src/monitoring/operational_monitor.mjs';
 
 const root = new URL('../../', import.meta.url);
 const output = new URL('../../.audit/admin-browser/', import.meta.url);
@@ -131,7 +132,11 @@ try {
       ADMIN_ORIGIN: origin,
       ADMIN_PORT: String(appPort),
       ADMIN_USERNAME: 'smoke-operator',
-      ADMIN_PASSWORD_HASH: hashAdminPassword(password),
+      ADMIN_ACCOUNTS_JSON: JSON.stringify([
+        {username:'smoke-operator', passwordHash:hashAdminPassword(password), role:'system_admin'},
+        {username:'smoke-support', passwordHash:hashAdminPassword(password), role:'customer_support'},
+      ]),
+
     },
   });
   for (let index = 0; index < 80; index++) {
@@ -207,6 +212,36 @@ try {
     path: fileURLToPath(new URL('dashboard-desktop.png', output)),
     fullPage: true,
   });
+  await navigate('operational_incidents', 'بلاغات الأعطال');
+  await page.getByText('لا توجد بلاغات أعطال مسجلة', {exact:true}).waitFor();
+  const monitor = new OperationalMonitor(finance, {release:'qa-ops.1'});
+  await monitor.clientEvent({id:randomUUID()}, {
+    event_id:randomUUID(), kind:'sync_failed', screen:'sync',
+    platform:'android', release:'qa-ops.1', duration_ms:25,
+  });
+  await monitor.record({kind:'server_error',route:'/v1/merchant/contacts/fixture-private-id?payload=fixture-secret'});
+  await navigate('home_banners', 'إعلانات الرئيسية');
+  await navigate('operational_incidents', 'بلاغات الأعطال');
+  await page.getByRole('cell', {name:'تعذرت المزامنة', exact:true}).waitFor();
+  await page.getByRole('cell', {name:'/v1/merchant/contacts/:id', exact:true}).waitFor();
+  const reportResponse=await context.request.get(origin+'/admin/api/operational-incidents');
+  const reportBody=await reportResponse.text();
+  assert.equal(reportResponse.status(),200);
+  assert.equal(JSON.parse(reportBody).items.length,2);
+  for (const hidden of ['fixture-private-id','fixture-secret','fingerprint','event_id']) {
+    assert.ok(!reportBody.includes(hidden),'Redacted/private fields must not be exposed');
+  }
+  assert.equal((await fetch(origin+'/admin/api/operational-incidents')).status,401);
+  const supportContext=await browser.newContext();
+  try {
+    const support=await supportContext.request.post(origin+'/admin/api/login', {
+      headers:{origin},data:{username:'smoke-support',password},
+    });
+    assert.equal(support.status(),200);
+    assert.equal((await supportContext.request.get(origin+'/admin/api/operational-incidents')).status(),403);
+  } finally { await supportContext.close(); }
+  console.log('PASS: real diagnostics sink -> admin UI, redacted fields and system-admin access only');
+  await page.screenshot({path:fileURLToPath(new URL('operational-incidents.png',output)),fullPage:true});
   await navigate('home_banners', 'إعلانات الرئيسية');
   await page.locator('[name=mode]').selectOption('custom');
   await page.getByRole('button', {name:'+ إضافة إعلان'}).click();

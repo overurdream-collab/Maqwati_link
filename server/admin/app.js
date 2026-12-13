@@ -137,6 +137,12 @@ const sections = {
     'تحكم بالخدمات التجارية مع حفظ سبب كل قرار.',
     'settings',
   ],
+  operational_incidents: [
+    'بلاغات الأعطال',
+    'المراقبة التشغيلية',
+    'أحدث البلاغات المجمّعة من التطبيق والخدمات، دون بيانات الحسابات.',
+    'audit',
+  ],
   audit: [
     'سجل التدقيق',
     'الشفافية والمتابعة',
@@ -1091,6 +1097,37 @@ async function services() {
   root.append(cards);
   return root;
 }
+async function operationalIncidents() {
+  const data = await api('operational-incidents');
+  const root = el('div');
+  if (!data.items.length) {
+    root.append(empty('لا توجد بلاغات أعطال مسجلة', 'تظهر البلاغات هنا تلقائيًا عندما يسجّلها نظام المراقبة.'));
+    return root;
+  }
+  const services = {finance:'خادم المالية', identity:'الهوية', otp:'التحقق', flutter:'التطبيق'};
+  const kinds = {
+    server_error:'خطأ في الخادم', slow_request:'طلب بطيء',
+    client_error:'خطأ في التطبيق', unhandled_error:'خطأ غير معالج',
+    slow_frame:'بطء في الواجهة', sync_failed:'تعذرت المزامنة',
+    api_timeout:'انتهت مهلة الاتصال', service_unavailable:'الخدمة غير متاحة',
+    service_recovered:'عادت الخدمة',
+  };
+  root.append(
+    el('p', '', 'عرض أحدث ' + count(data.items.length) + ' بلاغ مجمّع (الحد الأقصى ' + count(data.limit) + ').'),
+    table(['الخدمة', 'نوع العطل', 'الشدة', 'المسار المنقّح', 'الإصدار', 'التكرار', 'أطول مدة (مللي ثانية)', 'آخر ظهور'],
+      data.items, row => [
+        services[row.service] ?? 'غير محدد',
+        kinds[row.kind] ?? 'غير محدد',
+        tag(row.severity === 'error' ? 'خطأ' : 'تحذير', row.severity === 'error' ? 'red' : 'purple'),
+        row.route,
+        row.release,
+        count(row.occurrences),
+        count(row.max_duration_ms),
+        date(row.last_seen),
+      ]),
+  );
+  return root;
+}
 async function audit() {
   const source = state.filter || 'finance';
   const data = await api('audit?' + query({ source })),
@@ -1313,7 +1350,9 @@ async function render() {
   $('#refresh').disabled = true;
   try {
     const view =
-      page === 'home_banners'
+      page === 'operational_incidents'
+        ? await operationalIncidents()
+        : page === 'home_banners'
         ? await homeBannersAdmin()
         : page === 'surveys'
         ? await surveysAdmin()

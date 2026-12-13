@@ -94,6 +94,25 @@ export class AdminService {
     return tx(this.finance, db => updateHomeBanners(db, actor, config));
   }
 
+  async operationalIncidents() {
+    try {
+      const { rows } = await this.finance.query(
+        `SELECT service, kind, route, release, severity, occurrences,
+                max_duration_ms, first_seen, last_seen
+           FROM operational_incidents
+          ORDER BY last_seen DESC, id DESC
+          LIMIT 100`,
+      );
+      return { items: rows, limit: 100 };
+    } catch (failure) {
+      if (failure.code === '42P01' || failure.code === '42501') {
+        throw new ApiError(503, 'monitoring_read_unavailable',
+          'سجل المراقبة غير متاح. تحقق من ترحيل المراقبة وصلاحية القراءة.');
+      }
+      throw failure;
+    }
+  }
+
   constructor({ finance, identity }) {
     this.finance = finance;
     this.identity = identity;

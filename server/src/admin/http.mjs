@@ -160,6 +160,10 @@ export function createAdminHandler({
         json(200, { ok: true });
         return;
       }
+      if (path === '/admin/api/operational-incidents') {
+        if (req.method !== 'GET') throw error(405, 'سجل الأعطال للقراءة فقط.');
+        return json(200, await service.operationalIncidents());
+      }
       if (path === '/admin/api/home-banners') {
         if (req.method === 'GET') return json(200, await service.homeBanners());
         if (req.method === 'POST')

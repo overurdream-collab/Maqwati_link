@@ -190,3 +190,47 @@ test('independent admin roles cannot inherit deposit approval or unrelated ledge
   assert.throws(()=>requireAdminPermission(finance,'GET','/admin/api/movements'),{status:403});
   assert.throws(()=>requireAdminPermission(finance,'POST','/admin/api/billing/payment-accounts'),{status:403});
 });
+
+test('operational reports require system admin and expose a read-only endpoint', async () => {
+  const password = randomBytes(24).toString('base64url');
+  const passwordHash = hashAdminPassword(password);
+  const auth = createAdminAuth({ accounts: [
+    {username:'root-operator', passwordHash, role:'system_admin'},
+    {username:'support-operator', passwordHash, role:'customer_support'},
+  ] });
+  let reads = 0;
+  const service = {
+    operationalIncidents: async () => { reads++; return {items:[],limit:100}; },
+  };
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  server.on('request', createAdminHandler({service, auth, origin}));
+  const path = origin + '/admin/api/operational-incidents';
+  const login = async username => {
+    const response=await fetch(origin+'/admin/api/login',{
+      method:'POST',headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify({username,password}),
+    });
+    assert.equal(response.status,200);
+    return {cookie:response.headers.get('set-cookie').split(';')[0], csrf:(await response.json()).csrf};
+  };
+  try {
+    assert.equal((await fetch(path)).status,401);
+    const support=await login('support-operator');
+    assert.equal((await fetch(path,{headers:{cookie:support.cookie}})).status,403);
+    assert.equal(reads,0);
+    const admin=await login('root-operator');
+    const response=await fetch(path,{headers:{cookie:admin.cookie}});
+    assert.equal(response.status,200);
+    assert.deepEqual(await response.json(),{items:[],limit:100});
+    const write=await fetch(path,{
+      method:'POST',headers:{origin,cookie:admin.cookie,'x-admin-csrf':admin.csrf},
+    });
+    assert.equal(write.status,405);
+    assert.equal(reads,1);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

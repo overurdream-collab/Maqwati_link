@@ -538,6 +538,18 @@
         "server/test/notifications_inbox.integration.test.mjs"
       ],
       "next_action": "المراجعة المستقلة تسبق أي نقل للابتوب؛ لا نشر، ولم تُفحص نسخة الهاتف أو الإشعارات الخارجية."
+    },
+    {
+      "id": "MON01",
+      "title": "بلاغات الأعطال في لوحة الأدمن",
+      "status": "implemented_pending_live",
+      "source_commit": "327a4f0d3607639f70cc23c93fe7f5d675d93b59",
+      "record": "docs/handover/steps/STEP-20261214-02-admin-operational-incidents.md",
+      "evidence": [
+        "qa/admin/smoke.mjs",
+        "server/test/admin_http.test.mjs"
+      ],
+      "next_action": "طابق فرع المراجعة مع نتيجة المتصفح ثم راجع صلاحية القراءة قبل النشر."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
