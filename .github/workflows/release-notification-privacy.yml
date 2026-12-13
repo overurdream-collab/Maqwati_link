@@ -1,0 +1,68 @@
+name: Release notification privacy
+on:
+  push:
+    branches: ['review/release-notification-privacy']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fin08
+          POSTGRES_PASSWORD: fin08_test_only
+          POSTGRES_DB: qatlink_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U fin08 -d qatlink_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      FIN08_TEST_DATABASE_URL: postgres://fin08:fin08_test_only@127.0.0.1:5432/qatlink_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 scripts/check_handover_docs.py
+      - working-directory: server
+        run: npm ci --no-audit --no-fund
+      - working-directory: server
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
+          import { Pool } from 'pg';
+          import { isolatedMigrations } from './scripts/isolated-migrations.mjs';
+          const pool = new Pool({ connectionString: process.env.FIN08_TEST_DATABASE_URL });
+          try {
+            for (const file of isolatedMigrations.finance) {
+              await pool.query(await readFile('sql/' + file, 'utf8'));
+            }
+          } finally { await pool.end(); }
+          NODE
+      - name: Confirm the old release head fails exactly the privacy assertion
+        shell: bash
+        run: |
+          set -euo pipefail
+          f=server/src/notifications_inbox.mjs
+          g=server/src/financial_cycle.mjs
+          trap 'git restore -- "$f" "$g"' EXIT
+          git show '231aa6fc43212cf1cbe1bca3f5924925fd0a4172:server/src/notifications_inbox.mjs' > "$f"
+          git show '231aa6fc43212cf1cbe1bca3f5924925fd0a4172:server/src/financial_cycle.mjs' > "$g"
+          report=$(mktemp)
+          if node --test --test-name-pattern='^financial notifications follow' server/test/notifications_inbox.integration.test.mjs >"$report" 2>&1; then
+            cat "$report"
+            exit 1
+          fi
+          cat "$report"
+          grep -F 'Pending-link debt must not appear in the customer inbox' "$report"
+      - name: Verify the exact patched head
+        run: |
+          git diff --exit-code -- server/src
+          node --test --test-concurrency=1 server/test/notifications_inbox.integration.test.mjs server/test/financial_cycle.integration.test.mjs server/test/merchant_receipt.integration.test.mjs

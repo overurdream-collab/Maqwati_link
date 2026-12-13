@@ -538,6 +538,18 @@
         "server/test/notifications_inbox.integration.test.mjs"
       ],
       "next_action": "المراجعة المستقلة تسبق أي نقل للابتوب؛ لا نشر، ولم تُفحص نسخة الهاتف أو الإشعارات الخارجية."
+    },
+    {
+      "id": "QA34",
+      "title": "اختبار مرشح حجب تنبيهات الديون قبل الارتباط",
+      "status": "in_progress",
+      "source_commit": "ed582e6de9dfc5919eac5a0e674f5068eeae620b",
+      "record": "docs/handover/steps/STEP-20261214-01-release-notification-privacy.md",
+      "evidence": [
+        ".github/workflows/release-notification-privacy.yml",
+        "server/test/notifications_inbox.integration.test.mjs"
+      ],
+      "next_action": "تحقق من فشل الأساس ونجاح مرشح المراجعة، ولا تدمج قبل قرار المالك."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",

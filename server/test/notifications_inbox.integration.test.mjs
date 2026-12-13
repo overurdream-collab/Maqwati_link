@@ -162,7 +162,8 @@ test('financial notifications follow each relationship approval independently', 
 
     const customerInbox=await inbox(customer);
     assert.ok(customerInbox.some(n=>n.id==='relationship:'+links[1].relationshipId+':pending'));
-    assert.equal(movements(customerInbox).length,baseline+1);
+    assert.equal(movements(customerInbox).length,baseline+1,
+      'Pending-link debt must not appear in the customer inbox');
     assert.equal(movements(await inbox(pending)).length,1);
 
     const delta=await changes(customer,cursor);
@@ -179,7 +180,12 @@ test('financial notifications follow each relationship approval independently', 
     assert.equal(revealed.items[0].status,'pending');
     assert.equal(revealed.items[0].pending_reason,'customer_approval');
     assert.equal(revealed.items[0].movement_id,null);
-    assert.equal(movements(await inbox(customer)).length,baseline+2);
+    const inboxAfterApproval = movements(await inbox(customer));
+    assert.equal(inboxAfterApproval.length,baseline+2);
+    assert.equal(new Set(inboxAfterApproval.map(row=>row.id)).size, inboxAfterApproval.length);
+    const rereadAfterApproval = await changes(customer,revealed.change_cursor);
+    assert.equal(rereadAfterApproval.items.some(row=>row.id===pendingSide.claim.id),false,
+      'A fresh cursor does not replay the same revealed debt');
     const nextCursor=(await snapshot(customer)).change_cursor;
     const next=await store.ledger.createOperation(pending,links[1].relationshipId,
       {amount:'1.2000',currency:'USD',type:'debt'},randomUUID());
