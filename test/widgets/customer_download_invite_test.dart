@@ -24,6 +24,7 @@ class _Gateway extends MerchantGatewayFake {
         phone: phone,
         createdAt: DateTime.utc(2026),
         hasVerifiedAppAccount: registration,
+        localQueued: localQueued,
       );
 }
 
