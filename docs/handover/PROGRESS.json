@@ -563,6 +563,18 @@
         ".github/workflows/studio-product-sheet.yml"
       ],
       "next_action": "أثبت نتيجة بوابة الواجهة ثم اربط مصدر المنتج وتأكيد الدفع أو أهلية الآجل من الخادم."
+    },
+    {
+      "id": "STUDIO03",
+      "title": "معاينات خفيفة وعدم طلب الفيديو قبل المشاهدة",
+      "status": "in_progress",
+      "source_commit": "543d6834089bb65eed29d8ef4a291dad71fa3b44",
+      "record": "docs/handover/steps/STEP-20261213-02-studio-light-previews.md",
+      "evidence": [
+        "test/widgets/studio_media_preview_test.dart",
+        ".github/workflows/studio-light-previews.yml"
+      ],
+      "next_action": "فحص CI ثم قياس الهاتف والمشغّل الفعلي على نسخة اللابتوب؛ لا ادعاء لسرعة تشغيل الفيديو."
     }
   ],
   "ci_evidence": "docs/handover/evidence/ci-959aaf7.json",
