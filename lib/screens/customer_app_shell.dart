@@ -41,6 +41,7 @@ import '../widgets/finance_display.dart';
 import '../widgets/merchant_space/booking_intake_policy.dart';
 import '../widgets/merchant_space/client_store_booking_sheet.dart';
 import '../widgets/merchant_space/customer_store_rating_sheet.dart';
+import '../widgets/merchant_space/studio_media_preview.dart';
 import 'fin08_customer_claims_screen.dart';
 import 'fin08_customer_relationships_screen.dart';
 import 'fin13_relationship_ledger_screen.dart';
@@ -3199,6 +3200,7 @@ class CustomerStudioPost {
       required this.caption,
       required this.createdAt,
       this.mediaUrl,
+      this.videoThumbnailUrl,
       this.isVideo = false,
       this.isFavorite = false,
       this.isLiked = false,
@@ -3209,6 +3211,7 @@ class CustomerStudioPost {
   final String caption;
   final DateTime createdAt;
   final String? mediaUrl;
+  final String? videoThumbnailUrl;
   final bool isVideo;
   final bool isFavorite;
   final bool isLiked;
@@ -3448,11 +3451,6 @@ class _StudioPostCard extends StatelessWidget {
     final c = context.colors;
     final product = post.product;
     final validProduct = product != null && product.isValid ? product : null;
-    final fallback = Icon(
-      post.isVideo ? Icons.play_circle_outline_rounded : Icons.image_outlined,
-      size: 42,
-      color: c.petrol,
-    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppSurface(
@@ -3471,21 +3469,12 @@ class _StudioPostCard extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      KeyedSubtree(
+                      StudioMediaPreview(
                         key: Key('customer_studio_media_${post.id}'),
-                        child: post.mediaUrl == null
-                            ? fallback
-                            : Image.network(
-                                post.mediaUrl!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => fallback,
-                              ),
+                        mediaUrl: post.mediaUrl,
+                        isVideo: post.isVideo,
+                        videoThumbnailUrl: post.videoThumbnailUrl,
                       ),
-                      if (post.mediaUrl != null && post.isVideo)
-                        const Center(
-                          child: Icon(Icons.play_circle_fill_rounded,
-                              size: 46, color: Colors.white),
-                        ),
                       if (validProduct != null)
                         Positioned(
                           right: 5,
@@ -3616,7 +3605,12 @@ class _StudioProductSheet extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     child: Image(
                       key: Key('customer_studio_gallery_$index'),
-                      image: product.additionalImages[index],
+                      image: ResizeImage(
+                        product.additionalImages[index],
+                        width: 160,
+                        height: 160,
+                        policy: ResizeImagePolicy.fit,
+                      ),
                       width: 80,
                       height: 80,
                       fit: BoxFit.cover,
