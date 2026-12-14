@@ -9,6 +9,18 @@
   "note": "Source results are pinned to source_commit; later documentation revisions have their own Git history and CI. A linked file is evidence location, not proof by itself.",
   "steps": [
     {
+      "id": "USAGE01",
+      "title": "وكيل تحليل الاستخدام المجمّع",
+      "status": "verified",
+      "source_commit": "c24646e0ca6541903266fe0dec28cefce6b53edf",
+      "record": "docs/handover/steps/STEP-20261214-90-usage-insights-pilot.md",
+      "evidence": [
+        "qa/usage-insights/agent.test.mjs",
+        "qa/usage-insights/EXAMPLE_AR.md"
+      ],
+      "next_action": "اعتماد الخصوصية ثم تجربة تجميع معزولة قبل أي جمع فعلي."
+    },
+    {
       "id": "FC01",
       "title": "قرارات المالك للدورة المالية",
       "status": "documented",
