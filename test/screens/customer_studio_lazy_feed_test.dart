@@ -22,7 +22,9 @@ class _MeasuredPosts extends ListBase<CustomerStudioPost> {
       id: '$index',
       merchantId: 'synthetic-merchant',
       merchantName: 'متجر اصطناعي',
-      caption: 'عنصر تجربة $index',
+      caption: 'فيديو تجربة $index',
+      isVideo: true,
+      mediaUrl: 'https://example.invalid/fixture/$index.mp4',
       createdAt: DateTime.utc(2026, 12, 12),
     );
   }
@@ -41,7 +43,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final state = AppState();
     addTearDown(state.dispose);
-    final posts = _MeasuredPosts(5000);
+    final posts = _MeasuredPosts(10000);
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light,
       home: CustomerAppShell(
@@ -75,7 +77,7 @@ void main() {
     expect(firstViewport.length, lessThanOrEqualTo(5));
     expect(afterScroll.difference(firstViewport), isNotEmpty);
     expect(afterScroll.length, lessThanOrEqualTo(12));
-    expect(afterScroll, isNot(contains(4999)));
+    expect(afterScroll, isNot(contains(9999)));
     expect(tester.takeException(), isNull);
 
     tester.state<ScrollableState>(feed).position.jumpTo(0);
