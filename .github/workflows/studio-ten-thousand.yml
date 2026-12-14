@@ -1,0 +1,27 @@
+name: Studio 10000 synthetic videos
+on:
+  push:
+    branches: ['qa/studio-ten-thousand-dec14']
+permissions:
+  contents: read
+jobs:
+  flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: python3 scripts/check_handover_docs.py
+      - run: |
+          flutter test --no-pub -r expanded \
+            test/widgets/studio_media_preview_test.dart \
+            test/screens/customer_studio_product_sheet_test.dart \
+            test/screens/customer_studio_lazy_feed_test.dart \
+            test/screens/customer_app_shell_widget_test.dart \
+            test/screens/customer_app_shell_projection_test.dart \
+            test/screens/workspace_back_navigation_test.dart
