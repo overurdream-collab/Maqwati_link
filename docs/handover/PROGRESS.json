@@ -9,6 +9,18 @@
   "note": "Source results are pinned to source_commit; later documentation revisions have their own Git history and CI. A linked file is evidence location, not proof by itself.",
   "steps": [
     {
+      "id": "USAGE02",
+      "title": "مقارنة أسبوعية وترتيب تحسينات مقوتي",
+      "status": "verified",
+      "source_commit": "39e36efabd0fdf873118f0d1eaf3e8f5527088fc",
+      "record": "docs/handover/steps/STEP-20261214-91-usage-insights-weekly.md",
+      "evidence": [
+        "qa/usage-insights/weekly.test.mjs",
+        "qa/usage-insights/WEEKLY_EXAMPLE_AR.md"
+      ],
+      "next_action": "اختبار تجميع اصطناعي في نسخة معزولة قبل اعتماد أي جمع فعلي."
+    },
+    {
       "id": "USAGE01",
       "title": "وكيل تحليل الاستخدام المجمّع",
       "status": "verified",
