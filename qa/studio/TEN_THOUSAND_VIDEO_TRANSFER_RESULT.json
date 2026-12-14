@@ -1,0 +1,11 @@
+{
+  "distinctVideos": 10000,
+  "metadataRequests": 1000,
+  "peakRequestedConcurrency": 20,
+  "metadataResponseBodyBytes": 1173690,
+  "videoPayloadBytesInMetadata": 0,
+  "fixtureMp4Bytes": 141706,
+  "legacySingleStoreResponseBytes": 1890494,
+  "legacySingleStoreVideos": 10,
+  "localMetadataP95Ms": 10.15
+}

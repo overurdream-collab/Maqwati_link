@@ -9,6 +9,18 @@
   "note": "Source results are pinned to source_commit; later documentation revisions have their own Git history and CI. A linked file is evidence location, not proof by itself.",
   "steps": [
     {
+      "id": "STUDIO10",
+      "title": "اختبار الاستوديو على ١٠٬٠٠٠ فيديو اصطناعي",
+      "status": "verified",
+      "source_commit": "9e7fbcb688424f6263e8ce723ed7f5b70c0cf88e",
+      "record": "docs/handover/steps/STEP-20261214-92-studio-ten-thousand-videos.md",
+      "evidence": [
+        "qa/studio/TEN_THOUSAND_VIDEO_TRANSFER_RESULT.json",
+        "qa/studio/ten-thousand-video-transfer.mjs"
+      ],
+      "next_action": "تحقق من Flutter على رأس الاختبار؛ ثم قياس تشغيل مقطع وإعادة التشغيل على جهاز."
+    },
+    {
       "id": "FC01",
       "title": "قرارات المالك للدورة المالية",
       "status": "documented",
