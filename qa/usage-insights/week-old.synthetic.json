@@ -1,0 +1,61 @@
+{
+  "source": "synthetic",
+  "week_start": "2026-11-30",
+  "buckets": [
+    {
+      "dimension": "search",
+      "category": "nearby",
+      "people": 160,
+      "outcome_people": 31
+    },
+    {
+      "dimension": "search",
+      "category": "store",
+      "people": 132,
+      "outcome_people": 24
+    },
+    {
+      "dimension": "studio",
+      "category": "offer",
+      "people": 211,
+      "outcome_people": 124
+    },
+    {
+      "dimension": "studio",
+      "category": "product",
+      "people": 91,
+      "outcome_people": 30
+    },
+    {
+      "dimension": "surface",
+      "category": "explore",
+      "people": 240
+    },
+    {
+      "dimension": "surface",
+      "category": "bookings",
+      "people": 72
+    },
+    {
+      "dimension": "governorate",
+      "category": "capital",
+      "people": 239
+    },
+    {
+      "dimension": "governorate",
+      "category": "aden",
+      "people": 85
+    },
+    {
+      "dimension": "governorate",
+      "category": "jawf",
+      "people": 4
+    },
+    {
+      "dimension": "journey",
+      "category": "studio_start",
+      "people": 200,
+      "outcome_people": 27
+    }
+  ]
+}

@@ -6,11 +6,12 @@ const dimensions = Object.freeze({
   search: { store: 'متجر', nearby: 'الأقرب', open: 'مفتوح الآن', other: 'أخرى' },
   studio: { offer: 'العروض', product: 'المنتجات', promo: 'المحتوى الترويجي' },
   surface: { explore: 'استكشف', studio: 'الاستوديو', store: 'المتجر', bookings: 'الحجوزات' },
+  journey: { sign_in: 'الدخول', studio_start: 'بدء تشغيل الفيديو', open_store: 'فتح صفحة المتجر' },
   governorate: { capital: 'أمانة العاصمة', sanaa: 'صنعاء', aden: 'عدن', taiz: 'تعز',
     ibb: 'إب', hodeidah: 'الحديدة', hadramout: 'حضرموت', jawf: 'الجوف', other: 'أخرى' }
 });
 const titles = { search: 'ماذا يبحثون؟', studio: 'ماذا يشاهدون؟', surface: 'أين يتفاعلون؟',
-  governorate: 'أين يتركز الاستخدام؟' };
+  governorate: 'أين يتركز الاستخدام؟', journey: 'أين تتعثر الرحلة؟' };
 function hasKeys(obj, keys) {
   return obj !== null && typeof obj === 'object' && !Array.isArray(obj)
     && Object.keys(obj).length === keys.length && keys.every(key => Object.hasOwn(obj, key));
@@ -31,7 +32,7 @@ export function analyze(input) {
   for (const row of input.buckets) {
     check(row && Object.hasOwn(dimensions, row.dimension)
       && Object.hasOwn(dimensions[row.dimension], row.category));
-    const split = ['search','studio'].includes(row.dimension);
+    const split = ['search','studio','journey'].includes(row.dimension);
     check(hasKeys(row, ['dimension','category','people', ...(split ? ['outcome_people'] : [])])
       && Number.isSafeInteger(row.people) && row.people >= 0
       && (!split || (Number.isSafeInteger(row.outcome_people)
@@ -62,8 +63,9 @@ export function render(input) {
   const lines = ['# تقرير وكيل تحليل مقوتي', '', '**بيانات اصطناعية للتجربة؛ ليست نتيجة عن العملاء.**',
     `أسبوع يبدأ ${report.week}؛ الموقع محافظة اختيارية فقط.`, ''];
   for (const [key, rows] of Object.entries(report.sections)) {
+    if (key === 'journey' && !rows.length) continue;
     lines.push(`## ${titles[key]}`);
-    const rate = key === 'search' ? 'واجهوا بحثًا بلا نتيجة' : 'أكملوا مشاهدة مؤهلة';
+    const rate = key === 'search' ? 'واجهوا بحثًا بلا نتيجة' : key === 'journey' ? 'واجهوا تعثرًا' : 'أكملوا مشاهدة مؤهلة';
     for (const row of rows) lines.push(`- ${row.label}: ${row.people} مستخدمًا مميزًا`
       + (row.percentage === null ? '' : `؛ ${row.percentage}٪ ${rate}`));
     if (!rows.length) lines.push('لا توجد فئة قابلة للعرض.');
