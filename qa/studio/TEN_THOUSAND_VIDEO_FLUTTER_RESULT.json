@@ -1,0 +1,17 @@
+{
+  "commit": "9cd6fa6da1df990e64c814f81df577d6b0f53ece",
+  "flutter": "3.50.2",
+  "viewport": [
+    390,
+    780
+  ],
+  "total": 10000,
+  "home_reads": 0,
+  "first_unique": 2,
+  "after_scroll_unique": 4,
+  "passed": 22,
+  "mobile_scanner": "upstream v7.5.0 source; local path override only",
+  "mobile_scanner_commit": "4a31557b679de57369cf5dbf9899bcf2b1704490",
+  "native_device": false,
+  "playback_or_cache_tested": false
+}

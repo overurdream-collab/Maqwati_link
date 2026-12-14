@@ -16,9 +16,10 @@
       "record": "docs/handover/steps/STEP-20261214-92-studio-ten-thousand-videos.md",
       "evidence": [
         "qa/studio/TEN_THOUSAND_VIDEO_TRANSFER_RESULT.json",
+        "qa/studio/TEN_THOUSAND_VIDEO_FLUTTER_RESULT.json",
         "qa/studio/ten-thousand-video-transfer.mjs"
       ],
-      "next_action": "تحقق من Flutter على رأس الاختبار؛ ثم قياس تشغيل مقطع وإعادة التشغيل على جهاز."
+      "next_action": "Flutter تحقق محليًا؛ التالي قياس تشغيل مقطع وإعادة تشغيله على الجهاز."
     },
     {
       "id": "FC01",
