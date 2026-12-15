@@ -1,3 +1,4 @@
+import { writeStudioVideo } from './studio_video.mjs';
 import { readNotificationInbox } from './notifications_inbox.mjs';
 import { readHomeBanners } from './home_banners.mjs';
 import { readPaymentEvidence } from './payment_evidence.mjs';
@@ -322,6 +323,18 @@ export function createApi({store,verify,monitor}) {
         return json(res,200,await store.storefront.listPublic(actor,{
           limit:page(url.searchParams.get('limit')??undefined)}));
       }
+      const publicVideo=path.match(/^\/v1\/customer\/stores\/([\w-]+)\/videos\/([\w-]{1,80})$/);
+      const linkedVideo=path.match(/^\/v1\/customer\/merchants\/([\w-]+)\/storefront\/videos\/([\w-]{1,80})$/);
+      if(method==='GET' && (publicVideo || linkedVideo)){
+        requireRole(actor,'customer');
+        const [, merchantId, videoId] = publicVideo || linkedVideo;
+        const storefront = publicVideo
+          ? await store.storefront.publicDetail(actor, merchantId, {videoId})
+          : await store.storefront.customer(actor, merchantId, {videoId});
+        return writeStudioVideo(res, storefront, videoId,
+          req.headers['if-range'] === undefined ? req.headers.range : undefined);
+      }
+
       const publicStore=path.match(/^\/v1\/customer\/stores\/([\w-]+)$/);
       if(method==='GET' && publicStore){
         requireRole(actor,'customer');

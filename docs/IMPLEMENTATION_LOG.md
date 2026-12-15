@@ -1,5 +1,7 @@
 # سجل التنفيذ — مقوتي لينك
 
+**١٥ ديسمبر، فرع اختبار منفصل:** [عقد تشغيل مقطع واحد](handover/steps/STEP-20261215-01-studio-single-video.md). لم يُربط Flutter ولم يُختبَر على APK.
+
 **١٤ ديسمبر: اختبار نقل ١٠٬٠٠٠ فيديو.** [الدليل المحلي وحدود التحقق](handover/steps/STEP-20261214-92-studio-ten-thousand-videos.md).
 
 

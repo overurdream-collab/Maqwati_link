@@ -17,6 +17,15 @@ const MAX_TOTAL_ADS_BYTES = 6_000_000;
 const MAX_ADS = 20;
 const MAX_MEDIA = 12;
 
+// Select only the requested clip for playback; existing detail responses are unchanged.
+const mediaColumn = (videoId) => videoId === null ? 's.media' : `(
+  SELECT jsonb_agg(entry)
+  FROM jsonb_array_elements(COALESCE(s.media, '[]'::jsonb)) AS items(entry)
+  WHERE entry->>'id' = $2 AND entry->>'kind' = 'video'
+    AND NOT EXISTS (SELECT 1 FROM admin_media_moderation a
+      WHERE a.merchant_id=s.merchant_id AND a.hidden AND a.item_key='media:' || $2)
+)`;
+
 function optionalText(value, name, max) {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') throw invalid(`${name} must be text`);
@@ -275,18 +284,19 @@ export class StorefrontService {
     return { items: rows.map(summaryJson), next_cursor: null };
   }
 
-  async publicDetail(actor, merchantId) {
+  async publicDetail(actor, merchantId, { videoId = null } = {}) {
     const id = assertText(merchantId, 'merchant_id', 200);
     await requireCommercialService(this.store.pool, id, 'storefront');
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
-             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             ${videoId === null ? 's.banner_mime, s.banner_base64, s.ads,' : ''}
+             ${mediaColumn(videoId)} AS media, s.updated_at,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_storefronts s
       JOIN merchant_profiles mp ON mp.merchant_id=s.merchant_id
       WHERE s.merchant_id=$1 AND NOT EXISTS(SELECT 1 FROM admin_store_moderation
         WHERE merchant_id=s.merchant_id AND hidden)`,
-      [id],
+      videoId === null ? [id] : [id, videoId],
     );
     if (!rows.length) throw notFound('Published storefront not found');
     await this.store.tx(db=>reserveUsage(db,{id:actor.id,role:'customer'},'browsed_stores',1,{token:id}));
@@ -303,7 +313,7 @@ export class StorefrontService {
     return data;
   }
 
-  async customer(actor, merchantId) {
+  async customer(actor, merchantId, { videoId = null } = {}) {
     await requireCommercialService(this.store.pool, merchantId, 'storefront');
     const relationship = await this.store.pool.query(`
       SELECT 1 FROM merchant_relationships
@@ -316,12 +326,15 @@ export class StorefrontService {
     }
     const { rows } = await this.store.pool.query(`
       SELECT s.store_name, s.governorate, s.market, s.location_url, s.is_open,
-             s.banner_mime, s.banner_base64, s.ads, s.media, s.updated_at,
+             ${videoId === null ? 's.banner_mime, s.banner_base64, s.ads,' : ''}
+             ${mediaColumn(videoId)} AS media, s.updated_at,
              mp.merchant_id, mp.verified_display_name
       FROM merchant_profiles mp
       LEFT JOIN merchant_storefronts s ON s.merchant_id=mp.merchant_id
-      WHERE mp.merchant_id=$1`,
-      [merchantId],
+      WHERE mp.merchant_id=$1
+      ${videoId === null ? '' : `AND NOT EXISTS(SELECT 1 FROM admin_store_moderation
+        WHERE merchant_id=mp.merchant_id AND hidden)`}`,
+      videoId === null ? [merchantId] : [merchantId, videoId],
     );
     if (!rows.length) throw notFound('Merchant profile not found');
     return this._visible(rows[0], rows[0].verified_display_name);

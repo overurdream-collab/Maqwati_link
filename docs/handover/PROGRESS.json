@@ -9,6 +9,17 @@
   "note": "Source results are pinned to source_commit; later documentation revisions have their own Git history and CI. A linked file is evidence location, not proof by itself.",
   "steps": [
     {
+      "id": "STUDIO11",
+      "title": "عقد خادم لتشغيل مقطع واحد",
+      "status": "implemented_pending_live",
+      "source_commit": "a54c05eeb30f8901014b50f6b6f42d4ae52fb0fe",
+      "record": "docs/handover/steps/STEP-20261215-01-studio-single-video.md",
+      "evidence": [
+        "server/test/studio_single_video.test.mjs"
+      ],
+      "next_action": "بصمة التنفيذ هي الالتزام الحامل لهذا السجل؛ شغّل Node وPostgreSQL ثم اربط Flutter وقِس على Android."
+    },
+    {
       "id": "STUDIO10",
       "title": "اختبار الاستوديو على ١٠٬٠٠٠ فيديو اصطناعي",
       "status": "verified",
