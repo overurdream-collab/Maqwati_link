@@ -215,6 +215,16 @@ export class StorefrontService {
     return storefrontJson(rows[0], rows[0].verified_display_name);
   }
 
+  async merchantVideo(actor, id) {
+    const { rows } = await this.store.pool.query(`
+      SELECT item FROM merchant_storefronts s
+      CROSS JOIN LATERAL jsonb_array_elements(s.media) item
+      WHERE s.merchant_id=$1 AND item->>'id'=$2 AND item->>'kind'='video' LIMIT 2
+    `, [actor.id,id]);
+    if (rows.length !== 1) throw notFound('Storefront video not found');
+    return rows[0].item;
+  }
+
   async save(actor,body) {return this.store.tx(db=>this._save(actor,body,db));}
   async _save(actor, body, db) {
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`storefront:${actor.id}`]);

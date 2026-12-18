@@ -310,6 +310,15 @@ export function createApi({store,verify,monitor}) {
       }
       // Published storefront content. It is not financial data and never
       // changes a debt, payment, booking, or consent decision.
+      const merchantVideo=path.match(/^\/v1\/merchant\/storefront\/videos\/([\w-]{1,80})$/);
+      if(method==='GET' && merchantVideo){
+        requireRole(actor,'merchant');
+        if(url.search || req.headers['x-merchant-workspace']) throw new ApiError(400,'invalid_input','Invalid video request');
+        const id=merchantVideo[1];
+        const item=await store.storefront.merchantVideo(actor,id);
+        return writeStudioVideo(res,{media:[item]},id,
+          req.headers['if-range'] === undefined ? req.headers.range : undefined);
+      }
       if(method==='GET' && path==='/v1/merchant/storefront'){
         requireRole(actor,'merchant');
         return json(res,200,await store.storefront.merchant(actor));

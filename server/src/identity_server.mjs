@@ -59,6 +59,7 @@ const logic = createIdentityLogic({
 // A conservative per-TCP-peer safety budget. An edge-level, distributed limiter is
 // still mandatory before public exposure; reverse proxies may share one peer IP.
 const sessionLimiter = createIdentitySessionLimiter();
+import { merchantStudioVideoPath, streamMerchantStudioVideo } from './identity_studio_video.mjs';
 const financeRead = createIdentityFinanceReadProxy({fetchImpl: fetch, financeBaseUrl:env.FIN08_INTERNAL_BASE_URL});
 const financeWrite = createIdentityFinanceWriteProxy({fetchImpl: fetch, financeBaseUrl:env.FIN08_INTERNAL_BASE_URL});
 function positiveIntEnv(name, fallback) {
@@ -105,6 +106,11 @@ const api=createServer(async(req,res)=>{
       const budget=financeLimiter.check(account.id,'read');
       if(!budget.allowed) return respond(res,429,{error:'Too many financial requests'},
         {'retry-after':String(budget.retryAfterSeconds)});
+      if (merchantStudioVideoPath.test(path)) {
+        return await streamMerchantStudioVideo({
+          req,res,account,fetchImpl:fetch,financeBaseUrl:env.FIN08_INTERNAL_BASE_URL,
+        });
+      }
       return respond(res,200,await financeRead({
         method:req.method,url:req.url,
         authorization:req.headers.authorization,account,workspace:req.headers['x-merchant-workspace']
